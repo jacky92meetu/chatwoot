@@ -74,6 +74,63 @@ class SuperAdmin::AccountsController < SuperAdmin::ApplicationController
     # rubocop:enable Rails/I18nLocaleTexts
   end
 
+  def show
+    @whatsapp_connections = fetch_whatsapp_connections
+    super
+  end
+
+  def provision_whatsapp
+    account = requested_resource
+    _inbox, result = Whatsapp::TenantSync.new(account).create_connection(
+      label: params[:label],
+      phone_number: params[:phone_number]
+    )
+    connection_id = result.dig('connection', 'id')
+    # rubocop:disable Rails/I18nLocaleTexts
+    redirect_to whatsapp_connection_super_admin_account_path(account, connection_id: connection_id),
+                notice: 'WhatsApp number created. Scan the QR code with the phone to connect it.'
+    # rubocop:enable Rails/I18nLocaleTexts
+  rescue StandardError => e
+    # rubocop:disable Rails/I18nLocaleTexts
+    redirect_back(fallback_location: [namespace, requested_resource], alert: e.message)
+    # rubocop:enable Rails/I18nLocaleTexts
+  end
+
+  def whatsapp_connection
+    @account = requested_resource
+    data = Whatsapp::TenantSync.new(@account).connection(params[:connection_id])
+    @connection = data['connection']
+    @qr = data['qr']
+    render :whatsapp_connection
+  rescue StandardError => e
+    # rubocop:disable Rails/I18nLocaleTexts
+    redirect_back(fallback_location: [namespace, requested_resource], alert: e.message)
+    # rubocop:enable Rails/I18nLocaleTexts
+  end
+
+  def reconnect_whatsapp_connection
+    Whatsapp::TenantSync.new(requested_resource).reconnect(params[:connection_id])
+    # rubocop:disable Rails/I18nLocaleTexts
+    redirect_to whatsapp_connection_super_admin_account_path(requested_resource, connection_id: params[:connection_id]),
+                notice: 'Connection restarted. Scan the new QR code if needed.'
+    # rubocop:enable Rails/I18nLocaleTexts
+  rescue StandardError => e
+    # rubocop:disable Rails/I18nLocaleTexts
+    redirect_back(fallback_location: [namespace, requested_resource], alert: e.message)
+    # rubocop:enable Rails/I18nLocaleTexts
+  end
+
+  def destroy_whatsapp_connection
+    Whatsapp::TenantSync.new(requested_resource).destroy_connection(params[:connection_id])
+    # rubocop:disable Rails/I18nLocaleTexts
+    redirect_back(fallback_location: [namespace, requested_resource], notice: 'WhatsApp connection removed.')
+    # rubocop:enable Rails/I18nLocaleTexts
+  rescue StandardError => e
+    # rubocop:disable Rails/I18nLocaleTexts
+    redirect_back(fallback_location: [namespace, requested_resource], alert: e.message)
+    # rubocop:enable Rails/I18nLocaleTexts
+  end
+
   def destroy
     account = Account.find(params[:id])
 
@@ -84,6 +141,15 @@ class SuperAdmin::AccountsController < SuperAdmin::ApplicationController
   end
 
   private
+
+  def fetch_whatsapp_connections
+    return [] unless Whatsapp::EvolutionClient.configured?
+
+    Whatsapp::TenantSync.new(Account.find(params[:id])).connections
+  rescue StandardError => e
+    Rails.logger.warn("Could not load WhatsApp connections for account #{params[:id]}: #{e.message}")
+    []
+  end
 
   def validate_suspension_metadata
     return unless suspension_metadata_required?

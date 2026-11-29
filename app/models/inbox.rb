@@ -86,7 +86,9 @@ class Inbox < ApplicationRecord
   after_create_commit :dispatch_create_event
   after_create_commit :provision_n8n_bot
   after_update_commit :dispatch_update_event
+  after_update_commit :sync_whatsapp_connection, if: :saved_change_to_name?
   after_destroy_commit :invalidate_filtered_unread_counts_after_destroy
+  after_destroy_commit :cleanup_whatsapp_connection
 
   scope :order_by_name, -> { order('lower(name) ASC') }
 
@@ -244,6 +246,20 @@ class Inbox < ApplicationRecord
 
   def provision_n8n_bot
     N8n::ProvisionAccountJob.perform_later(account, self)
+  end
+
+  def sync_whatsapp_connection
+    return unless channel_type == 'Channel::Api'
+    return unless Whatsapp::EvolutionClient.configured?
+
+    Whatsapp::SyncInboxJob.perform_later(self)
+  end
+
+  def cleanup_whatsapp_connection
+    return unless channel_type == 'Channel::Api'
+    return unless Whatsapp::EvolutionClient.configured?
+
+    Whatsapp::CleanupInboxJob.perform_later(id)
   end
 
   def dispatch_create_event

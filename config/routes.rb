@@ -743,6 +743,10 @@ Rails.application.routes.draw do
         post :seed, on: :member
         post :reset_cache, on: :member
         post :provision_n8n, on: :member
+        post :provision_whatsapp, on: :member
+        get :whatsapp_connection, on: :member
+        post :reconnect_whatsapp_connection, on: :member
+        delete :destroy_whatsapp_connection, on: :member
       end
       resources :users, only: [:index, :new, :create, :show, :edit, :update, :destroy] do
         delete :avatar, on: :member, action: :destroy_avatar

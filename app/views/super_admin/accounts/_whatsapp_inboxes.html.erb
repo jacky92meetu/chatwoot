@@ -1,0 +1,66 @@
+<section class="main-content__body">
+  <hr/>
+  <h2 class="main-content__page-title">WhatsApp inboxes</h2>
+  <p><small>WhatsApp connectivity is powered by Evolution API (Apache License 2.0).</small></p>
+
+  <% if !Whatsapp::EvolutionClient.configured? %>
+    <p class="pb-3">
+      WhatsApp service is not configured. Set <code>WHATSAPP_SERVICE_URL</code> and
+      <code>WHATSAPP_SERVICE_TOKEN</code> in <code>.chatwoot.env</code>.
+    </p>
+  <% else %>
+    <% if @whatsapp_connections.present? %>
+      <table class="collection-data" aria-labelledby="page-title">
+        <thead>
+          <tr>
+            <th>Inbox</th>
+            <th>Backend</th>
+            <th>Phone</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @whatsapp_connections.each do |connection| %>
+            <tr>
+              <td><%= connection['inbox_name'].presence || '—' %></td>
+              <td><%= connection['backend'] %></td>
+              <td><%= connection['phone_number'].presence || '—' %></td>
+              <td><%= connection['status'].presence || 'created' %></td>
+              <td>
+                <%= link_to 'QR / details',
+                            whatsapp_connection_super_admin_account_path(page.resource, connection_id: connection['id']),
+                            class: 'button' %>
+                <%= button_to 'Remove',
+                              destroy_whatsapp_connection_super_admin_account_path(page.resource, connection_id: connection['id']),
+                              method: :delete,
+                              class: 'button button--danger',
+                              data: { confirm: 'Remove this WhatsApp connection and its inbox mapping?' } %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    <% else %>
+      <p class="pb-3">No WhatsApp numbers added for this account yet.</p>
+    <% end %>
+
+    <%= form_with url: provision_whatsapp_super_admin_account_path(page.resource), method: :post, local: true, class: 'form' do |f| %>
+      <div class="form-actions">
+        <p class="pb-3">
+          Creates an API inbox cloned from the template WhatsApp inbox, then provisions an
+          Evolution instance (and a stopped WAHA backup session) for this tenant.
+        </p>
+        <div class="field-unit">
+          <div class="field-unit__label"><%= label_tag :label, 'Label' %></div>
+          <div class="field-unit__field"><%= text_field_tag :label, 'WhatsApp', required: true %></div>
+        </div>
+        <div class="field-unit">
+          <div class="field-unit__label"><%= label_tag :phone_number, 'Phone (optional)' %></div>
+          <div class="field-unit__field"><%= telephone_field_tag :phone_number, nil, placeholder: '60123456789' %></div>
+        </div>
+        <%= submit_tag 'Add WhatsApp number' %>
+      </div>
+    <% end %>
+  <% end %>
+</section>

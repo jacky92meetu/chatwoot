@@ -1,7 +1,7 @@
 class N8nHubConfig < ApplicationRecord
   self.table_name = 'n8n_hub_configs'
 
-  CONFIG_TYPES = %w[intent spoke flowise rag_site model message instruction report rag_engine setting].freeze
+  CONFIG_TYPES = %w[intent spoke rag_site model message instruction report rag_engine setting].freeze
 
   belongs_to :account
 

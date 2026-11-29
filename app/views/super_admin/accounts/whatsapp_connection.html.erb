@@ -1,0 +1,57 @@
+<% content_for(:title) do %>
+  WhatsApp connection
+<% end %>
+
+<header class="main-content__header" role="banner">
+  <h1 class="main-content__page-title"><%= content_for(:title) %></h1>
+  <div>
+    <%= link_to 'Back to account', super_admin_account_path(@account), class: 'button' %>
+  </div>
+</header>
+
+<section class="main-content__body">
+  <dl>
+    <dt>Account</dt>
+    <dd>#<%= @account.id %> <%= @account.name %></dd>
+    <dt>Inbox</dt>
+    <dd><%= @connection['inbox_name'].presence || '—' %></dd>
+    <dt>Backend</dt>
+    <dd><%= @connection['backend'] %></dd>
+    <dt>Instance / session</dt>
+    <dd><code><%= @connection['external_id'] %></code></dd>
+    <dt>Phone</dt>
+    <dd><%= @connection['phone_number'].presence || '—' %></dd>
+    <dt>Status</dt>
+    <dd><strong><%= @connection['status'].presence || 'created' %></strong></dd>
+  </dl>
+
+  <% if @qr.present? && @qr['base64'].present? %>
+    <p class="pb-3">Scan this QR code with WhatsApp on the phone:</p>
+    <p><img src="<%= @qr['base64'] %>" alt="WhatsApp QR code" width="320" height="320"></p>
+  <% else %>
+    <p class="pb-3">
+      No QR code is available right now. Use <strong>Reconnect</strong> to request a new one,
+      or check the WAHA/Evolution logs if the instance is still starting.
+    </p>
+  <% end %>
+
+  <% if @qr.present? && @qr['pairingCode'].present? %>
+    <p>Pairing code: <strong><%= @qr['pairingCode'] %></strong></p>
+  <% end %>
+  <% if @qr.present? && @qr['code'].present? %>
+    <p>Raw pairing value: <code><%= @qr['code'] %></code></p>
+  <% end %>
+
+  <div class="form-actions">
+    <%= button_to 'Refresh',
+                  whatsapp_connection_super_admin_account_path(@account, connection_id: @connection['id']),
+                  method: :get, class: 'button' %>
+    <%= button_to 'Reconnect / new QR',
+                  reconnect_whatsapp_connection_super_admin_account_path(@account, connection_id: @connection['id']),
+                  method: :post, class: 'button' %>
+    <%= button_to 'Remove connection',
+                  destroy_whatsapp_connection_super_admin_account_path(@account, connection_id: @connection['id']),
+                  method: :delete, class: 'button button--danger',
+                  data: { confirm: 'Remove this WhatsApp connection and its inbox mapping?' } %>
+  </div>
+</section>

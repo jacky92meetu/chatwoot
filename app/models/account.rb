@@ -115,6 +115,8 @@ class Account < ApplicationRecord
   before_validation :validate_limit_keys
   after_create_commit :notify_creation
   after_create_commit :provision_n8n_tenant
+  after_update_commit :sync_whatsapp_tenant, if: :saved_change_to_name?
+  after_destroy_commit :cleanup_whatsapp_tenant
   after_update_commit :clear_unread_conversation_counts_cache, if: :saved_change_to_feature_conversation_unread_counts?
   after_update :resume_delayed_automations, if: -> { saved_change_to_feature_delayed_automations? && feature_delayed_automations? }
   after_destroy :remove_account_sequences
@@ -193,6 +195,18 @@ class Account < ApplicationRecord
 
   def provision_n8n_tenant
     N8n::ProvisionAccountJob.perform_later(self)
+  end
+
+  def sync_whatsapp_tenant
+    return unless Whatsapp::EvolutionClient.configured?
+
+    Whatsapp::SyncTenantJob.perform_later(self)
+  end
+
+  def cleanup_whatsapp_tenant
+    return unless Whatsapp::EvolutionClient.configured?
+
+    Whatsapp::CleanupTenantJob.perform_later(id)
   end
 
   def notify_creation
