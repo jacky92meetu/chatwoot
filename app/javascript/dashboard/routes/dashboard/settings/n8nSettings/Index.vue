@@ -14,6 +14,7 @@ import {
   BaseTableRow,
 } from 'dashboard/components-next/table';
 import N8nSettingForm from './N8nSettingForm.vue';
+import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
 
@@ -129,7 +130,16 @@ const formatJson = value => {
   return JSON.stringify(value, null, 2);
 };
 
+const SECRET_SETTING_NAME = /(apikey|api_key|secret|token)/i;
+
 const displayValue = (record, column) => {
+  if (
+    (column.type === 'effectiveJson' || column.type === 'json') &&
+    record.config_type === 'setting' &&
+    SECRET_SETTING_NAME.test(record.name || '')
+  ) {
+    return '••••••••';
+  }
   if (column.type === 'effectiveJson') {
     return formatJson(record.value ?? record.default_value);
   }
@@ -186,10 +196,15 @@ onMounted(fetchRecords);
       </BaseSettingsHeader>
     </template>
 
-    <template v-if="resourceConfig.panel === 'rag'" #preBody>
+    <template #preBody>
       <RagIndexPanel
+        v-if="resourceConfig.panel === 'rag'"
         :has-sources="records.some(record => record.enabled)"
         @finished="fetchRecords"
+      />
+      <OpenRouterKeyPanel
+        v-else-if="resourceConfig.showOpenRouter"
+        @saved="fetchRecords"
       />
     </template>
 

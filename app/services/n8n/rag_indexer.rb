@@ -1,6 +1,4 @@
-require 'net/http'
-
-# Starts a RAG re-index for one account by recording a run and asking the n8n "RAG re-index" workflow to execute it.
+# Starts a RAG re-index for one account by recording a run and enqueueing the crawl/embed job.
 class N8n::RagIndexer
   class Error < StandardError
     attr_reader :status
@@ -17,20 +15,17 @@ class N8n::RagIndexer
   end
 
   def start!
-    url = ENV.fetch('N8N_RAG_REINDEX_URL', nil)
-    raise Error.new('RAG indexing is not configured on this server.', status: :service_unavailable) if url.blank?
-
     N8nRagRun.expire_stale!(@account.id, batch: batch_embeddings?)
     ensure_ready!
     run = create_run!
-    trigger(url, run)
+    Ai::RagIndexJob.perform_later(@account.id, run.id)
     run
   end
 
   private
 
   def ensure_ready!
-    raise Error, 'The n8n hub is not set up for this account yet.' unless N8nTenantRoute.exists?(account_id: @account.id, is_active: true)
+    raise Error, 'The hub is not set up for this account yet.' unless N8nTenantRoute.exists?(account_id: @account.id, is_active: true)
     raise Error, 'Add and enable at least one source before indexing.' unless enabled_sources?
 
     last = N8nRagRun.where(account_id: @account.id).latest_first.first
@@ -56,32 +51,5 @@ class N8n::RagIndexer
   rescue ActiveRecord::RecordNotUnique
     raise Error.new('An indexing run is already in progress.', status: :conflict)
   end
-
-  def trigger(url, run)
-    response = post(url, run)
-    return if response.is_a?(Net::HTTPSuccess)
-
-    fail_run(run, "n8n rejected the request (HTTP #{response.code}).")
-  rescue Error
-    raise
-  rescue StandardError => e
-    fail_run(run, "Could not reach n8n: #{e.class}.")
-    Rails.logger.error("RAG index trigger failed for account #{@account.id}: #{e.message}")
-  end
-
-  def post(url, run)
-    uri = URI.parse(url)
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = uri.scheme == 'https'
-    http.open_timeout = 3
-    http.read_timeout = 10
-    request = Net::HTTP::Post.new(uri.request_uri, 'Content-Type' => 'application/json')
-    request.body = { accountId: @account.id, runId: run.id }.to_json
-    http.request(request)
-  end
-
-  def fail_run(run, message)
-    run.update!(status: 'failed', finished_at: Time.current, error: message)
-    raise Error.new(message, status: :bad_gateway)
-  end
 end
+

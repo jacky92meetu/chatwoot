@@ -427,6 +427,21 @@
       "DESCRIPTION": "Manage the account-specific rules and defaults loaded by the n8n Hub Config workflow.",
       "SINGULAR": "hub config"
     },
+    "OPENROUTER": {
+      "TITLE": "OpenRouter API key (optional)",
+      "DESCRIPTION": "Use your own OpenRouter key for this account. Leave blank to use the server default.",
+      "API_KEY": "API key",
+      "API_KEY_HINT": "Stored as the Hub Global Var openrouterApiKey, marked secret. Any account admin can edit it.",
+      "BASE_URL": "Base URL",
+      "BASE_URL_HINT": "Optional. Defaults to https://openrouter.ai/api/v1.",
+      "SAVE": "Save key",
+      "CLEAR": "Use server default",
+      "SAVED": "OpenRouter settings saved.",
+      "CLEARED": "OpenRouter settings cleared; the server default will be used.",
+      "CONFIGURED": "Using a custom key for this account.",
+      "SERVER_DEFAULT": "Using the server default key.",
+      "PLACEHOLDER": "Leave blank to keep the current key"
+    },
     "GLOBAL_VARS": {
       "TITLE": "Hub Global Vars",
       "DESCRIPTION": "Manage shared JSON values used by this account's spoke templates.",

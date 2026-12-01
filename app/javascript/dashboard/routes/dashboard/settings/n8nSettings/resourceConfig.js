@@ -93,6 +93,7 @@ export const RESOURCE_CONFIGS = {
     title: 'N8N_SETTINGS.GLOBAL_VARS.TITLE',
     description: 'N8N_SETTINGS.GLOBAL_VARS.DESCRIPTION',
     singular: 'N8N_SETTINGS.GLOBAL_VARS.SINGULAR',
+    showOpenRouter: true,
     columns: [
       { key: 'name', label: 'N8N_SETTINGS.FIELDS.NAME' },
       {

@@ -17,11 +17,13 @@
 :queues:
   - critical
   - high
+  - ai_high
   - medium
   - default
   - mailers
   - action_mailbox_routing
   - low
+  - ai_rag
   - scheduled_jobs
   - deferred
   - purgable

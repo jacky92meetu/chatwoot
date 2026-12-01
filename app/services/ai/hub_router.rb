@@ -1,0 +1,827 @@
+# Port of the n8n "Hub Router" workflow: routes an incoming customer message through
+# keyword/LLM intent classification, dynamic API spokes, RAG retrieval and handoff,
+# then replies to the conversation as the account's AgentBot.
+require 'net/http'
+require 'uri'
+require 'json'
+require 'shellwords'
+
+module Ai
+  class HubRouter
+    MS_REGEX = /\b(apa|awak|anda|khabar|selamat|terima kasih|boleh|dengan|kalau|nak|saya|tak|macam mana)\b/i
+    AFFIRMATIVE_REGEX = /\b(yes|yeah|yup|sure|please do|go ahead|ya|boleh|baik|setuju)\b/i
+    SLASH_CMD_REGEX = %r{^/[A-Za-z0-9_]+(\s|$)}
+    CANCEL_REGEX = /\A(no|nope|nah|no thanks|no thank you|not now|cancel|cancelled|canceled|never ?mind|forget it|forget about it|stop|abort|quit|exit|batal|tak|tidak|tak nak|tak perlu|jangan|sudah|cukup|取消|不要|不用|不用了|算了|算了吧|不|否|停止|退出)\z/i
+
+    def initialize(account_id:, conversation_id:, inbox_id:, question:, custom_attributes: {})
+      @account_id = account_id
+      @conversation_id = conversation_id
+      @inbox_id = inbox_id
+      @question_raw = question.to_s.strip.slice(0, 2000)
+      @custom_attributes = custom_attributes || {}
+    end
+
+    def call
+      @cfg = HubConfig.load(@account_id)
+      @chatwoot = ChatwootClient.new(base_url: @cfg[:tenant][:chatwoot_base_url],
+                                     bot_token: @cfg[:tenant][:bot_api_token],
+                                     agent_token: @cfg[:tenant][:agent_api_token])
+      @history = load_history
+
+      @question = scrub_pii(@question_raw)
+      classify_intent
+      @route = resolve_route
+
+      result = if %w[direct handoff].include?(@route)
+                 normalize_direct
+               else
+                 spoke_or_rag
+               end
+
+      result = apply_agent_gate(result)
+      finish(result)
+    end
+
+    private
+
+    def settings
+      @cfg[:settings]
+    end
+
+    def messages
+      @cfg[:messages]
+    end
+
+    def intents
+      @cfg[:intents]
+    end
+
+    def openrouter
+      @openrouter ||= OpenRouter.new(api_key: @cfg[:openrouter][:api_key],
+                                     base_url: @cfg[:openrouter][:base_url])
+    end
+
+    def connection
+      @connection ||= ActiveRecord::Base.connection
+    end
+
+    def sanitize(sql, binds = {})
+      binds.empty? ? sql : N8nRagRun.sanitize_sql_array([sql, binds])
+    end
+
+    # ---- PII ----------------------------------------------------------------
+
+    def scrub_pii(raw)
+      return '' if raw.empty?
+
+      redacted = PiiGuard.new.redact(raw)
+      safe = redacted['safe_text'].to_s
+      raise 'PII Guard returned empty safe_text; refusing to send raw PII to external LLMs' if safe.empty?
+
+      safe
+    end
+
+    # ---- History ------------------------------------------------------------
+
+    def load_history
+      sql = <<~SQL.squish
+        SELECT role, content FROM (
+          SELECT id, role, content FROM n8n_chat_history
+          WHERE account_id = :account_id AND conversation_id = :conversation_id
+          ORDER BY id DESC LIMIT 4
+        ) t ORDER BY id
+      SQL
+      rows = connection.select_all(sanitize(sql, account_id: @account_id, conversation_id: @conversation_id))
+      rows.map { |r| { 'role' => r['role'], 'content' => r['content'] } }
+    end
+
+    def save_history(reply)
+      return unless reply
+
+      connection.execute(sanitize('INSERT INTO n8n_chat_history (account_id, conversation_id, role, content) VALUES (:a, :c, :r, :t)',
+                                  a: @account_id, c: @conversation_id, r: 'user', t: @question))
+      connection.execute(sanitize('INSERT INTO n8n_chat_history (account_id, conversation_id, role, content) VALUES (:a, :c, :r, :t)',
+                                  a: @account_id, c: @conversation_id, r: 'assistant', t: reply))
+    end
+
+    # ---- Intent & route -----------------------------------------------------
+
+    def classify_intent
+      @pending_spoke = load_pending_spoke
+      q = (@question_raw || @question).to_s.downcase
+      hit = intents.find { |i| (i['keywords'] || []).any? { |k| q.include?(k.to_s.downcase) } }
+      has_dynamic_spokes = @cfg[:spoke_configs].any?
+      has_unkeyworded_special = intents.any? do |i|
+        !i['default'] && (i['keywords'] || []).empty? && (i['direct'] || i['spoke'])
+      end
+      can_classify = @question.present? && @cfg[:intent_model].present?
+      is_slash_cmd = SLASH_CMD_REGEX.match?(@question.to_s.strip)
+      @use_llm = @pending_spoke.blank? && !is_slash_cmd && hit.nil? && can_classify &&
+                 (has_dynamic_spokes || has_unkeyworded_special)
+
+      @keyword_intent = hit ? hit['name'] : nil
+      @intent_source = hit ? 'keyword' : nil
+      @intent_list = intents.map { |i| "- #{i['name']}: #{i['description']}" }.join("\n")
+      @spoke_list = @cfg[:spoke_configs].map { |name, s| "- #{name}: #{s['description']}" }.join("\n")
+      @intent_llm_body = {
+        models: @cfg[:intent_model] ? Array(@cfg[:intent_model]['models']) : [],
+        temperature: 0, max_tokens: 200, reasoning: { exclude: true }
+      }
+    end
+
+    def resolve_intent
+      names = intents.map { |i| i['name'] }
+      intent = @keyword_intent
+      if intent.nil? && @use_llm
+        @intent_llm_content = String(ask_intent_llm)
+        raw = @intent_llm_content
+        match = raw[/"intent"\s*:\s*"([a-z_]+)"/i, 1] || raw[Regexp.new("\\b(#{names.join('|')})\\b")]
+        if match && names.include?(match)
+          intent = match
+          @intent_source = 'llm'
+        end
+      end
+      intent || @cfg[:default_intent]
+    end
+
+    def ask_intent_llm
+      global_instr = @cfg[:instructions]['global_system_prompt'].to_s
+      classifier_prefix = global_instr.present? ? "#{global_instr}\n\n" : ''
+      tool_rules = if @cfg[:spoke_configs].any?
+                     "\nAPI tools:\n#{@spoke_list}\nSet spoke to a tool name only when the message clearly requests that tool; otherwise use \"none\"."
+                   else
+                     "\nThere are no API tools; set spoke to \"none\"."
+                   end
+      body = @intent_llm_body.merge(
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: "#{classifier_prefix}Classify the customer message and optionally select one API tool.\nIntents:\n#{@intent_list}#{tool_rules}\nReply with ONLY JSON: {\"intent\":\"<intent name>\",\"spoke\":\"<tool name or none>\"}" },
+          { role: 'user', content: @question }
+        ]
+      )
+      @intent_llm_body = body
+      openrouter.chat(body).dig('choices', 0, 'message', 'content').to_s
+    end
+
+    def resolve_route
+      ai_enabled = settings['aiBotEnabled'] != false
+      confirm_needed = settings['confirmBeforeHandoff'] != false
+      pending_handoff = !!@custom_attributes['pending_handoff']
+      q0 = @question.to_s.downcase.strip
+      is_affirmative = AFFIRMATIVE_REGEX.match?(q0) || /\A(ok(ay)?|y|是|好|可以)\z/i.match?(q0) || /(是的|可以|好的)/.match?(q0)
+      @resolved_pending_handoff = pending_handoff && is_affirmative
+      @clear_pending_handoff = pending_handoff && !is_affirmative
+      force_handoff = !ai_enabled || @resolved_pending_handoff
+
+      @intent = resolve_intent
+      rule = intents.find { |i| i['name'] == @intent } || {}
+      spoke = rule['spoke'] ? @cfg[:spokes][rule['spoke']] : nil
+      is_slash = SLASH_CMD_REGEX.match?(@question.to_s.strip)
+      @direct_message = rule['directMessage']
+
+      if force_handoff
+        'handoff'
+      elsif is_slash
+        'rag'
+      elsif @pending_spoke.present?
+        'rag'
+      elsif rule['direct']
+        'direct'
+      elsif spoke && spoke['workflowId'] && !spoke['workflowId'].to_s.start_with?('__')
+        'spoke'
+      else
+        'rag'
+      end
+    end
+
+
+    # ---- Normalization ------------------------------------------------------
+
+    def detect_lang(text)
+      return 'zh' if text.to_s =~ /[\u4e00-\u9fff]/
+
+      text.to_s =~ MS_REGEX ? 'ms' : 'en'
+    end
+
+    def pick_msg(msg, text)
+      return msg if msg.is_a?(String)
+      return '' unless msg.is_a?(Hash)
+
+      msg[detect_lang(text)] || msg['en'] || ''
+    end
+
+    # Ruby treats '' as truthy while JS does not; this mirrors `pickMsg(...) || default`.
+    def pick_or(msg, text, default)
+      value = pick_msg(msg, text)
+      value.nil? || value.to_s.empty? ? default : value
+    end
+
+    def result_base
+      {
+        reply: '', reply_core: '', handoff: false, source: nil,
+        set_pending_flag: false, clear_pending_flag: @clear_pending_handoff || false,
+        handoff_attempted: false, intent: @intent, intent_source: @intent_source,
+        account_id: @account_id, conversation_id: @conversation_id, question: @question
+      }
+    end
+
+    # Unified handoff gate shared by every branch (mirrors Normalize reply).
+    def apply_handoff_gate(result, wants_handoff)
+      result[:handoff_attempted] = wants_handoff
+      if wants_handoff
+        if settings['handoffEnabled'] == false
+          result[:reply] = pick_or(messages['cannotHelp'] || messages['fallback'], @question, 'I am sorry, I cannot answer that question.')
+          result[:clear_pending_flag] = true
+        elsif @resolved_pending_handoff || settings['confirmBeforeHandoff'] == false
+          result[:reply] = pick_or(messages['handoff'] || messages['fallback'], @question, 'Sure, let me connect you with a human agent. One moment please...')
+          result[:handoff] = true
+          result[:clear_pending_flag] = true
+        else
+          result[:reply] = pick_or(messages['handoffConfirm'] || messages['fallback'], @question, "I'm sorry, I couldn't find an answer to that. Would you like me to connect you with a human agent? (reply yes/no)")
+          result[:set_pending_flag] = true
+        end
+      end
+      result[:reply_core] = result[:reply]
+      add_disclaimer(result)
+      result
+    end
+
+    def add_disclaimer(result)
+      return if settings['showAiDisclaimer'] == false || result[:reply].blank?
+
+      has_prior_assistant = (@history || []).any? { |h| h['role'] == 'assistant' }
+      return if has_prior_assistant
+
+      dmsg = messages['aiDisclaimer']
+      disclaimer = dmsg.is_a?(String) ? dmsg : dmsg.to_h['fallback'].to_s
+      result[:reply] = "#{result[:reply]}\n\n#{disclaimer}" if disclaimer.present?
+    end
+
+    def normalize_direct
+      result = result_base
+      wants_handoff = false
+      if @route == 'handoff'
+        wants_handoff = true
+        result[:source] = @resolved_pending_handoff ? 'handoff-confirmed' : 'handoff-forced'
+      else
+        result[:reply] = pick_or(messages[@direct_message] || messages['greeting'], @question, 'Hi! How can I help you today?')
+        result[:source] = 'direct'
+        if @direct_message == 'handoff'
+          wants_handoff = true
+          result[:source] = 'handoff-intent'
+        end
+      end
+      apply_handoff_gate(result, wants_handoff)
+    end
+
+
+    # ---- Spoke + RAG routing -------------------------------------------------
+
+    # Returns a normalized result when a dynamic API spoke is engaged, or nil to fall through to RAG.
+    def spoke_or_rag
+      spoke_result = run_dynamic_spoke
+      return spoke_result if spoke_result
+
+      # Legacy sub-workflow spokes (route == 'spoke') are no longer supported; fall through to RAG.
+      rag_or_cache
+    end
+
+    def run_dynamic_spoke
+      prep = spoke_prep
+      if prep[:cancel]
+        save_spoke_pending('', 'clear')
+        return nil
+      end
+      return nil if prep[:spoke].blank? && prep[:pending].blank? && !prep[:need_match]
+
+      s2 = spoke_step2(prep)
+      return nil unless s2[:spoke_engine]
+
+      s3 = spoke_step3(s2)
+      reply = spoke_finalize(s3)
+      save_spoke_pending(s3[:spoke], s3[:pending_op])
+
+      result = result_base
+      result[:source] = 'spoke-config'
+      result[:reply] = reply.presence || pick_msg(messages['fallback'], @question)
+      result[:reply_core] = result[:reply]
+      add_disclaimer(result)
+      result
+    end
+
+    def load_pending_spoke
+      sql = <<~SQL.squish
+        SELECT spoke_name FROM n8n_spoke_pending
+        WHERE account_id = :account_id AND conversation_id = :conversation_id
+          AND created_at > now() - interval '30 minutes'
+        LIMIT 1
+      SQL
+      connection.select_value(sanitize(sql, account_id: @account_id, conversation_id: @conversation_id))
+    end
+
+    def spoke_prep
+      all = @cfg[:spoke_configs]
+      pending = load_pending_spoke
+
+      norm = @question.to_s.downcase.gsub(/\s+/, ' ').strip.sub(/[.!?,;:。！？、]+\z/, '')
+      return { need_match: false, spoke: '', pending: '', cancel: true } if CANCEL_REGEX.match?(norm)
+      return { need_match: false, spoke: '', pending: '' } if all.empty?
+
+      sm = @question.to_s.strip.match(%r{^/([A-Za-z0-9_]+)(?:\s+([\s\S]*))?$})
+      if sm
+        name = all.keys.find { |n| n.downcase == sm[1].downcase }
+        return { need_match: false, spoke: name.to_s, pending: '', slash: true, args: (sm[2] || '').strip } if name
+      end
+      return { need_match: false, spoke: pending.to_s, pending: pending } if pending.present? && all.key?(pending)
+
+      if @use_llm
+        selected = ''
+        begin
+          text = @intent_llm_content.to_s
+          a = text.index('{')
+          b = text.rindex('}')
+          selected = JSON.parse(text[a..b])['spoke'].to_s if a && b
+        rescue StandardError
+          selected = ''
+        end
+        return { need_match: false, spoke: all.key?(selected) ? selected : '', pending: '' }
+      end
+
+      return { need_match: false, spoke: '', pending: '' } if @intent_source == 'keyword'
+
+      list = all.map { |n, s| "- #{n}: #{s['description']}" }.join("\n")
+      msgs = [{ role: 'system', content: "You route user messages to API tools. Available tools:\n#{list}\nIf the latest user message clearly asks for something one tool does, answer JSON {\"spoke\":\"<tool name>\"}; otherwise {\"spoke\":\"none\"}. Reply with JSON only." }] +
+             (@history || []).last(2) + [{ role: 'user', content: @question }]
+      rest = (@intent_llm_body || {}).reject { |k, _| k.to_s == 'response_format' }
+      { need_match: true, spoke: '', pending: '', match_body: rest.merge(messages: msgs, response_format: { type: 'json_object' }) }
+    end
+
+    def save_spoke_pending(spoke, op)
+      sql = <<~SQL.squish
+        WITH del AS (
+          DELETE FROM n8n_spoke_pending
+          WHERE account_id = :account_id AND conversation_id = :conversation_id AND :op = 'clear'
+          RETURNING 1
+        )
+        INSERT INTO n8n_spoke_pending (account_id, conversation_id, spoke_name)
+        SELECT :account_id, :conversation_id, :spoke WHERE :op = 'set'
+        ON CONFLICT (account_id, conversation_id) DO UPDATE SET spoke_name = EXCLUDED.spoke_name, created_at = now()
+      SQL
+      connection.execute(sanitize(sql, account_id: @account_id, conversation_id: @conversation_id, spoke: spoke.to_s.delete(','), op: op.to_s))
+    end
+
+
+    def spoke_step2(prep)
+      spoke = prep[:pending].presence || prep[:spoke].presence || ''
+      if spoke.blank? && prep[:need_match]
+        begin
+          t = String(ask_spoke_match_llm(prep[:match_body]))
+          a = t.index('{')
+          b = t.rindex('}')
+          spoke = JSON.parse(t[a..b])['spoke'].to_s if a && b
+        rescue StandardError
+          spoke = ''
+        end
+      end
+      sc = @cfg[:spoke_configs][spoke]
+      return { spoke_engine: false } unless sc
+
+      tpl = sc['api_template'].to_s
+      global_vars = @cfg[:global_vars] || {}
+      scoped_vars = sc['parameters'] || {}
+      needed = []
+      tpl.scan(/\{([A-Za-z0-9_]+)\}/).flatten.uniq.each do |m|
+        needed << m unless global_vars.key?(m) || scoped_vars.key?(m)
+      end
+      gp = @cfg[:instructions]['global_system_prompt'].to_s
+      rest = ((@intent_llm_body || {}).reject { |k, _| k.to_s == 'response_format' }).merge(max_tokens: 1200)
+      hist = (@history || []).last(4)
+      req_ins = sc['ai_data_request_instruction'].to_s.strip
+
+      action = nil
+      llm_body = nil
+      preset_params = nil
+      json_args = nil
+      if prep[:slash] && prep[:args].present?
+        begin
+          j = JSON.parse(prep[:args])
+          json_args = j if j.is_a?(Hash)
+        rescue StandardError
+          json_args = nil
+        end
+      end
+      if json_args && needed.any?
+        params = needed.include?('data') ? (json_args.key?('data') ? json_args : { 'data' => json_args }) : json_args
+        missing = needed.reject { |k| params[k].present? }
+        if missing.empty?
+          action = 'call'
+          preset_params = params
+        end
+      end
+      if action.nil?
+        if prep[:slash] && prep[:args].present? && needed.length == 1 && needed[0] != 'data'
+          action = 'call'
+          preset_params = { needed[0] => prep[:args] }
+        elsif prep[:slash] && prep[:args].present? && needed.any?
+          action = 'extract'
+          llm_body = rest.merge(response_format: { type: 'json_object' },
+                                messages: [{ role: 'system', content: spoke_extract_prompt(sc, tpl, needed, req_ins) }, { role: 'user', content: prep[:args] }])
+        elsif prep[:pending].blank? && req_ins.present? && needed.any?
+          action = 'ask'
+          llm_body = rest.merge(messages: [{ role: 'system', content: "#{gp}\n\n#{req_ins}\nParameters needed: #{needed.join(', ')}" }] + hist + [{ role: 'user', content: @question }])
+        elsif needed.empty?
+          action = 'call'
+        else
+          action = 'extract'
+          llm_body = rest.merge(response_format: { type: 'json_object' },
+                                messages: [{ role: 'system', content: spoke_extract_prompt(sc, tpl, needed, req_ins, from_conversation: true) }] + hist + [{ role: 'user', content: @question }])
+        end
+      end
+      { spoke_engine: true, spoke: spoke, action: action, needed: needed, llm_body: llm_body, preset_params: preset_params }
+    end
+
+    def spoke_extract_prompt(sc, tpl, needed, req_ins, from_conversation: false)
+      subject = from_conversation ? 'the conversation' : 'the text'
+      "Extract API call parameters from #{subject}. Service: #{sc['description']}. API template: #{tpl}. " \
+        "Needed parameters: #{needed.join(', ')}. A parameter named data must be a JSON object built from the described fields. " \
+        "Field details: #{req_ins} Reply JSON only: {\"params\":{<name>:<value>},\"missing\":[<needed names not provided>],\"ask\":\"short friendly message in the user language asking only for the missing values\"}"
+    end
+
+    def ask_spoke_match_llm(match_body)
+      openrouter.chat(match_body).dig('choices', 0, 'message', 'content').to_s
+    end
+
+    def ask_spoke_llm(body)
+      openrouter.chat(body).dig('choices', 0, 'message', 'content').to_s
+    end
+
+
+    def spoke_step3(s2)
+      sc = @cfg[:spoke_configs][s2[:spoke]]
+      out = ->(reply, pending_op, extra = {}) do
+        { spoke: s2[:spoke], account_id: @account_id, conversation_id: @conversation_id,
+          need_out_llm: false, reply: reply, pending_op: pending_op }.merge(extra)
+      end
+
+      llm_text = s2[:llm_body] ? String(ask_spoke_llm(s2[:llm_body])) : ''
+      return out.call(llm_text.presence || 'Please provide the required details.', 'set') if s2[:action] == 'ask'
+
+      params = s2[:preset_params] || {}
+      if s2[:action] == 'extract'
+        begin
+          a = llm_text.index('{')
+          b = llm_text.rindex('}')
+          j = JSON.parse(llm_text[a..b])
+          params = j['params'] || {}
+          if s2[:needed].include?('data') && params['data'].blank?
+            other = params.reject { |k, _| k == 'data' }
+            params = params.merge('data' => other) if other.any?
+          end
+          missing = s2[:needed].reject { |k| params[k].present? }
+          return out.call(j['ask'].presence || "Please provide: #{missing.join(', ')}", 'set') if missing.any?
+        rescue StandardError
+          return out.call('Sorry, could you please provide the details again?', 'set')
+        end
+      end
+
+      toks = Shellwords.shellsplit(sc['api_template'].to_s)
+      vars = (@cfg[:global_vars] || {}).merge(sc['parameters'] || {}).merge(params)
+      sub = lambda do |t, is_url|
+        t.gsub(/\{([A-Za-z0-9_]+)\}/) do
+          k = Regexp.last_match(1)
+          next Regexp.last_match(0) unless vars.key?(k)
+
+          v = vars[k]
+          if k == 'data'
+            v.is_a?(String) ? v : JSON.generate(v)
+          else
+            v = JSON.generate(v) if v.is_a?(Hash) || v.is_a?(Array)
+            is_url && k != 'URL' ? URI.encode_www_form_component(v.to_s) : v.to_s
+          end
+        end
+      end
+
+      method = ''
+      url = ''
+      body = nil
+      headers = {}
+      i = 1
+      while i < toks.length
+        t = toks[i]
+        if %w[-X --request].include?(t)
+          method = toks[i + 1]
+          i += 1
+        elsif %w[-H --header].include?(t)
+          h = sub.call(toks[i + 1], false)
+          i += 1
+          p = h.index(':')
+          headers[h[0...p].strip] = h[(p + 1)..].to_s.strip if p && p.positive?
+        elsif %w[-d --data --data-raw --data-binary].include?(t)
+          body = sub.call(toks[i + 1], false)
+          i += 1
+        elsif !t.start_with?('-')
+          url = sub.call(t, true)
+        end
+        i += 1
+      end
+      method = body ? 'POST' : 'GET' if method.empty?
+      headers['Content-Type'] = 'application/json' if body && headers.none? { |k, _| k.casecmp('content-type').zero? }
+
+      return out.call('Sorry, this service is not available.', 'clear') unless spoke_url_allowed?(url)
+
+      data = spoke_http_request(method, url, headers, body)
+
+      get = ->(obj, path) { path.split('.').reduce(obj) { |acc, k| acc.is_a?(Hash) ? acc[k] : nil } }
+      tpl_out = sc['output_template'].to_s
+      fb = if tpl_out.present?
+             tpl_out.gsub(/\{([A-Za-z0-9_.]+)\}/) do
+               path = Regexp.last_match(1)
+               v = get.call(data, path)
+               v.nil? ? Regexp.last_match(0) : (v.is_a?(Hash) || v.is_a?(Array) ? JSON.generate(v) : v.to_s)
+             end
+           else
+             JSON.generate(data)
+           end
+      ins = sc['ai_output_instruction'].to_s.strip
+      return out.call(fb, 'clear') if ins.blank?
+
+      gp = @cfg[:instructions]['global_system_prompt'].to_s
+      rest = ((@intent_llm_body || {}).reject { |k, _| k.to_s == 'response_format' }).merge(max_tokens: 1200)
+      out_body = rest.merge(messages: [
+                              { role: 'system', content: "#{gp}\n\n#{ins}" },
+                              { role: 'user', content: "User message: #{@question}\nAPI response JSON: #{JSON.generate(data)}" }
+                            ])
+      out.call(nil, 'clear', need_out_llm: true, out_body: out_body, fallback_reply: fb)
+    end
+
+    def spoke_finalize(s3)
+      reply = s3[:fallback_reply].presence || s3[:reply].to_s
+      if s3[:need_out_llm]
+        t = String(ask_spoke_llm(s3[:out_body])).strip
+        reply = t if t.present?
+      end
+      reply
+    end
+
+    def spoke_url_allowed?(url)
+      N8n::SpokeUrlGuard.allowed?(url, account_id: @account_id)
+    end
+
+    def spoke_http_request(method, url, headers, body)
+      uri = URI.parse(url)
+      http = Net::HTTP.new(uri.host, uri.port)
+      http.use_ssl = uri.scheme == 'https'
+      http.open_timeout = 3
+      http.read_timeout = 20
+      request = case method.to_s.upcase
+                when 'POST' then Net::HTTP::Post.new(uri.request_uri, headers)
+                else Net::HTTP::Get.new(uri.request_uri, headers)
+                end
+      request.body = body if body && request.request_body_permitted?
+      raw = http.request(request).body.to_s
+      JSON.parse(raw)
+    rescue StandardError
+      { 'raw' => raw }
+    end
+
+
+    # ---- RAG & cache --------------------------------------------------------
+
+    def rag_or_cache
+      cache_enabled = settings['cacheEnabled'] != false
+      vector = nil
+
+      if cache_enabled
+        embedding = embed_question(@question)
+        return empty_rag_fallback if embedding.nil?
+
+        vector = embedding_vector(embedding)
+        @cache_key = cache_key(@question, embedding)
+        answer = check_cache(@cache_key[:hash], vector)
+        return cached_result(answer) if answer.present?
+      end
+
+      return empty_rag_fallback unless rag_docs_exist?
+
+      vector ||= embedding_vector(embed_question(@question))
+      rag_answer_with_retry(vector)
+    end
+
+    def rag_docs_exist?
+      connection.select_value(sanitize('SELECT EXISTS (SELECT 1 FROM n8n_docs WHERE account_id = :a LIMIT 1)', a: @account_id))
+    end
+
+    def rag_answer_with_retry(vector)
+      attempt = 0
+      loop do
+        result = normalize_rag_reply(ask_rag_llm(vector), attempt)
+        return result unless result[:retry]
+
+        attempt += 1
+      end
+    end
+
+    def ask_rag_llm(vector)
+      rows = retrieve_context(vector)
+      context = rows.map { |r| r['content'] }.reject(&:blank?).join("\n\n---\n\n")
+      text = openrouter.chat(build_rag_prompt(context)).dig('choices', 0, 'message', 'content').to_s
+      text.strip.empty? ? 'Sorry, I could not reach my knowledge base just now. Please try again in a moment.' : text
+    end
+
+    def retrieve_context(vector)
+      table = @cfg[:n8n_rag]['table'].presence || 'n8n_docs'
+      top_k = @cfg[:n8n_rag]['topK'] || 4
+      sql = "SELECT \"pageContent\" AS content, metadata->>'source' AS source FROM #{connection.quote_table_name(table)} " \
+            'WHERE account_id = :a ORDER BY embedding <=> :vector::vector LIMIT :k'
+      connection.select_all(sanitize(sql, a: @account_id, vector: vector_literal(vector), k: top_k))
+    end
+
+    def build_rag_prompt(context)
+      global_instr = @cfg[:instructions]['global_system_prompt'] || 'You are the customer assistant replying on WhatsApp.'
+      rag_rules = @cfg[:instructions]['rag_answer_rules'] || 'Answer ONLY with information found in the CONTEXT below, which comes from our websites.'
+      system_prompt = "#{global_instr}\n\nSTRICT RULES:\n#{rag_rules}\n\nCONTEXT:\n------------\n#{context}\n------------"
+      {
+        model: @cfg[:n8n_rag]['chatModel'],
+        temperature: 0,
+        max_tokens: settings['maxAnswerTokens'] || 1200,
+        messages: [
+          { role: 'system', content: system_prompt },
+          { role: 'user', content: @question }
+        ]
+      }
+    end
+
+    def normalize_rag_reply(text, run_index)
+      result = result_base
+      result[:source] = 'n8n-rag'
+      a = String(text).gsub(/<think>[\s\S]*?<\/think>/i, '').strip
+      leak = /thinking process|\*\*analy[sz]e|^analysis\b|the user (is asking|asks|wants|wrote)|^(okay|ok|alright|hmm|so)\b[,.]?\s+(the user|let me|i need|i should)|\blet me (check|look|see|think)\b|looking at the (provided )?context|from \[\d+\]:|\bcontext snippets?\b/i
+      classifier = /^\s*(user|response|prompt)\s+safety\s*:/im.match?(a) || /^\s*(safe|unsafe)(\s*[\n,].*)?$/i.match?(a)
+      max_chars = settings['maxAnswerChars'] || 5000
+      broken = a.empty? || a.length > max_chars || leak.match?(a) || classifier
+      result[:retry] = broken && run_index < 2
+
+      wants_handoff = false
+      if broken || a =~ /NO_ANSWER/
+        wants_handoff = true
+      else
+        result[:reply] = a.gsub(/\*\*(.+?)\*\*/, '*\1*').gsub(/^\#{1,6}\s+/, '')
+      end
+      apply_handoff_gate(result, wants_handoff)
+    end
+
+    def empty_rag_fallback
+      normalize_rag_reply('NO_ANSWER', 0)
+    end
+
+    def cached_result(answer)
+      result = result_base
+      result[:source] = 'cache'
+      result[:reply] = answer.to_s.strip
+      result[:reply_core] = result[:reply]
+      add_disclaimer(result)
+      result
+    end
+
+
+    # ---- Embedding & cache helpers -----------------------------------------
+
+    def embed_question(text)
+      input = text.to_s.gsub(/<[A-Z_]+_\d+>/, '').strip
+      return nil if input.empty?
+
+      openrouter.embeddings(@cfg[:n8n_rag]['embeddingModel'], input)
+    end
+
+    def embedding_vector(embedding)
+      emb = embedding&.dig('data', 0, 'embedding')
+      raise 'no embedding returned' unless emb.is_a?(Array) && emb.any?
+
+      emb
+    end
+
+    def vector_literal(vector)
+      "[#{vector.map { |x| x.is_a?(Numeric) ? x : 0 }.join(',')}]"
+    end
+
+    # Matches the JS FNV-1a-style 32-bit hash used by the old n8n cache key.
+    def cache_key(question, embedding)
+      normalized = question.to_s.strip.downcase.gsub(/\s+/, ' ')
+      {
+        hash: fnv_hash(normalized),
+        vector: embedding_vector(embedding),
+        question: question
+      }
+    end
+
+    def fnv_hash(str)
+      h1 = 0xdeadbeef
+      h2 = 0x41c6ce57
+      str.each_codepoint do |ch|
+        h1 = imul(h1 ^ ch, 0x9e3779b1)
+        h2 = imul(h2 ^ ch, 0x5f356495)
+      end
+      h1 = imul(h1 ^ (h1 >> 16), 0x85ebca6b) ^ imul(h2 ^ (h2 >> 13), 0xc2b2ae35)
+      h2 = imul(h2 ^ (h2 >> 16), 0x85ebca6b) ^ imul(h1 ^ (h1 >> 13), 0xc2b2ae35)
+      h1.to_s(16).rjust(8, '0') + h2.to_s(16).rjust(8, '0')
+    end
+
+    def imul(a, b)
+      (a * b) & 0xffffffff
+    end
+
+    def check_cache(hash, vector)
+      expiry = settings['cacheExpiryHours'] || 24
+      sql = <<~SQL.squish
+        SELECT c.answer
+        FROM (SELECT 1) AS dummy
+        LEFT JOIN LATERAL (
+          SELECT answer,
+            CASE WHEN question_hash = :hash THEN 0 ELSE (embedding <=> :vector::vector) END AS distance
+          FROM n8n_qa_cache
+          WHERE account_id = :account_id
+            AND (question_hash = :hash OR (embedding <=> :vector::vector) < 0.05)
+            AND created_at > now() - (:expiry * interval '1 hour')
+          ORDER BY distance ASC LIMIT 1
+        ) c ON true
+      SQL
+      connection.select_value(sanitize(sql, hash: hash, vector: vector_literal(vector), account_id: @account_id, expiry: expiry))
+    end
+
+    def bump_cache_hit(hash)
+      connection.execute(sanitize('UPDATE n8n_qa_cache SET hits = hits + 1, last_used_at = now() WHERE account_id = :a AND question_hash = :h',
+                                  a: @account_id, h: hash))
+    end
+
+    def upsert_cache(key, answer)
+      sql = <<~SQL.squish
+        INSERT INTO n8n_qa_cache (account_id, question_hash, question_text, embedding, answer)
+        VALUES (:a, :hash, :qtext, :vector::vector, :answer)
+        ON CONFLICT (account_id, question_hash) DO UPDATE
+          SET answer = EXCLUDED.answer, question_text = EXCLUDED.question_text, created_at = now(), last_used_at = now()
+      SQL
+      connection.execute(sanitize(sql, a: @account_id, hash: key[:hash], qtext: key[:question],
+                                       vector: vector_literal(key[:vector]), answer: answer))
+    end
+
+    def cache_rag_result(result)
+      return if settings['cacheEnabled'] == false
+      return if @route != 'rag'
+      return if %w[spoke-config cache].include?(result[:source])
+      return if result[:handoff_attempted] || result[:reply].blank?
+      return unless @cache_key
+
+      upsert_cache(@cache_key, result[:reply_core].presence || result[:reply])
+    end
+
+
+    # ---- Agent gate & finish -----------------------------------------------
+
+    def apply_agent_gate(result)
+      gate_on = settings['handoffWhenAgentOnline'] == true
+      if result[:handoff] && gate_on
+        agents = fetch_agents
+        online = agents.count { |a| a['availability_status'] == 'online' }
+        if online.zero?
+          result[:reply] = pick_or(messages['noAgentAvailable'], @question, 'Our human agents are not available at the moment. I will keep assisting you here.')
+          result[:reply_core] = result[:reply]
+          result[:handoff] = false
+          result[:set_pending_flag] = false
+          result[:clear_pending_flag] = true
+          result[:handoff_attempted] = true
+          result[:source] = 'no-agent'
+        end
+      end
+      result
+    end
+
+    def fetch_agents
+      return [] unless @inbox_id
+
+      response = @chatwoot.inbox_members(@account_id, @inbox_id)
+      body = JSON.parse(response.body.to_s)
+      Array(body['payload'])
+    rescue StandardError
+      []
+    end
+
+    def finish(result)
+      cache_rag_result(result)
+
+      @chatwoot.send_message(@account_id, @conversation_id, result[:reply], private: false)
+
+      if result[:set_pending_flag] || result[:clear_pending_flag]
+        @chatwoot.set_custom_attributes(@account_id, @conversation_id, 'pending_handoff' => result[:set_pending_flag])
+      end
+
+      if result[:handoff]
+        @chatwoot.toggle_status(@account_id, @conversation_id, 'open')
+      else
+        save_history(result[:reply])
+      end
+
+      result
+    end
+  end
+end
+
