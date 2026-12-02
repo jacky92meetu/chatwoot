@@ -26,16 +26,15 @@ class Whatsapp::InboxProvisioner
 
   def perform
     template = template_inbox
-    raise ArgumentError, 'No template WhatsApp/API inbox found to clone' unless template
 
     inbox = Inbox.new(
       account: @account,
       name: unique_name(template),
       channel: build_channel(template),
-      **CLONED_ATTRIBUTES.index_with { |attribute| template.public_send(attribute) }
+      **cloned_attributes(template)
     )
     inbox.save!
-    clone_agent_bot(template, inbox)
+    clone_agent_bot(template, inbox) if template
     inbox
   end
 
@@ -56,12 +55,14 @@ class Whatsapp::InboxProvisioner
   end
 
   def build_channel(template)
-    source = template.channel
+    source = template&.channel
     Channel::Api.new(
       account_id: @account.id,
       webhook_url: webhook_url,
-      hmac_mandatory: source.hmac_mandatory,
-      additional_attributes: source.additional_attributes
+      hmac_mandatory: source&.hmac_mandatory || false,
+      additional_attributes: (source&.additional_attributes || {}).merge(
+        'managed_whatsapp' => true
+      )
     )
   end
 
@@ -71,7 +72,7 @@ class Whatsapp::InboxProvisioner
   end
 
   def unique_name(template)
-    base = "#{template.name} - #{@label}".strip
+    base = template ? "#{template.name} - #{@label}".strip : @label
     candidate = base
     suffix = 2
     while @account.inboxes.exists?(name: candidate)
@@ -79,6 +80,12 @@ class Whatsapp::InboxProvisioner
       suffix += 1
     end
     candidate
+  end
+
+  def cloned_attributes(template)
+    return {} unless template
+
+    CLONED_ATTRIBUTES.index_with { |attribute| template.public_send(attribute) }
   end
 
   def clone_agent_bot(template, inbox)

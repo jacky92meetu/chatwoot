@@ -253,6 +253,8 @@
           "WHATSAPP_CLOUD_DESC": "Quick setup through Meta",
           "WHATSAPP_CLOUD_MANUAL_SETUP_DESC": "Manual setup with Cloud API credentials",
           "TWILIO_DESC": "Connect via Twilio credentials",
+          "EVOLUTION": "Personal WhatsApp",
+          "EVOLUTION_DESC": "Pair your personal WhatsApp number by scanning a QR code",
           "360_DIALOG": "360Dialog"
         },
         "SELECT_PROVIDER": {
@@ -296,6 +298,35 @@
           "SUBTITLE": "You have to configure the webhook URL and the verification token in the Facebook Developer portal with the values shown below.",
           "WEBHOOK_URL": "Webhook URL",
           "WEBHOOK_VERIFICATION_TOKEN": "Webhook Verification Token"
+        },
+        "EVOLUTION": {
+          "TITLE": "Personal WhatsApp",
+          "DESCRIPTION": "Connect your personal WhatsApp number, then pair it by scanning the QR code with the WhatsApp app. The inbox is created automatically and can be managed from Chatwoot.",
+          "INBOX_NAME": "Inbox name",
+          "INBOX_NAME_PLACEHOLDER": "For example: Sales WhatsApp",
+          "PHONE_NUMBER": "Phone number (optional)",
+          "PHONE_NUMBER_PLACEHOLDER": "For example: 60123456789",
+          "PHONE_NUMBER_HINT": "Optional label/phone hint. The actual number is confirmed when you scan the QR code.",
+          "PHONE_NUMBER_DETECTED": "Phone number",
+          "PHONE_NUMBER_PENDING": "Phone number will appear after the WhatsApp session connects.",
+          "CREATE": "Create WhatsApp session",
+          "QR_TITLE": "Scan the QR code",
+          "QR_HINT": "Open WhatsApp on the phone, go to Linked devices, and scan this QR code.",
+          "SETTINGS_DESCRIPTION": "Manage the linked personal WhatsApp session and scan a new QR code when needed.",
+          "STATUS": "Connection status",
+          "STATUS_UNKNOWN": "Waiting for status",
+          "NO_QR": "No QR code is available right now. Click Refresh to request a new one.",
+          "PAIRING_CODE": "Pairing code",
+          "REFRESH": "Refresh QR",
+          "CONTINUE": "Continue to inbox",
+          "REMOVE": "Remove connection",
+          "REMOVE_CONFIRM": "Remove this WhatsApp connection and its session?",
+          "REMOVED": "WhatsApp connection removed.",
+          "DISCONNECT": "Disconnect session",
+          "DISCONNECT_CONFIRM": "Disconnect this WhatsApp session? You can reconnect later.",
+          "DISCONNECTED": "WhatsApp session disconnected.",
+          "RECONNECT": "Reconnect",
+          "ERROR": "Could not create or refresh the WhatsApp session."
         },
         "MANUAL_SETUP": {
           "HEADER": {

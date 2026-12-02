@@ -165,6 +165,17 @@ const openDelete = inbox => {
                   :voice-enabled="inbox.voice_enabled"
                   class="shrink-0"
                 />
+                <template v-if="inbox.personal_whatsapp_phone_number">
+                  <span aria-hidden="true">{{ IDENTIFIER_SEPARATOR }}</span>
+                  <bdi
+                    dir="auto"
+                    :title="inbox.personal_whatsapp_phone_number"
+                    class="truncate"
+                    data-test-id="personal-whatsapp-phone-number"
+                  >
+                    {{ inbox.personal_whatsapp_phone_number }}
+                  </bdi>
+                </template>
                 <template v-if="inbox.channel_identifier">
                   <span aria-hidden="true">{{ IDENTIFIER_SEPARATOR }}</span>
                   <bdi

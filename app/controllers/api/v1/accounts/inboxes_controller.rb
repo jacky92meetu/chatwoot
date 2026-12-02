@@ -109,11 +109,18 @@ class Api::V1::Accounts::InboxesController < Api::V1::Accounts::BaseController
 
   def update_channel
     channel_attributes = get_channel_attributes(@inbox.channel_type)
-    return if permitted_params(channel_attributes)[:channel].blank?
+    permitted_channel = permitted_params(channel_attributes)[:channel]
+    return if permitted_channel.blank?
+
+    permitted_channel = permitted_channel.to_h.symbolize_keys
+    if @inbox.personal_whatsapp?
+      permitted_channel = permitted_channel.except(:webhook_url, :hmac_mandatory, :additional_attributes)
+      return if permitted_channel.blank?
+    end
 
     validate_and_update_email_channel(channel_attributes) if @inbox.inbox_type == 'Email'
 
-    reauthorize_and_update_channel(channel_attributes)
+    update_channel_with_params(permitted_channel)
     update_channel_feature_flags
   end
 
@@ -127,8 +134,8 @@ class Api::V1::Accounts::InboxesController < Api::V1::Accounts::BaseController
     render json: { message: e }, status: :unprocessable_entity and return
   end
 
-  def reauthorize_and_update_channel(channel_attributes)
-    @inbox.channel.update!(permitted_params(channel_attributes)[:channel])
+  def update_channel_with_params(channel_params)
+    @inbox.channel.update!(channel_params)
     @inbox.channel.reauthorized! if @inbox.channel.respond_to?(:reauthorized!)
   end
 

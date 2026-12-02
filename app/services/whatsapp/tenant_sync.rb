@@ -38,6 +38,14 @@ class Whatsapp::TenantSync
     provisioner.reconnect(connection_id)
   end
 
+  def reconnect_inbox(inbox)
+    provisioner.reconnect_inbox(inbox)
+  end
+
+  def disconnect_connection(connection_id)
+    provisioner.disconnect(connection_id)
+  end
+
   def destroy_connection(connection_id)
     provisioner.destroy(connection_id)
   end

@@ -19,6 +19,8 @@ json.allow_messages_after_resolved resource.allow_messages_after_resolved
 json.lock_to_single_conversation resource.lock_to_single_conversation
 json.sender_name_type resource.sender_name_type
 json.business_name resource.business_name
+json.personal_whatsapp resource.personal_whatsapp?
+json.personal_whatsapp_phone_number resource.personal_whatsapp_phone_number if resource.personal_whatsapp?
 
 if resource.portal.present?
   json.help_center do
@@ -37,7 +39,7 @@ json.provider_name resource.channel.try(:provider_name) if resource.facebook? ||
 json.allowed_domains resource.channel.try(:allowed_domains)
 json.widget_color resource.channel.try(:widget_color)
 json.website_url resource.channel.try(:website_url)
-json.hmac_mandatory resource.channel.try(:hmac_mandatory)
+json.hmac_mandatory resource.channel.try(:hmac_mandatory) unless resource.personal_whatsapp?
 json.welcome_title resource.channel.try(:welcome_title)
 json.welcome_tagline resource.channel.try(:welcome_tagline)
 json.web_widget_script resource.channel.try(:web_widget_script)
@@ -128,11 +130,13 @@ end
 
 ## API Channel Attributes
 if resource.api?
-  json.hmac_token resource.channel.try(:hmac_token) if Current.account_user&.administrator?
-  json.secret resource.channel.try(:secret) if Current.account_user&.administrator?
-  json.webhook_url resource.channel.try(:webhook_url)
-  json.inbox_identifier resource.channel.try(:identifier)
-  json.additional_attributes resource.channel.try(:additional_attributes)
+  unless resource.personal_whatsapp?
+    json.hmac_token resource.channel.try(:hmac_token) if Current.account_user&.administrator?
+    json.secret resource.channel.try(:secret) if Current.account_user&.administrator?
+    json.webhook_url resource.channel.try(:webhook_url)
+    json.inbox_identifier resource.channel.try(:identifier)
+    json.additional_attributes resource.channel.try(:additional_attributes)
+  end
 end
 
 json.provider resource.channel.try(:provider)

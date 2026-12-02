@@ -39,15 +39,34 @@ class Whatsapp::EvolutionClient
   end
 
   def instance_status(instance_name)
+    instance_info(instance_name)[:status]
+  end
+
+  def instance_phone_number(instance_name)
+    instance_info(instance_name)[:phone_number]
+  end
+
+  def instance_info(instance_name)
     fetch_instances.each do |entry|
       instance = entry['instance'] || entry
-      next unless instance['instanceName'].to_s == instance_name.to_s
+      name = instance['instanceName'].presence || instance['name']
+      next unless name.to_s == instance_name.to_s
 
-      return instance['status'] || instance.dig('connectionStatus', 'state')
+      connection_status = instance['connectionStatus']
+      status = if connection_status.is_a?(Hash)
+                 connection_status['state']
+               else
+                 instance['status'].presence || connection_status
+               end
+
+      return {
+        status: status,
+        phone_number: extract_phone_number(instance)
+      }
     end
-    nil
+    {}
   rescue Error
-    nil
+    {}
   end
 
   def extract_qr(payload)
@@ -63,6 +82,12 @@ class Whatsapp::EvolutionClient
   end
 
   private
+
+  def extract_phone_number(instance)
+    value = instance['number'] || instance['ownerJid'] || instance['owner'] ||
+            instance['phoneNumber'] || instance['phone_number']
+    value.to_s.split('@').first.to_s.split(':').first.presence
+  end
 
   def request(method, path, body = nil)
     uri = URI.join("#{@base_url}/", path.sub(%r{\A/}, ''))

@@ -919,7 +919,7 @@ export default {
               />
             </SettingsFieldSection>
             <SettingsFieldSection
-              v-if="isAPIInbox"
+              v-if="isAPIInbox && !inbox.personal_whatsapp"
               :label="
                 $t('INBOX_MGMT.ADD.WEBSITE_CHANNEL.CHANNEL_WEBHOOK_URL.LABEL')
               "
@@ -945,7 +945,7 @@ export default {
             </SettingsFieldSection>
 
             <SettingsFieldSection
-              v-if="isAPIInbox && inbox.secret"
+              v-if="isAPIInbox && inbox.secret && !inbox.personal_whatsapp"
               :label="
                 $t(
                   'INBOX_MGMT.ADD.WEBSITE_CHANNEL.CHANNEL_WEBHOOK_SECRET.LABEL'

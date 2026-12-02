@@ -21,7 +21,9 @@ class Whatsapp::EvolutionProvisioner
     created = client.create_instance(instance_payload(instance_name, inbox))
     qr = client.extract_qr(created)
     qr ||= client.connect_instance(instance_name)
-    status = client.instance_status(instance_name) || 'connecting'
+    info = client.instance_info(instance_name)
+    status = info[:status] || 'connecting'
+    detected_phone = info[:phone_number].presence || phone_number.presence
 
     record = WhatsappConnection.create!(
       account_id: @account.id,
@@ -29,7 +31,7 @@ class Whatsapp::EvolutionProvisioner
       inbox_name: inbox.name,
       inbox_identifier: inbox.channel.identifier,
       external_id: instance_name,
-      phone_number: phone_number.presence,
+      phone_number: detected_phone,
       status: status,
       metadata: {}
     )
@@ -45,13 +47,53 @@ class Whatsapp::EvolutionProvisioner
   def connection_data(connection_id)
     record = find(connection_id)
     qr = client.connect_instance(record.external_id)
-    status = client.instance_status(record.external_id)
-    record.update!(status: status) if status.present? && status != record.status
+    info = client.instance_info(record.external_id)
+    status = info[:status] || record.status
+    detected_phone = info[:phone_number].presence
+    updates = {}
+    updates[:status] = status if status.present? && status != record.status
+    updates[:phone_number] = detected_phone if detected_phone.present? && detected_phone != record.phone_number
+    record.update!(updates) if updates.any?
     { 'connection' => serialize(record), 'qr' => qr, 'status' => status }
   end
 
   def reconnect(connection_id)
+    record = find(connection_id)
+    ensure_instance(record)
     connection_data(connection_id)
+  end
+
+  def reconnect_inbox(inbox)
+    record = WhatsappConnection.find_by(account_id: @account.id, inbox_id: inbox.id)
+    return reconnect(record.id) if record
+
+    instance_name = Whatsapp::InstanceName.build(@account.id, inbox.name)
+    created = client.create_instance(instance_payload(instance_name, inbox))
+    qr = client.extract_qr(created)
+    qr ||= client.connect_instance(instance_name)
+    info = client.instance_info(instance_name)
+    status = info[:status] || 'connecting'
+    record = WhatsappConnection.create!(
+      account_id: @account.id,
+      inbox_id: inbox.id,
+      inbox_name: inbox.name,
+      inbox_identifier: inbox.channel.identifier,
+      external_id: instance_name,
+      phone_number: info[:phone_number].presence,
+      status: status,
+      metadata: {}
+    )
+    { 'connection' => serialize(record), 'qr' => qr, 'status' => status }
+  rescue StandardError
+    client.delete_instance(instance_name) if instance_name.present?
+    raise
+  end
+
+  def disconnect(connection_id)
+    record = find(connection_id)
+    client.delete_instance(record.external_id)
+    record.update!(status: 'disconnected')
+    { 'connection' => serialize(record), 'qr' => nil, 'status' => 'disconnected' }
   end
 
   def destroy(connection_id)
@@ -95,7 +137,7 @@ class Whatsapp::EvolutionProvisioner
 
   def serialize(record)
     record.as_json(only: %i[id account_id inbox_id inbox_name external_id phone_number status created_at updated_at])
-          .merge('backend' => 'evolution')
+          .merge('backend' => 'whatsapp')
   end
 
   def self.destroy_account(account_id)
@@ -129,6 +171,15 @@ class Whatsapp::EvolutionProvisioner
 
   def find(connection_id)
     WhatsappConnection.where(account_id: @account.id).find(connection_id)
+  end
+
+  def ensure_instance(record)
+    return if client.instance_info(record.external_id).present?
+
+    inbox = @account.inboxes.find_by(id: record.inbox_id)
+    raise 'Inbox not found for WhatsApp connection' unless inbox
+
+    client.create_instance(instance_payload(record.external_id, inbox))
   end
 
   def client

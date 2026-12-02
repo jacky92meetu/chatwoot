@@ -1,0 +1,168 @@
+<script setup>
+import { computed, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import Button from 'dashboard/components-next/button/Button.vue';
+import SettingsFieldSection from 'dashboard/components-next/Settings/SettingsFieldSection.vue';
+import WhatsappChannelAPI from 'dashboard/api/channel/whatsappChannel';
+import { useAlert } from 'dashboard/composables';
+
+const props = defineProps({
+  inbox: { type: Object, required: true },
+});
+
+const { t } = useI18n();
+const isAvailable = ref(false);
+const isLoading = ref(true);
+const isRefreshing = ref(false);
+const connection = ref(null);
+const qr = ref(null);
+const error = ref('');
+
+const qrSrc = computed(() => {
+  const value = qr.value?.base64;
+  if (!value) return '';
+  return value.startsWith('data:') ? value : `data:image/png;base64,${value}`;
+});
+
+const connectionStatus = computed(
+  () => connection.value?.status || qr.value?.status || ''
+);
+const isDisconnected = computed(() => connectionStatus.value === 'disconnected');
+const refreshLabel = computed(() =>
+  isDisconnected.value
+    ? t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.RECONNECT')
+    : t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.REFRESH')
+);
+
+const applyConnection = data => {
+  connection.value = data.connection || connection.value;
+  qr.value = data.qr || null;
+};
+
+const errorMessage = e =>
+  e?.response?.data?.error ||
+  e?.message ||
+  t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.ERROR');
+
+const loadConnection = async () => {
+  try {
+    const { data } =
+      await WhatsappChannelAPI.getLocalWhatsappConnectionForInbox(
+        props.inbox.id
+      );
+    applyConnection(data);
+    isAvailable.value = true;
+  } catch (e) {
+    if (e?.response?.status !== 404) error.value = errorMessage(e);
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+const refreshConnection = async () => {
+  if (!connection.value || isRefreshing.value) return;
+
+  isRefreshing.value = true;
+  error.value = '';
+  try {
+    const { data } = connection.value?.id
+      ? await WhatsappChannelAPI.reconnectLocalWhatsapp(connection.value.id)
+      : await WhatsappChannelAPI.reconnectLocalWhatsappForInbox(props.inbox.id);
+    applyConnection(data);
+  } catch (e) {
+    error.value = errorMessage(e);
+  } finally {
+    isRefreshing.value = false;
+  }
+};
+
+const disconnectConnection = async () => {
+  if (!connection.value?.id) return;
+  if (
+    !window.confirm(
+      t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.DISCONNECT_CONFIRM')
+    )
+  ) {
+    return;
+  }
+
+  isLoading.value = true;
+  try {
+    const { data } = await WhatsappChannelAPI.disconnectLocalWhatsapp(
+      connection.value.id
+    );
+    applyConnection(data);
+    useAlert(t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.DISCONNECTED'));
+  } catch (e) {
+    error.value = errorMessage(e);
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+onMounted(loadConnection);
+</script>
+
+<template>
+  <SettingsFieldSection
+    v-if="isAvailable"
+    :label="t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.TITLE')"
+    :help-text="t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.SETTINGS_DESCRIPTION')"
+  >
+    <div class="flex flex-col w-full gap-4">
+      <p class="mb-0 text-sm text-n-slate-11">
+        {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.STATUS') }}:
+        <strong class="text-n-slate-12">
+          {{
+            connectionStatus ||
+            t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.STATUS_UNKNOWN')
+          }}
+        </strong>
+      </p>
+
+      <p v-if="connection?.phone_number" class="mb-0 text-sm text-n-slate-11">
+        {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.PHONE_NUMBER_DETECTED') }}:
+        <strong class="text-n-slate-12">{{ connection.phone_number }}</strong>
+      </p>
+      <p v-else class="mb-0 text-sm text-n-slate-11">
+        {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.PHONE_NUMBER_PENDING') }}
+      </p>
+
+      <div
+        v-if="qrSrc"
+        class="flex items-center justify-center p-4 bg-white rounded-xl"
+      >
+        <img :src="qrSrc" alt="WhatsApp QR code" class="w-56 h-56" />
+      </div>
+      <p v-else class="mb-0 text-sm text-n-amber-11">
+        {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.NO_QR') }}
+      </p>
+
+      <p v-if="qr?.pairingCode" class="mb-0 text-sm text-n-slate-11">
+        {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.PAIRING_CODE') }}:
+        <strong class="text-n-slate-12">{{ qr.pairingCode }}</strong>
+      </p>
+
+      <p v-if="error" class="mb-0 text-sm text-n-ruby-11">{{ error }}</p>
+
+      <div class="flex flex-wrap gap-2">
+        <Button
+          faded
+          slate
+          :label="refreshLabel"
+          :is-loading="isRefreshing"
+          :disabled="isRefreshing"
+          @click="refreshConnection"
+        />
+        <Button
+          ruby
+          faded
+          :label="t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.DISCONNECT')"
+          :is-loading="isLoading"
+          :disabled="isLoading || !connection?.id"
+          @click="disconnectConnection"
+        />
+      </div>
+    </div>
+  </SettingsFieldSection>
+</template>

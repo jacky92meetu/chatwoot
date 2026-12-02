@@ -150,6 +150,25 @@ class Inbox < ApplicationRecord
     channel_type == 'Channel::Api'
   end
 
+  def personal_whatsapp?
+    return false unless api?
+
+    managed_whatsapp? || WhatsappConnection.exists?(inbox_id: id)
+  end
+
+  def managed_whatsapp?
+    return false unless api?
+
+    attributes = channel&.additional_attributes
+    attributes.present? && attributes.to_h['managed_whatsapp'] == true
+  end
+
+  def personal_whatsapp_phone_number
+    return unless personal_whatsapp?
+
+    WhatsappConnection.find_by(inbox_id: id)&.phone_number&.presence
+  end
+
   def email?
     channel_type == 'Channel::Email'
   end

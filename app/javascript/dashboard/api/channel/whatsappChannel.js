@@ -6,6 +6,46 @@ class WhatsappChannel extends ApiClient {
     super('whatsapp', { accountScoped: true });
   }
 
+  getLocalWhatsappConnectionForInbox(inboxId) {
+    return axios.get(
+      `${this.baseUrl()}/whatsapp/local_whatsapp_connections/inbox/${inboxId}`
+    );
+  }
+
+  reconnectLocalWhatsappForInbox(inboxId) {
+    return axios.post(
+      `${this.baseUrl()}/whatsapp/local_whatsapp_connections/inbox/${inboxId}/reconnect`
+    );
+  }
+
+  connectLocalWhatsapp(params) {
+    return axios.post(`${this.baseUrl()}/whatsapp/local_whatsapp_connections`, params);
+  }
+
+  getLocalWhatsappConnection(id) {
+    return axios.get(
+      `${this.baseUrl()}/whatsapp/local_whatsapp_connections/${id}`
+    );
+  }
+
+  reconnectLocalWhatsapp(id) {
+    return axios.post(
+      `${this.baseUrl()}/whatsapp/local_whatsapp_connections/${id}/reconnect`
+    );
+  }
+
+  deleteLocalWhatsappConnection(id) {
+    return axios.delete(
+      `${this.baseUrl()}/whatsapp/local_whatsapp_connections/${id}`
+    );
+  }
+
+  disconnectLocalWhatsapp(id) {
+    return axios.post(
+      `${this.baseUrl()}/whatsapp/local_whatsapp_connections/${id}/disconnect`
+    );
+  }
+
   createEmbeddedSignup(params) {
     return axios.post(`${this.baseUrl()}/whatsapp/authorization`, params);
   }

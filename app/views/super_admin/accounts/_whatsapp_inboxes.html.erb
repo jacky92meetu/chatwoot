@@ -1,7 +1,7 @@
 <section class="main-content__body">
   <hr/>
   <h2 class="main-content__page-title">WhatsApp inboxes</h2>
-  <p><small>WhatsApp connectivity is powered by Evolution API (Apache License 2.0).</small></p>
+  <p><small>WhatsApp connectivity is powered by the local WhatsApp service.</small></p>
 
   <% if !Whatsapp::EvolutionClient.configured? %>
     <p class="pb-3">
@@ -48,8 +48,8 @@
     <%= form_with url: provision_whatsapp_super_admin_account_path(page.resource), method: :post, local: true, class: 'form' do |f| %>
       <div class="form-actions">
         <p class="pb-3">
-          Creates an API inbox cloned from the template WhatsApp inbox, then provisions an
-          Evolution instance (and a stopped WAHA backup session) for this tenant.
+          Creates an API inbox cloned from the template WhatsApp inbox, then provisions a
+          local WhatsApp session for this tenant.
         </p>
         <div class="field-unit">
           <div class="field-unit__label"><%= label_tag :label, 'Label' %></div>
