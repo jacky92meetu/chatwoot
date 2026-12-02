@@ -12,6 +12,7 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
   end
 
   def create
+    N8n::Limits.check!(Current.account.id, 'rag_sources')
     return render json: { error: "You can add up to #{MAX_SOURCES} sources." }, status: :unprocessable_entity if record_scope.count >= MAX_SOURCES
 
     @record = nil
@@ -22,6 +23,8 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     end
     Ai::RagFileIndexJob.perform_later(Current.account.id, @record.id) if content_uploaded
     render_record(status: :created)
+  rescue N8n::Limits::LimitError => e
+    render json: { error: e.message }, status: :unprocessable_entity
   rescue ActiveRecord::RecordInvalid => e
     render json: { error: e.record.errors.full_messages.to_sentence }, status: :unprocessable_entity
   end

@@ -107,6 +107,7 @@ module Ai
       pages = crawl_sites
       records = build_page_records(pages)
       raise 'No page content extracted - aborting so the live index is kept' if records.empty?
+      N8n::Limits.check_rag_pages!(@account_id, records.length)
 
       ledger = load_ledger
       existing = existing_chunk_counts

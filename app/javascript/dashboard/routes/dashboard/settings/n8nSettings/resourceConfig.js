@@ -14,7 +14,6 @@ const CONFIG_TYPE_OPTIONS = [
   'instruction',
   'report',
   'rag_engine',
-  'setting',
 ].map(value => ({ value, label: value }));
 
 const activeField = {
@@ -28,9 +27,11 @@ export const RESOURCE_CONFIGS = {
   hubConfigs: {
     api: n8nHubConfigsAPI,
     paramKey: 'n8n_hub_config',
+    key: 'hubConfigs',
     title: 'N8N_SETTINGS.HUB_CONFIGS.TITLE',
     description: 'N8N_SETTINGS.HUB_CONFIGS.DESCRIPTION',
     singular: 'N8N_SETTINGS.HUB_CONFIGS.SINGULAR',
+    showOpenRouter: true,
     columns: [
       { key: 'name', label: 'N8N_SETTINGS.FIELDS.NAME' },
       { key: 'config_type', label: 'N8N_SETTINGS.FIELDS.CONFIG_TYPE' },
@@ -56,12 +57,14 @@ export const RESOURCE_CONFIGS = {
         type: 'text',
         label: 'N8N_SETTINGS.FIELDS.NAME',
         required: true,
+        readOnly: true,
       },
       {
         key: 'config_type',
         type: 'select',
         label: 'N8N_SETTINGS.FIELDS.CONFIG_TYPE',
         required: true,
+        readOnly: true,
         options: CONFIG_TYPE_OPTIONS,
       },
       {
@@ -90,10 +93,10 @@ export const RESOURCE_CONFIGS = {
   globalVars: {
     api: n8nHubGlobalVarsAPI,
     paramKey: 'n8n_hub_global_var',
+    key: 'globalVars',
     title: 'N8N_SETTINGS.GLOBAL_VARS.TITLE',
     description: 'N8N_SETTINGS.GLOBAL_VARS.DESCRIPTION',
     singular: 'N8N_SETTINGS.GLOBAL_VARS.SINGULAR',
-    showOpenRouter: true,
     columns: [
       { key: 'name', label: 'N8N_SETTINGS.FIELDS.NAME' },
       {
@@ -104,7 +107,7 @@ export const RESOURCE_CONFIGS = {
       {
         key: 'value',
         label: 'N8N_SETTINGS.FIELDS.VALUE',
-        type: 'secretJson',
+        type: 'freeValue',
       },
       {
         key: 'is_active',
@@ -122,9 +125,9 @@ export const RESOURCE_CONFIGS = {
       },
       {
         key: 'value',
-        type: 'json',
+        type: 'freeValue',
         label: 'N8N_SETTINGS.FIELDS.VALUE',
-        hint: 'N8N_SETTINGS.HINTS.REQUIRED_JSON',
+        hint: 'N8N_SETTINGS.HINTS.FREE_VALUE',
         required: true,
       },
       {
@@ -145,6 +148,7 @@ export const RESOURCE_CONFIGS = {
   spokeConfigs: {
     api: n8nSpokeConfigsAPI,
     paramKey: 'n8n_spoke_config',
+    key: 'spokeConfigs',
     title: 'N8N_SETTINGS.SPOKE_CONFIGS.TITLE',
     description: 'N8N_SETTINGS.SPOKE_CONFIGS.DESCRIPTION',
     singular: 'N8N_SETTINGS.SPOKE_CONFIGS.SINGULAR',
@@ -156,14 +160,19 @@ export const RESOURCE_CONFIGS = {
         type: 'text',
       },
       {
-        key: 'api_template',
-        label: 'N8N_SETTINGS.FIELDS.API_TEMPLATE',
+        key: 'api_method',
+        label: 'N8N_SETTINGS.FIELDS.API_METHOD',
         type: 'text',
       },
       {
-        key: 'parameters',
-        label: 'N8N_SETTINGS.FIELDS.PARAMETERS',
-        type: 'json',
+        key: 'api_url',
+        label: 'N8N_SETTINGS.FIELDS.API_URL',
+        type: 'text',
+      },
+      {
+        key: 'source',
+        label: 'N8N_SETTINGS.FIELDS.SOURCE',
+        type: 'text',
       },
       {
         key: 'is_active',
@@ -227,6 +236,7 @@ export const RESOURCE_CONFIGS = {
 RESOURCE_CONFIGS.ragSources = {
   api: n8nRagSourcesAPI,
   paramKey: 'n8n_rag_source',
+  key: 'ragSources',
   panel: 'rag',
   title: 'N8N_SETTINGS.RAG.TITLE',
   description: 'N8N_SETTINGS.RAG.DESCRIPTION',

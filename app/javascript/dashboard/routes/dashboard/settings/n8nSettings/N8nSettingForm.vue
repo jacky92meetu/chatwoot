@@ -269,6 +269,7 @@ const submit = () => {
           :label="t(field.label)"
           :message="errors[field.key] || (field.hint ? t(field.hint) : '')"
           :message-type="errors[field.key] ? 'error' : 'info'"
+          :disabled="field.readOnly && !!props.record"
         />
 
         <div v-else-if="field.type === 'select'" class="flex flex-col gap-1">
@@ -279,6 +280,7 @@ const submit = () => {
             v-model="form[field.key]"
             :options="field.options"
             :error="errors[field.key]"
+            :disabled="field.readOnly && !!props.record"
             class="w-full [&>select]:w-full"
           />
           <p v-if="errors[field.key]" class="mb-0 text-xs text-n-ruby-9">

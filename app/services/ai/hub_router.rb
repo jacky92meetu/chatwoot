@@ -13,12 +13,20 @@ module Ai
     SLASH_CMD_REGEX = %r{^/[A-Za-z0-9_]+(\s|$)}
     CANCEL_REGEX = /\A(no|nope|nah|no thanks|no thank you|not now|cancel|cancelled|canceled|never ?mind|forget it|forget about it|stop|abort|quit|exit|batal|tak|tidak|tak nak|tak perlu|jangan|sudah|cukup|取消|不要|不用|不用了|算了|算了吧|不|否|停止|退出)\z/i
 
-    def initialize(account_id:, conversation_id:, inbox_id:, question:, custom_attributes: {})
+    attr_reader :trace
+
+    def initialize(account_id:, conversation_id:, inbox_id:, question:, custom_attributes: {}, history: nil, dry_run: false,
+                   pending_spoke: nil)
       @account_id = account_id
       @conversation_id = conversation_id
       @inbox_id = inbox_id
       @question_raw = question.to_s.strip.slice(0, 2000)
       @custom_attributes = custom_attributes || {}
+      @history_override = history
+      @dry_run = dry_run
+      @pending_spoke_override = pending_spoke.presence
+      @pending_spoke_after = @pending_spoke_override
+      @trace = {}
     end
 
     def call
@@ -86,6 +94,8 @@ module Ai
     # ---- History ------------------------------------------------------------
 
     def load_history
+      return Array(@history_override).last(4) unless @history_override.nil?
+
       sql = <<~SQL.squish
         SELECT role, content FROM (
           SELECT id, role, content FROM n8n_chat_history
@@ -98,7 +108,7 @@ module Ai
     end
 
     def save_history(reply)
-      return unless reply
+      return if reply.nil? || @dry_run
 
       connection.execute(sanitize('INSERT INTO n8n_chat_history (account_id, conversation_id, role, content) VALUES (:a, :c, :r, :t)',
                                   a: @account_id, c: @conversation_id, r: 'user', t: @question))
@@ -312,6 +322,7 @@ module Ai
       s3 = spoke_step3(s2)
       reply = spoke_finalize(s3)
       save_spoke_pending(s3[:spoke], s3[:pending_op])
+      @trace[:spoke] = s3[:spoke] if s3[:spoke].present?
 
       result = result_base
       result[:source] = 'spoke-config'
@@ -322,6 +333,8 @@ module Ai
     end
 
     def load_pending_spoke
+      return @pending_spoke_override if @dry_run
+
       sql = <<~SQL.squish
         SELECT spoke_name FROM n8n_spoke_pending
         WHERE account_id = :account_id AND conversation_id = :conversation_id
@@ -369,6 +382,11 @@ module Ai
     end
 
     def save_spoke_pending(spoke, op)
+      if @dry_run
+        @pending_spoke_after = op.to_s == 'set' ? spoke.to_s : nil
+        return
+      end
+
       sql = <<~SQL.squish
         WITH del AS (
           DELETE FROM n8n_spoke_pending
@@ -402,7 +420,7 @@ module Ai
       global_vars = @cfg[:global_vars] || {}
       scoped_vars = sc['parameters'] || {}
       needed = []
-      tpl.scan(/\{([A-Za-z0-9_]+)\}/).flatten.uniq.each do |m|
+      tpl.to_s.gsub(/\\([{}])/, '\1').scan(/\{([A-Za-z0-9_]+)\}/).flatten.uniq.each do |m|
         needed << m unless global_vars.key?(m) || scoped_vars.key?(m)
       end
       gp = @cfg[:instructions]['global_system_prompt'].to_s
@@ -607,7 +625,7 @@ module Ai
         return disabled_rag_fallback
       end
 
-      cache_enabled = settings['cacheEnabled'] != false
+      cache_enabled = settings['cacheEnabled'] != false && !@dry_run
       vector = nil
 
       if cache_enabled
@@ -662,7 +680,9 @@ module Ai
         binds[:sites] = sites.join(',')
       end
       sql += ' ORDER BY embedding <=> :vector::vector LIMIT :k'
-      connection.select_all(sanitize(sql, binds))
+      rows = connection.select_all(sanitize(sql, binds))
+      @trace[:rag_sources] = rows.map { |r| r['source'] }.compact.uniq
+      rows
     end
 
     def build_rag_prompt(context)
@@ -802,6 +822,7 @@ module Ai
     end
 
     def cache_rag_result(result)
+      return if @dry_run
       return if settings['cacheEnabled'] == false
       return if @route != 'rag'
       return if %w[spoke-config cache].include?(result[:source])
@@ -843,13 +864,26 @@ module Ai
     end
 
     def finish(result)
+      @trace = (@trace || {}).merge(
+        intent: @intent,
+        intent_source: @intent_source,
+        route: @route,
+        source: result[:source],
+        handoff: result[:handoff],
+        set_pending_flag: result[:set_pending_flag],
+        clear_pending_flag: result[:clear_pending_flag],
+        pending_spoke: @pending_spoke_after
+      )
       Rails.logger.info(
-        "[Ai::HubRouter] account=#{@account_id} conv=#{@conversation_id} " \
+        "[Ai::HubRouter] account=#{@account_id} conv=#{@conversation_id} dry_run=#{@dry_run} " \
         "q=#{@question.to_s.truncate(80).inspect} intent=#{@intent}/#{@intent_source} route=#{@route} " \
         "source=#{result[:source]} handoff=#{result[:handoff]} " \
         "pending_set=#{result[:set_pending_flag]} pending_clear=#{result[:clear_pending_flag]} " \
         "reply_len=#{result[:reply].to_s.length}"
       )
+
+      return result if @dry_run
+
       cache_rag_result(result)
 
       @chatwoot.send_message(@account_id, @conversation_id, result[:reply], private: false)

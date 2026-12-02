@@ -14,6 +14,11 @@ import {
   BaseTableRow,
 } from 'dashboard/components-next/table';
 import N8nSettingForm from './N8nSettingForm.vue';
+import GlobalVarForm from './GlobalVarForm.vue';
+import SpokeConfigForm from './SpokeConfigForm.vue';
+import SpokeImportPanel from './SpokeImportPanel.vue';
+import QuotaPanel from './QuotaPanel.vue';
+import PackageLimitPanel from './PackageLimitPanel.vue';
 import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
@@ -26,18 +31,84 @@ const records = ref([]);
 const isLoading = ref(false);
 const isSaving = ref(false);
 const searchQuery = ref('');
+const configTypeFilter = ref('all');
+const spokeSourceFilter = ref('all');
+const spokeImportFilter = ref('all');
 const selectedRecord = ref(null);
 const recordToDelete = ref(null);
 const showForm = ref(false);
 const showDeleteConfirmation = ref(false);
 
+const isHubConfigs = computed(() => route.meta.n8nResource === 'hubConfigs');
+const isSpokeConfigs = computed(() => route.meta.n8nResource === 'spokeConfigs');
+const isGlobalVars = computed(() => route.meta.n8nResource === 'globalVars');
+const isRag = computed(() => route.meta.n8nResource === 'rag');
+const canCreate = computed(() => !isHubConfigs.value);
+const canDelete = computed(() => !isHubConfigs.value);
+
+const CONFIG_TYPE_LABELS = {
+  intent: 'Intents',
+  spoke: 'Spokes',
+  rag_site: 'RAG sources',
+  model: 'Models',
+  message: 'Messages',
+  instruction: 'Instructions',
+  report: 'Reports',
+  rag_engine: 'RAG engine',
+  setting: 'Settings',
+};
+const configTypeLabel = type => CONFIG_TYPE_LABELS[type] || type || '—';
+const configTypeOptions = computed(() => {
+  const types = [...new Set(records.value.map(record => record.config_type))];
+  return [
+    { value: 'all', label: 'All types' },
+    ...types.map(type => ({ value: type, label: configTypeLabel(type) })),
+  ];
+});
+
+const importOptions = computed(() => {
+  const seen = new Map();
+  records.value.forEach(record => {
+    if (record.import_id && !seen.has(record.import_id)) {
+      seen.set(record.import_id, record.import_name || record.import_id);
+    }
+  });
+  return [...seen.entries()].map(([value, label]) => ({ value, label }));
+});
+
 const filteredRecords = computed(() => {
   const query = searchQuery.value.trim().toLowerCase();
-  if (!query) return records.value;
-
-  return records.value.filter(record =>
-    JSON.stringify(record).toLowerCase().includes(query)
-  );
+  return records.value.filter(record => {
+    if (
+      isHubConfigs.value &&
+      configTypeFilter.value !== 'all' &&
+      record.config_type !== configTypeFilter.value
+    ) {
+      return false;
+    }
+    if (isSpokeConfigs.value) {
+      if (
+        spokeSourceFilter.value === 'manual' &&
+        record.source !== 'manual'
+      ) {
+        return false;
+      }
+      if (
+        spokeSourceFilter.value === 'imported' &&
+        (!record.source || record.source === 'manual')
+      ) {
+        return false;
+      }
+      if (
+        spokeImportFilter.value !== 'all' &&
+        record.import_id !== spokeImportFilter.value
+      ) {
+        return false;
+      }
+    }
+    if (!query) return true;
+    return JSON.stringify(record).toLowerCase().includes(query);
+  });
 });
 
 const tableHeaders = computed(() => [
@@ -140,6 +211,18 @@ const sourceTypeLabel = type =>
   })[type] || type || '—';
 
 const displayValue = (record, column) => {
+  if (column.key === 'config_type') return configTypeLabel(record.config_type);
+  if (column.key === 'source') {
+    return record.source === 'manual'
+      ? 'Manual'
+      : `Imported: ${record.import_name || record.source}`;
+  }
+  if (column.type === 'freeValue') {
+    if (record.is_secret) return '••••••••';
+    const value = record[column.key];
+    if (value === null || value === undefined) return '—';
+    return typeof value === 'string' ? value : formatJson(value);
+  }
   if (column.key === 'source_type') return sourceTypeLabel(record.source_type);
   if (
     (column.type === 'effectiveJson' || column.type === 'json') &&
@@ -191,6 +274,7 @@ onMounted(fetchRecords);
         </template>
         <template #actions>
           <Button
+            v-if="canCreate"
             size="sm"
             icon="i-lucide-plus"
             :label="
@@ -205,6 +289,74 @@ onMounted(fetchRecords);
     </template>
 
     <template #preBody>
+      <div
+        v-if="isHubConfigs"
+        class="flex flex-wrap items-end gap-3 p-4 mb-4 border rounded-xl border-n-weak"
+      >
+        <label class="flex flex-col gap-1 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.FIELDS.CONFIG_TYPE') }}
+          <select
+            v-model="configTypeFilter"
+            class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+          >
+            <option
+              v-for="option in configTypeOptions"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+        <p class="mb-0 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.HUB_CONFIGS.FIXED_HINT') }}
+        </p>
+      </div>
+
+      <div
+        v-if="isSpokeConfigs"
+        class="flex flex-wrap items-end gap-3 p-4 mb-4 border rounded-xl border-n-weak"
+      >
+        <label class="flex flex-col gap-1 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.FIELDS.SOURCE') }}
+          <select
+            v-model="spokeSourceFilter"
+            class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+          >
+            <option value="all">{{ t('N8N_SETTINGS.SPOKE_CONFIGS.ALL_SOURCES') }}</option>
+            <option value="manual">{{ t('N8N_SETTINGS.SPOKE_CONFIGS.MANUAL') }}</option>
+            <option value="imported">{{ t('N8N_SETTINGS.SPOKE_CONFIGS.IMPORTED') }}</option>
+          </select>
+        </label>
+        <label class="flex flex-col gap-1 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.IMPORT') }}
+          <select
+            v-model="spokeImportFilter"
+            class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+          >
+            <option value="all">{{ t('N8N_SETTINGS.SPOKE_CONFIGS.ALL_IMPORTS') }}</option>
+            <option
+              v-for="option in importOptions"
+              :key="option.value"
+              :value="option.value"
+            >
+              {{ option.label }}
+            </option>
+          </select>
+        </label>
+      </div>
+
+      <QuotaPanel
+        v-if="isSpokeConfigs"
+        :keys="['spokes', 'spoke_imports']"
+      />
+      <QuotaPanel
+        v-if="isRag"
+        :keys="['rag_sources', 'rag_pages', 'ai_replies_month']"
+      />
+      <PackageLimitPanel v-if="isHubConfigs" />
+      <SpokeImportPanel v-if="isSpokeConfigs" @changed="fetchRecords" />
+
       <RagIndexPanel
         v-if="resourceConfig.panel === 'rag'"
         :has-sources="
@@ -275,6 +427,7 @@ onMounted(fetchRecords);
                   @click="openEditForm(record)"
                 />
                 <Button
+                  v-if="canDelete"
                   v-tooltip.top="t('N8N_SETTINGS.DELETE')"
                   icon="i-woot-bin"
                   ruby
@@ -288,26 +441,41 @@ onMounted(fetchRecords);
         </template>
       </BaseTable>
     </template>
-
-    <woot-modal v-model:show="showForm" full-width :on-close="closeForm">
-      <N8nSettingForm
-        :resource-config="resourceConfig"
-        :record="selectedRecord"
-        :is-saving="isSaving"
-        @cancel="closeForm"
-        @submit="saveRecord"
-      />
-    </woot-modal>
-
-    <woot-delete-modal
-      v-model:show="showDeleteConfirmation"
-      :on-close="closeDeleteConfirmation"
-      :on-confirm="deleteRecord"
-      :title="t('N8N_SETTINGS.DELETE_CONFIRM.TITLE')"
-      :message="t('N8N_SETTINGS.DELETE_CONFIRM.MESSAGE')"
-      :message-value="recordToDelete?.name || ''"
-      :confirm-text="t('N8N_SETTINGS.DELETE_CONFIRM.YES')"
-      :reject-text="t('N8N_SETTINGS.DELETE_CONFIRM.NO')"
-    />
   </SettingsLayout>
+
+  <woot-modal v-model:show="showForm" full-width :on-close="closeForm">
+    <SpokeConfigForm
+      v-if="isSpokeConfigs"
+      :record="selectedRecord"
+      :is-saving="isSaving"
+      @cancel="closeForm"
+      @submit="saveRecord"
+    />
+    <GlobalVarForm
+      v-else-if="isGlobalVars"
+      :record="selectedRecord"
+      :is-saving="isSaving"
+      @cancel="closeForm"
+      @submit="saveRecord"
+    />
+    <N8nSettingForm
+      v-else
+      :resource-config="resourceConfig"
+      :record="selectedRecord"
+      :is-saving="isSaving"
+      @cancel="closeForm"
+      @submit="saveRecord"
+    />
+  </woot-modal>
+
+  <woot-delete-modal
+    v-model:show="showDeleteConfirmation"
+    :on-close="closeDeleteConfirmation"
+    :on-confirm="deleteRecord"
+    :title="t('N8N_SETTINGS.DELETE_CONFIRM.TITLE')"
+    :message="t('N8N_SETTINGS.DELETE_CONFIRM.MESSAGE')"
+    :message-value="recordToDelete?.name || ''"
+    :confirm-text="t('N8N_SETTINGS.DELETE_CONFIRM.YES')"
+    :reject-text="t('N8N_SETTINGS.DELETE_CONFIRM.NO')"
+  />
 </template>

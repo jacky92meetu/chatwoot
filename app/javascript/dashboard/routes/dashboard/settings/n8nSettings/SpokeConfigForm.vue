@@ -1,0 +1,358 @@
+<script setup>
+/* eslint-disable @intlify/vue-i18n/no-dynamic-keys */
+import { computed, reactive, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import Button from 'dashboard/components-next/button/Button.vue';
+import Input from 'dashboard/components-next/input/Input.vue';
+import Select from 'dashboard/components-next/select/Select.vue';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
+import TextArea from 'dashboard/components-next/textarea/TextArea.vue';
+
+const props = defineProps({
+  record: { type: Object, default: null },
+  isSaving: { type: Boolean, default: false },
+});
+const emit = defineEmits(['cancel', 'submit']);
+const { t } = useI18n();
+
+const METHOD_OPTIONS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map(value => ({
+  value,
+  label: value,
+}));
+
+const form = reactive({
+  name: '',
+  description: '',
+  api_method: 'GET',
+  api_url: '',
+  api_body: '',
+  ai_data_request_instruction: '',
+  output_template: '',
+  ai_output_instruction: '',
+  is_active: true,
+});
+const errors = reactive({});
+const headers = ref([]);
+const params = ref([]);
+
+const placeholders = (...texts) => {
+  const names = [];
+  texts.forEach(text => {
+    (text || '').replace(/\{([A-Za-z0-9_]+)\}/g, (_, name) => {
+      names.push(name);
+      return _;
+    });
+  });
+  return [...new Set(names)];
+};
+
+const valueText = value => {
+  if (value === null || value === undefined) return '';
+  return typeof value === 'string' ? value : JSON.stringify(value);
+};
+
+const reset = () => {
+  const record = props.record || {};
+  form.name = record.name || '';
+  form.description = record.description || '';
+  form.api_method = record.api_method || 'GET';
+  form.api_url = record.api_url || '';
+  form.api_body = record.api_body || '';
+  form.ai_data_request_instruction =
+    record.ai_data_request_instruction || '';
+  form.output_template = record.output_template || '';
+  form.ai_output_instruction = record.ai_output_instruction || '';
+  form.is_active = record.is_active !== false;
+  headers.value = Object.entries(record.api_headers || {}).map(([name, value]) => ({
+    name,
+    value: valueText(value),
+  }));
+  const existing = record.parameters || {};
+  const names = new Set([
+    ...Object.keys(existing),
+    ...placeholders(
+      form.api_url,
+      form.api_body,
+      ...headers.value.map(header => header.value)
+    ),
+  ]);
+  params.value = [...names].map(name => ({
+    name,
+    value: valueText(existing[name]),
+  }));
+  Object.keys(errors).forEach(key => delete errors[key]);
+};
+
+watch(() => props.record, reset, { immediate: true });
+
+watch(
+  [() => form.api_url, () => form.api_body, () => headers.value.map(row => row.value)],
+  () => {
+    const names = placeholders(
+      form.api_url,
+      form.api_body,
+      ...headers.value.map(row => row.value)
+    );
+    names.forEach(name => {
+      if (!params.value.some(row => row.name === name)) {
+        params.value.push({ name, value: '' });
+      }
+    });
+  }
+);
+
+const addHeader = () => headers.value.push({ name: '', value: '' });
+const removeHeader = index => headers.value.splice(index, 1);
+const addParam = () => params.value.push({ name: '', value: '' });
+const removeParam = index => params.value.splice(index, 1);
+
+const canSubmit = computed(() => !props.isSaving);
+
+const submit = () => {
+  Object.keys(errors).forEach(key => delete errors[key]);
+  if (!form.name.trim()) errors.name = t('N8N_SETTINGS.VALIDATION.REQUIRED');
+  if (!form.api_url.trim()) errors.api_url = t('N8N_SETTINGS.VALIDATION.REQUIRED');
+  if (Object.keys(errors).length) return;
+
+  const apiHeaders = {};
+  headers.value.forEach(row => {
+    if (row.name.trim()) apiHeaders[row.name.trim()] = row.value;
+  });
+  const parameters = {};
+  params.value.forEach(row => {
+    if (row.name.trim() && String(row.value).trim() !== '') {
+      parameters[row.name.trim()] = row.value;
+    }
+  });
+
+  emit('submit', {
+    name: form.name.trim(),
+    description: form.description,
+    api_method: form.api_method,
+    api_url: form.api_url.trim(),
+    api_body: form.api_body,
+    api_headers: apiHeaders,
+    parameters,
+    output_template: form.output_template,
+    ai_data_request_instruction: form.ai_data_request_instruction,
+    ai_output_instruction: form.ai_output_instruction,
+    is_active: form.is_active,
+  });
+};
+</script>
+
+<template>
+  <div class="flex flex-col w-full max-h-full">
+    <woot-modal-header
+      :header-title="
+        t(
+          record
+            ? 'N8N_SETTINGS.FORM.EDIT_TITLE'
+            : 'N8N_SETTINGS.FORM.ADD_TITLE',
+          { resource: t('N8N_SETTINGS.SPOKE_CONFIGS.SINGULAR') }
+        )
+      "
+    />
+    <form
+      class="flex flex-col w-full gap-5 px-8 pb-6 overflow-y-auto"
+      @submit.prevent="submit"
+    >
+      <section class="flex flex-col gap-3">
+        <h3 class="mb-0 text-sm font-medium text-n-slate-12">
+          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.BASIC') }}
+        </h3>
+        <Input
+          v-model="form.name"
+          :label="t('N8N_SETTINGS.FIELDS.NAME')"
+          :message="errors.name || t('N8N_SETTINGS.HINTS.SPOKE_NAME')"
+          :message-type="errors.name ? 'error' : 'info'"
+        />
+        <TextArea
+          v-model="form.description"
+          :label="t('N8N_SETTINGS.FIELDS.DESCRIPTION')"
+          :message="t('N8N_SETTINGS.HINTS.SPOKE_DESCRIPTION')"
+          message-type="info"
+          auto-height
+          min-height="4rem"
+          max-height="12rem"
+        />
+      </section>
+
+      <section class="flex flex-col gap-3">
+        <h3 class="mb-0 text-sm font-medium text-n-slate-12">
+          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.REQUEST') }}
+        </h3>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-[10rem_1fr]">
+          <div class="flex flex-col gap-1">
+            <label class="text-sm font-medium text-n-slate-12">
+              {{ t('N8N_SETTINGS.FIELDS.API_METHOD') }}
+            </label>
+            <Select v-model="form.api_method" :options="METHOD_OPTIONS" />
+          </div>
+          <Input
+            v-model="form.api_url"
+            :label="t('N8N_SETTINGS.FIELDS.API_URL')"
+            :message="errors.api_url || t('N8N_SETTINGS.HINTS.API_URL')"
+            :message-type="errors.api_url ? 'error' : 'info'"
+            placeholder="https://api.example.com/v1/items/{id}"
+          />
+        </div>
+
+        <div class="flex flex-col gap-2">
+          <p class="mb-0 text-sm font-medium text-n-slate-12">
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.HEADERS') }}
+          </p>
+          <p class="mb-0 text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.HINTS.SPOKE_HEADERS') }}
+          </p>
+          <div
+            v-for="(header, index) in headers"
+            :key="`header-${index}`"
+            class="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto]"
+          >
+            <input
+              v-model="header.name"
+              class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+              placeholder="Authorization"
+            />
+            <input
+              v-model="header.value"
+              class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+              placeholder="Bearer {token}"
+            />
+            <button
+              type="button"
+              class="px-2 text-xs text-n-ruby-11"
+              @click="removeHeader(index)"
+            >
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.REMOVE') }}
+            </button>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            faded
+            slate
+            icon="i-lucide-plus"
+            :label="t('N8N_SETTINGS.SPOKE_CONFIGS.ADD_HEADER')"
+            @click="addHeader"
+          />
+        </div>
+
+        <TextArea
+          v-model="form.api_body"
+          :label="t('N8N_SETTINGS.FIELDS.API_BODY')"
+          :message="t('N8N_SETTINGS.HINTS.API_BODY')"
+          message-type="info"
+          auto-height
+          min-height="5rem"
+          max-height="14rem"
+          custom-text-area-class="font-mono"
+        />
+      </section>
+
+
+      <section class="flex flex-col gap-3">
+        <h3 class="mb-0 text-sm font-medium text-n-slate-12">
+          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.PARAMETERS') }}
+        </h3>
+        <p class="mb-0 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.HINTS.SPOKE_PARAMETERS') }}
+        </p>
+        <div
+          v-for="(param, index) in params"
+          :key="`param-${index}`"
+          class="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto]"
+        >
+          <input
+            v-model="param.name"
+            class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+            placeholder="id"
+          />
+          <input
+            v-model="param.value"
+            class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+            :placeholder="t('N8N_SETTINGS.SPOKE_CONFIGS.VALUE_PLACEHOLDER')"
+          />
+          <button
+            type="button"
+            class="px-2 text-xs text-n-ruby-11"
+            @click="removeParam(index)"
+          >
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.REMOVE') }}
+          </button>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          faded
+          slate
+          icon="i-lucide-plus"
+          :label="t('N8N_SETTINGS.SPOKE_CONFIGS.ADD_PARAMETER')"
+          @click="addParam"
+        />
+        <TextArea
+          v-model="form.ai_data_request_instruction"
+          :label="t('N8N_SETTINGS.FIELDS.AI_DATA_REQUEST_INSTRUCTION')"
+          :message="t('N8N_SETTINGS.HINTS.AI_DATA_REQUEST')"
+          message-type="info"
+          auto-height
+          min-height="4rem"
+          max-height="12rem"
+        />
+      </section>
+
+      <details class="flex flex-col gap-3 p-3 border rounded-lg border-n-weak">
+        <summary class="text-sm font-medium cursor-pointer text-n-slate-12">
+          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.ADVANCED') }}
+        </summary>
+        <div class="flex flex-col gap-3 mt-3">
+          <TextArea
+            v-model="form.output_template"
+            :label="t('N8N_SETTINGS.FIELDS.OUTPUT_TEMPLATE')"
+            :message="t('N8N_SETTINGS.HINTS.OUTPUT_TEMPLATE')"
+            message-type="info"
+            auto-height
+            min-height="4rem"
+            max-height="12rem"
+            custom-text-area-class="font-mono"
+          />
+          <TextArea
+            v-model="form.ai_output_instruction"
+            :label="t('N8N_SETTINGS.FIELDS.AI_OUTPUT_INSTRUCTION')"
+            :message="t('N8N_SETTINGS.HINTS.AI_OUTPUT')"
+            message-type="info"
+            auto-height
+            min-height="4rem"
+            max-height="12rem"
+          />
+          <div class="flex items-center justify-between gap-4">
+            <p class="mb-0 text-sm font-medium text-n-slate-12">
+              {{ t('N8N_SETTINGS.FIELDS.IS_ACTIVE') }}
+            </p>
+            <Switch v-model="form.is_active" />
+          </div>
+        </div>
+      </details>
+
+      <div class="flex justify-end gap-2 pt-2">
+        <Button
+          type="button"
+          faded
+          slate
+          :label="t('N8N_SETTINGS.FORM.CANCEL')"
+          @click="emit('cancel')"
+        />
+        <Button
+          type="submit"
+          :is-loading="isSaving"
+          :disabled="!canSubmit"
+          :label="
+            t(record ? 'N8N_SETTINGS.FORM.UPDATE' : 'N8N_SETTINGS.FORM.CREATE')
+          "
+        />
+      </div>
+    </form>
+  </div>
+</template>
+

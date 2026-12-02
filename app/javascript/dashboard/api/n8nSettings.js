@@ -1,3 +1,4 @@
+import axios from 'axios';
 import ApiClient from './ApiClient';
 
 class N8nSettingsAPI extends ApiClient {
@@ -6,8 +7,17 @@ class N8nSettingsAPI extends ApiClient {
   }
 }
 
+class N8nSpokeImportsAPI extends N8nSettingsAPI {
+  sync(id) {
+    return axios.post(`${this.url}/${id}/sync`);
+  }
+}
+
 export const n8nHubConfigsAPI = new N8nSettingsAPI('n8n_hub_configs');
 export const n8nHubGlobalVarsAPI = new N8nSettingsAPI('n8n_hub_global_vars');
 export const n8nSpokeConfigsAPI = new N8nSettingsAPI('n8n_spoke_configs');
+export const n8nSpokeImportsAPI = new N8nSpokeImportsAPI('n8n_spoke_imports');
 export const n8nRagSourcesAPI = new N8nSettingsAPI('n8n_rag_sources');
 export const n8nRagRunsAPI = new N8nSettingsAPI('n8n_rag_runs');
+export const n8nLimitsAPI = new N8nSettingsAPI('n8n_limits');
+export const n8nAiPlaygroundAPI = new N8nSettingsAPI('n8n_ai_playground');

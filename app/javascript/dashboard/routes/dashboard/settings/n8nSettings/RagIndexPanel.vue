@@ -18,10 +18,16 @@ const IDLE_POLL_MS = 15000;
 const runs = ref([]);
 const stats = ref({ chunks: 0, pages: 0, sites: [] });
 const isRunning = ref(false);
+const isBusy = ref(false);
+const busyByOther = ref(false);
 const isStarting = ref(false);
+const showAllRuns = ref(false);
 let timer = null;
 
 const latest = computed(() => runs.value[0]);
+const visibleRuns = computed(() =>
+  showAllRuns.value ? runs.value : runs.value.slice(0, 5)
+);
 
 const progressPercent = computed(() => {
   const total = latest.value?.pages_total || 0;
@@ -58,10 +64,12 @@ const load = async () => {
     runs.value = data.runs;
     stats.value = data.stats;
     isRunning.value = data.running;
+    isBusy.value = data.busy;
+    busyByOther.value = data.busy_by_other;
   } catch (error) {
     useAlert(errorMessage(error));
   }
-  if (isRunning.value) {
+  if (isRunning.value || isBusy.value) {
     timer = setTimeout(load, POLL_MS);
   } else {
     if (wasRunning) emit('finished');
@@ -71,8 +79,10 @@ const load = async () => {
 
 const start = async () => {
   isStarting.value = true;
+  let started = false;
   try {
     await n8nRagRunsAPI.create({});
+    started = true;
     useAlert(t('N8N_SETTINGS.RAG.PANEL.STARTED'));
   } catch (error) {
     useAlert(errorMessage(error));
@@ -80,7 +90,7 @@ const start = async () => {
     isStarting.value = false;
   }
   stopPolling();
-  isRunning.value = true;
+  if (started) isRunning.value = true;
   await load();
 };
 
@@ -132,13 +142,18 @@ onBeforeUnmount(stopPolling);
             t(
               isRunning
                 ? 'N8N_SETTINGS.RAG.PANEL.RUNNING'
-                : 'N8N_SETTINGS.RAG.PANEL.START'
+                : isBusy
+                  ? 'N8N_SETTINGS.RAG.PANEL.BUSY'
+                  : 'N8N_SETTINGS.RAG.PANEL.START'
             )
           "
           :is-loading="isRunning || isStarting"
-          :disabled="isRunning || isStarting || !props.hasSources"
+          :disabled="isRunning || isBusy || isStarting || !props.hasSources"
           @click="start"
         />
+        <p v-if="busyByOther" class="mb-0 text-xs text-n-amber-11">
+          {{ t('N8N_SETTINGS.RAG.PANEL.BUSY_OTHER') }}
+        </p>
         <p v-if="!props.hasSources" class="mb-0 text-xs text-n-slate-11">
           {{ t('N8N_SETTINGS.RAG.PANEL.NEEDS_SOURCE') }}
         </p>
@@ -212,7 +227,7 @@ onBeforeUnmount(stopPolling);
       </p>
       <ul v-else class="flex flex-col gap-2 pl-0 mb-0 list-none">
         <li
-          v-for="run in runs"
+          v-for="run in visibleRuns"
           :key="run.id"
           class="flex flex-col gap-1 p-2 text-sm rounded-lg bg-n-alpha-1"
         >
@@ -252,6 +267,21 @@ onBeforeUnmount(stopPolling);
           </p>
         </li>
       </ul>
+      <div v-if="runs.length > 5" class="flex justify-center mt-2">
+        <button
+          type="button"
+          class="text-xs font-medium text-n-brand hover:underline"
+          @click="showAllRuns = !showAllRuns"
+        >
+          {{
+            t(
+              showAllRuns
+                ? 'N8N_SETTINGS.RAG.PANEL.SHOW_LESS'
+                : 'N8N_SETTINGS.RAG.PANEL.SHOW_MORE'
+            )
+          }}
+        </button>
+      </div>
     </div>
   </div>
 </template>

@@ -30,8 +30,8 @@ module Ai
       file_source_keys = rag_sites.select { |s| (s['source_type'].presence || 'website') == 'file' }
                                  .map { |s| s['source_key'].presence || "file://#{s['id']}" }
       all_global_vars = N8nHubGlobalVar.where(account_id: @account_id, is_active: true).to_h { |v| [v.name, v.value] }
-      openrouter_key = all_global_vars['openrouterApiKey']
-      openrouter_base = all_global_vars['openrouterBaseUrl']
+      openrouter_key = settings['openrouterApiKey'].presence || all_global_vars['openrouterApiKey']
+      openrouter_base = settings['openrouterBaseUrl'].presence || all_global_vars['openrouterBaseUrl']
 
       {
         account_id: @account_id,
@@ -46,7 +46,7 @@ module Ai
         report: of.call('report').first,
         n8n_rag: rag_config,
         settings: settings,
-        global_vars: all_global_vars.except('openrouterApiKey'),
+        global_vars: all_global_vars.except('openrouterApiKey', 'openrouterBaseUrl'),
         openrouter: {
           api_key: openrouter_key.presence || settings['openrouterApiKey'],
           base_url: openrouter_base.presence || settings['openrouterBaseUrl']

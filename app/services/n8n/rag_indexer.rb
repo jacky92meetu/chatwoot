@@ -28,6 +28,10 @@ class N8n::RagIndexer
     raise Error, 'The hub is not set up for this account yet.' unless N8nTenantRoute.exists?(account_id: @account.id, is_active: true)
     raise Error, 'Add and enable at least one website or URL source before indexing.' unless enabled_sources?
 
+    if N8nRagRun.running.exists?(account_id: @account.id)
+      raise Error.new('An indexing run is already in progress for this account.', status: :conflict)
+    end
+
     last = N8nRagRun.where(account_id: @account.id).latest_first.first
     return unless last && last.started_at > N8nRagRun::MIN_INTERVAL.ago
 

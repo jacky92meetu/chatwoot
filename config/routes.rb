@@ -332,6 +332,11 @@ Rails.application.routes.draw do
           resources :n8n_rag_sources, only: [:index, :create, :update, :destroy]
           resources :n8n_rag_runs, only: [:index, :create]
           resources :n8n_spoke_configs, only: [:index, :show, :create, :update, :destroy]
+          resources :n8n_spoke_imports, only: [:index, :create, :update, :destroy] do
+            member { post :sync }
+          end
+          resource :n8n_ai_playground, only: [:create], controller: 'n8n_ai_playground'
+          get :n8n_limits, to: 'n8n_limits#show'
 
           resources :notifications, only: [:index, :update, :destroy] do
             collection do

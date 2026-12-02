@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Input from 'dashboard/components-next/input/Input.vue';
-import { n8nHubGlobalVarsAPI } from 'dashboard/api/n8nSettings';
+import { n8nHubConfigsAPI } from 'dashboard/api/n8nSettings';
 
 const emit = defineEmits(['saved']);
 const { t } = useI18n();
@@ -19,14 +19,20 @@ const isLoading = ref(false);
 const isSaving = ref(false);
 
 const findRow = name =>
-  rows.value.find(row => row.name === name) || null;
+  rows.value.find(row => row.config_type === 'setting' && row.name === name) ||
+  null;
+
+const settingValue = row => {
+  const config = row?.value ?? row?.default_value;
+  return config && typeof config === 'object' ? config.value ?? '' : '';
+};
 
 const load = async () => {
   isLoading.value = true;
   try {
-    const response = await n8nHubGlobalVarsAPI.get();
+    const response = await n8nHubConfigsAPI.get();
     rows.value = response.data || [];
-    baseUrl.value = findRow(URL_NAME)?.value || '';
+    baseUrl.value = settingValue(findRow(URL_NAME));
   } catch (error) {
     useAlert(
       error?.response?.data?.error ||
@@ -38,16 +44,22 @@ const load = async () => {
   }
 };
 
-const upsert = async (name, description, value, isSecret) => {
+const upsert = async (name, description, value) => {
   const existing = findRow(name);
-  const body = { name, description, value, is_secret: isSecret, is_active: true };
+  const config = { name, type: 'setting', value };
+  const body = {
+    name,
+    config_type: 'setting',
+    description,
+    value: config,
+    default_value: config,
+    is_active: true,
+  };
 
   if (existing) {
-    await n8nHubGlobalVarsAPI.update(existing.id, {
-      n8n_hub_global_var: body,
-    });
+    await n8nHubConfigsAPI.update(existing.id, { n8n_hub_config: body });
   } else {
-    await n8nHubGlobalVarsAPI.create({ n8n_hub_global_var: body });
+    await n8nHubConfigsAPI.create({ n8n_hub_config: body });
   }
 };
 
@@ -58,16 +70,14 @@ const save = async () => {
       await upsert(
         KEY_NAME,
         'Per-account OpenRouter API key (BYOK)',
-        apiKey.value.trim(),
-        true
+        apiKey.value.trim()
       );
     }
     if (baseUrl.value.trim()) {
       await upsert(
         URL_NAME,
         'Per-account OpenRouter base URL',
-        baseUrl.value.trim(),
-        false
+        baseUrl.value.trim()
       );
     }
     apiKey.value = '';
@@ -90,8 +100,16 @@ const clear = async () => {
   try {
     const keyRow = findRow(KEY_NAME);
     const urlRow = findRow(URL_NAME);
-    if (keyRow) await n8nHubGlobalVarsAPI.delete(keyRow.id);
-    if (urlRow) await n8nHubGlobalVarsAPI.delete(urlRow.id);
+    if (keyRow) {
+      await upsert(
+        KEY_NAME,
+        'Per-account OpenRouter API key (BYOK)',
+        ''
+      );
+    }
+    if (urlRow) {
+      await upsert(URL_NAME, 'Per-account OpenRouter base URL', '');
+    }
     apiKey.value = '';
     baseUrl.value = '';
     await load();
@@ -127,7 +145,7 @@ onMounted(load);
       </div>
       <span class="text-xs text-n-slate-11">
         {{
-          findRow(KEY_NAME)
+          settingValue(findRow(KEY_NAME))
             ? t('N8N_SETTINGS.OPENROUTER.CONFIGURED')
             : t('N8N_SETTINGS.OPENROUTER.SERVER_DEFAULT')
         }}
@@ -173,7 +191,7 @@ onMounted(load);
         size="sm"
         :label="t('N8N_SETTINGS.OPENROUTER.SAVE')"
         :is-loading="isSaving"
-        :disabled="isSaving || !apiKey.trim()"
+        :disabled="isSaving || (!apiKey.trim() && !baseUrl.trim())"
         @click="save"
       />
     </div>

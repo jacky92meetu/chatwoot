@@ -3,6 +3,7 @@ import store from '../../../../store';
 
 import SettingsWrapper from '../SettingsWrapper.vue';
 import Index from './Index.vue';
+import Playground from './Playground.vue';
 
 const superAdminOnly = (to, from, next) => {
   if (store.getters.getCurrentUser?.type === 'SuperAdmin') {
@@ -52,5 +53,17 @@ export default {
       name: 'n8n_rag',
       resource: 'ragSources',
     }),
+    {
+      path: frontendURL('accounts/:accountId/settings/ai-playground'),
+      component: SettingsWrapper,
+      children: [
+        {
+          path: '',
+          name: 'n8n_ai_playground',
+          meta: { permissions: ['administrator'] },
+          component: Playground,
+        },
+      ],
+    },
   ],
 };

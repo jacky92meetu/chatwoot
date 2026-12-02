@@ -1,0 +1,22 @@
+class Api::V1::Accounts::N8nAiPlaygroundController < Api::V1::Accounts::BaseController
+  before_action :check_admin_authorization?
+
+  def create
+    message = params[:message].to_s.strip
+    if message.blank?
+      render json: { error: 'Message is required' }, status: :unprocessable_entity
+      return
+    end
+
+    result = Ai::HubPlayground.new(
+      account: Current.account,
+      message: message,
+      history: params[:history],
+      pending_spoke: params[:pending_spoke],
+      pending_handoff: params[:pending_handoff]
+    ).call
+    render json: result
+  rescue StandardError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+end

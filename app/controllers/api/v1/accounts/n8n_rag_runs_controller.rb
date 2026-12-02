@@ -5,9 +5,14 @@ class Api::V1::Accounts::N8nRagRunsController < Api::V1::Accounts::BaseControlle
   PAGE_PREVIEW_LIMIT = 20
 
   def index
-    N8nRagRun.expire_stale!(Current.account.id, batch: engine_value['embeddingBatchModel'].present?)
+    batch = engine_value['embeddingBatchModel'].present?
+    N8nRagRun.expire_stale!(Current.account.id, batch: batch)
     runs = N8nRagRun.where(account_id: Current.account.id).latest_first.limit(RUN_LIMIT).to_a
-    render json: { runs: serialize_runs(runs), stats: stats, engine: engine, running: runs.any? { |run| run.status == 'running' } }
+    running = runs.any? { |run| run.status == 'running' }
+    render json: {
+      runs: serialize_runs(runs), stats: stats, engine: engine, running: running,
+      busy: running, busy_by_other: false
+    }
   end
 
   def create

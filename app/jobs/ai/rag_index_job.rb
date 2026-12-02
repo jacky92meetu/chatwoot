@@ -7,6 +7,7 @@ class Ai::RagIndexJob < ApplicationJob
     account = Account.find_by(id: account_id)
     run = N8nRagRun.find_by(id: run_id, account_id: account_id)
     return unless account && run
+    return unless run.status == 'running'
 
     Ai::RagIndexer.new(account, run).perform
   end
