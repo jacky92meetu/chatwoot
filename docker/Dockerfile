@@ -128,6 +128,9 @@ RUN apk update && apk add --no-cache \
   imagemagick \
   git \
   vips \
+  poppler-utils \
+  antiword \
+  unzip \
   && gem install bundler -v "$BUNDLER_VERSION"
 
 # Restrict libvips to its trusted image loaders when generating variants

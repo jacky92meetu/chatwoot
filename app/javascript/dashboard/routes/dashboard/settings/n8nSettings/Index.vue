@@ -132,7 +132,15 @@ const formatJson = value => {
 
 const SECRET_SETTING_NAME = /(apikey|api_key|secret|token)/i;
 
+const sourceTypeLabel = type =>
+  ({
+    website: 'Website',
+    url: 'Cloud document / URL',
+    file: 'Local text file',
+  })[type] || type || '—';
+
 const displayValue = (record, column) => {
+  if (column.key === 'source_type') return sourceTypeLabel(record.source_type);
   if (
     (column.type === 'effectiveJson' || column.type === 'json') &&
     record.config_type === 'setting' &&
@@ -199,7 +207,14 @@ onMounted(fetchRecords);
     <template #preBody>
       <RagIndexPanel
         v-if="resourceConfig.panel === 'rag'"
-        :has-sources="records.some(record => record.enabled)"
+        :has-sources="
+          records.some(
+            record => record.enabled && record.source_type !== 'file'
+          )
+        "
+        :has-file-sources="
+          records.some(record => record.source_type === 'file')
+        "
         @finished="fetchRecords"
       />
       <OpenRouterKeyPanel

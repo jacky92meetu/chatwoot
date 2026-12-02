@@ -653,7 +653,7 @@ module Ai
     def retrieve_context(vector)
       table = @cfg[:n8n_rag]['table'].presence || 'n8n_docs'
       top_k = @cfg[:n8n_rag]['topK'] || 4
-      sites = @cfg[:sites].map { |s| s['url'].to_s }.reject(&:blank?)
+      sites = @cfg[:sites].map { |s| s['source_key'].presence || s['url'].to_s }.reject(&:blank?)
       sql = "SELECT \"pageContent\" AS content, metadata->>'source' AS source FROM #{connection.quote_table_name(table)} " \
             'WHERE account_id = :a'
       binds = { a: @account_id, vector: vector_literal(vector), k: top_k }
@@ -667,7 +667,7 @@ module Ai
 
     def build_rag_prompt(context)
       global_instr = @cfg[:instructions]['global_system_prompt'] || 'You are the customer assistant replying on WhatsApp.'
-      rag_rules = @cfg[:instructions]['rag_answer_rules'] || 'Answer ONLY with information found in the CONTEXT below, which comes from our websites.'
+      rag_rules = @cfg[:instructions]['rag_answer_rules'] || 'Answer ONLY with information found in the CONTEXT below, which comes from our knowledge sources.'
       system_prompt = "#{global_instr}\n\nSTRICT RULES:\n#{rag_rules}\n\nCONTEXT:\n------------\n#{context}\n------------"
       {
         model: @cfg[:n8n_rag]['chatModel'],

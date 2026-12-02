@@ -1,20 +1,55 @@
+require 'base64'
+
 class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSettingsController
   MAX_SOURCES = 10
+  SOURCE_TYPES = N8nHubConfig::RAG_SOURCE_TYPES
 
   def index
+    @file_metadata = N8nRagFile.where(hub_config_id: record_scope.select(:id))
+                               .select(:hub_config_id, :filename, :content_type, :byte_size)
+                               .index_by(&:hub_config_id)
     render json: record_scope.order(:name).map { |record| serialize(record) }
   end
 
   def create
     return render json: { error: "You can add up to #{MAX_SOURCES} sources." }, status: :unprocessable_entity if record_scope.count >= MAX_SOURCES
 
-    @record = record_scope.create!(build_attributes(nil))
+    @record = nil
+    content_uploaded = false
+    N8nHubConfig.transaction do
+      @record = record_scope.create!(build_attributes(nil))
+      content_uploaded = save_file_content!(@record)
+    end
+    Ai::RagFileIndexJob.perform_later(Current.account.id, @record.id) if content_uploaded
     render_record(status: :created)
+  rescue ActiveRecord::RecordInvalid => e
+    render json: { error: e.record.errors.full_messages.to_sentence }, status: :unprocessable_entity
   end
 
   def update
-    @record.update!(build_attributes(@record))
+    old_config = @record.value.presence || @record.default_value
+    old_type = source_type(old_config)
+    old_key = source_key(@record)
+    content_uploaded = false
+    N8nHubConfig.transaction do
+      @record.update!(build_attributes(@record))
+      content_uploaded = save_file_content!(@record)
+    end
+    new_type = source_type(@record.value.presence || @record.default_value)
+    Ai::RagIndexer.cleanup_file(Current.account.id, old_key) if old_type == 'file' && new_type != 'file'
+    Ai::RagFileIndexJob.perform_later(Current.account.id, @record.id) if content_uploaded
     render_record
+  rescue ActiveRecord::RecordInvalid => e
+    render json: { error: e.record.errors.full_messages.to_sentence }, status: :unprocessable_entity
+  end
+
+  def destroy
+    config = @record.value.presence || @record.default_value
+    key = source_key(@record)
+    file_source = source_type(config) == 'file'
+    @record.destroy!
+    Ai::RagIndexer.cleanup_file(Current.account.id, key) if file_source
+    head :no_content
   end
 
   private
@@ -33,11 +68,20 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
 
   def serialize(record)
     config = record.value.presence || record.default_value
+    file = @file_metadata ? @file_metadata[record.id] : record.rag_file
     {
-      id: record.id, name: record.name, url: config['url'], enabled: config['enabled'] != false,
-      exclude: Array(config['exclude']), max_pages: config['maxPages'], selector: config['selector'].to_s,
+      id: record.id, name: record.name, source_type: source_type(config),
+      url: config['url'], filename: file&.filename, content_type: file&.content_type,
+      byte_size: file&.byte_size, has_content: file.present?,
+      enabled: config['enabled'] != false, exclude: Array(config['exclude']),
+      max_pages: config['maxPages'], selector: config['selector'].to_s,
       pages: page_counts.fetch(record.id, 0), updated_at: record.updated_at
     }
+  end
+
+  def source_type(config)
+    type = config['source_type'].to_s
+    SOURCE_TYPES.include?(type) ? type : 'website'
   end
 
   # Pages indexed by the most recent successful run, matched back to each source.
@@ -46,10 +90,23 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     @page_counts ||= begin
       sites = latest_indexed_sites
       record_scope.each_with_object({}) do |record, counts|
-        site = matching_site(sites.keys, source_url(record))
-        counts[record.id] = site ? sites[site] : 0
+        config = record.value.presence || record.default_value
+        counts[record.id] = if source_type(config) == 'file'
+                              file_page_count(record)
+                            else
+                              site = matching_site(sites.keys, normalize_url(source_key(record)))
+                              site ? sites[site] : 0
+                            end
       end
     end
+  end
+
+  def file_page_count(record)
+    sql = "SELECT count(DISTINCT metadata->>'source') FROM n8n_docs " \
+          "WHERE account_id = :a AND metadata->>'site' = :key"
+    N8nRagRun.connection.select_value(
+      N8nRagRun.sanitize_sql_array([sql, { a: Current.account.id, key: source_key(record) }])
+    ).to_i
   end
 
   def latest_indexed_sites
@@ -61,39 +118,111 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     per_site.to_h { |site, data| [normalize_url(site), data.is_a?(Hash) ? data['pages'].to_i : data.to_i] }
   end
 
-  # per_site keys are crawl origins, so a source may sit above or below the key.
-  def matching_site(sites, source_url)
-    return nil if source_url.blank?
+  # per_site keys are crawl origins or file keys, so a source may sit above or below the key.
+  def matching_site(sites, source_key)
+    return nil if source_key.blank?
 
-    sites.find { |site| site == source_url } ||
-      sites.find { |site| source_matches?(source_url, site) } ||
-      sites.find { |site| source_matches?(site, source_url) }
+    sites.find { |site| site == source_key } ||
+      sites.find { |site| source_matches?(source_key, site) } ||
+      sites.find { |site| source_matches?(site, source_key) }
   end
 
-  def source_url(record)
+  def source_key(record)
     config = record.value.presence || record.default_value
-    normalize_url(config['url'])
+    config['source_key'].presence || config['url'].presence || "file://#{record.id}"
   end
 
   def normalize_url(value)
     value.to_s.strip.downcase.sub(%r{\A(https?://)www\.}, '\1').sub(%r{/+\z}, '')
   end
 
-  def source_matches?(page_source, source_url)
-    return false if source_url.blank?
+  def source_matches?(page_source, source_key)
+    return false if source_key.blank?
 
-    page_source == source_url || page_source.start_with?("#{source_url}/")
+    page_source == source_key || page_source.start_with?("#{source_key}/")
   end
 
   # Keeps keys this form does not manage (e.g. maxDepth) when editing an existing source.
   def build_attributes(record)
     raw = params.require(:n8n_rag_source)
     existing = record ? (record.value.presence || record.default_value) : {}
+    type = SOURCE_TYPES.include?(raw[:source_type].to_s) ? raw[:source_type].to_s : source_type(existing)
     config = existing.merge(
-      'type' => 'rag_site', 'url' => raw[:url].to_s.strip, 'enabled' => ActiveModel::Type::Boolean.new.cast(raw[:enabled]) != false,
+      'type' => 'rag_site', 'source_type' => type,
+      'enabled' => ActiveModel::Type::Boolean.new.cast(raw[:enabled]) != false,
       'exclude' => Array(raw[:exclude]).map { |path| path.to_s.strip }.compact_blank.first(50),
       'maxPages' => raw[:max_pages].presence && raw[:max_pages].to_i, 'selector' => raw[:selector].to_s.strip
-    ).compact
+    )
+
+    if type == 'file'
+      config['source_key'] = existing['source_key'].presence || "file://#{SecureRandom.uuid}"
+      config.delete('url')
+    else
+      config['url'] = raw[:url].to_s.strip
+      config['source_key'] = config['url']
+    end
+
+    config.compact
     { name: raw[:name].to_s.strip, config_type: 'rag_site', default_value: config, value: config, is_active: true }
   end
+
+  def save_file_content!(record)
+    raw = params.require(:n8n_rag_source)
+    return destroy_file!(record) unless source_type(record.value.presence || record.default_value) == 'file'
+
+    file_data = raw[:file_data].to_s
+    plain_text = raw[:content].to_s
+    return false if file_data.blank? && plain_text.blank? && record.rag_file.present?
+
+    if file_data.blank? && plain_text.blank?
+      record.errors.add(:base, 'Upload a supported document or text file for this source.')
+      raise ActiveRecord::RecordInvalid, record
+    end
+
+    bytes = file_data.present? ? decode_file_data!(file_data, record) : nil
+    if bytes && bytes.bytesize > N8nRagFile::MAX_BYTES
+      record.errors.add(:base, "File is too large (maximum #{N8nRagFile::MAX_BYTES / 1.megabyte} MB).")
+      raise ActiveRecord::RecordInvalid, record
+    end
+
+    filename = File.basename(raw[:filename].to_s.tr('\\', '/').presence || 'uploaded.txt')
+    unless N8nRagFile.text_filename?(filename)
+      record.errors.add(:base, 'Unsupported file type. Upload a PDF, DOC, DOCX, PPTX, XLSX, ODT, TXT, MD, CSV, JSON, XML, YAML, LOG or HTML file.')
+      raise ActiveRecord::RecordInvalid, record
+    end
+
+    text = if bytes
+             begin
+               Ai::DocumentTextExtractor.extract(
+                 filename: filename, content_type: raw[:content_type].to_s, bytes: bytes
+               )
+             rescue Ai::DocumentTextExtractor::Error => e
+               record.errors.add(:base, e.message)
+               raise ActiveRecord::RecordInvalid, record
+             end
+           else
+             plain_text
+           end
+    text = text.encode('UTF-8', invalid: :replace, undef: :replace, replace: '') unless text.valid_encoding?
+    file = record.rag_file || record.build_rag_file
+    file.assign_attributes(account_id: record.account_id, filename: filename,
+                           content_type: raw[:content_type].to_s.presence,
+                           byte_size: bytes ? bytes.bytesize : text.bytesize, content: text)
+    file.save!
+    true
+  end
+
+  def decode_file_data!(value, record)
+    data = value.to_s.sub(/\Adata:[^;]+;base64,/, '').gsub(/\s+/, '')
+    Base64.strict_decode64(data)
+  rescue ArgumentError
+    record.errors.add(:base, 'Invalid file upload.')
+    raise ActiveRecord::RecordInvalid, record
+  end
+
+  def destroy_file!(record)
+    record.rag_file&.destroy!
+    false
+  end
 end
+

@@ -1,6 +1,6 @@
 <script setup>
 /* eslint-disable @intlify/vue-i18n/no-dynamic-keys */
-import { reactive, watch } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import Button from 'dashboard/components-next/button/Button.vue';
@@ -31,7 +31,21 @@ const { t } = useI18n();
 const form = reactive({});
 const errors = reactive({});
 
+const isFieldVisible = field => {
+  const condition = field.showWhen;
+  if (!condition) return true;
+  const value = form[condition.key];
+  if (condition.in) return condition.in.includes(value);
+  return value === condition.value;
+};
+
+const visibleFields = computed(() =>
+  props.resourceConfig.fields.filter(isFieldVisible)
+);
+
 const initialValue = field => {
+  if (field.type === 'textFile') return '';
+
   if (props.record && Object.hasOwn(props.record, field.key)) {
     const value = props.record[field.key];
     if (field.type.startsWith('json')) {
@@ -63,6 +77,50 @@ const resetForm = () => {
 };
 
 watch(() => props.record, resetForm, { immediate: true });
+
+const handleFile = (field, event) => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+
+  const clearFile = () => {
+    form[field.key] = '';
+    form.filename = '';
+    form.content_type = '';
+    form.byte_size = '';
+  };
+
+  const maxBytes = field.maxBytes || 2097152;
+  if (file.size > maxBytes) {
+    clearFile();
+    errors[field.key] = t('N8N_SETTINGS.VALIDATION.FILE_TOO_LARGE');
+    return;
+  }
+
+  const name = (file.name || '').toLowerCase();
+  const accepted = (field.accept || '')
+    .split(',')
+    .map(extension => extension.trim().toLowerCase())
+    .filter(Boolean);
+  if (accepted.length && !accepted.some(extension => name.endsWith(extension))) {
+    clearFile();
+    errors[field.key] = t('N8N_SETTINGS.VALIDATION.FILE_TYPE');
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = () => {
+    form[field.key] = String(reader.result || '');
+    form.filename = file.name;
+    form.content_type = file.type || '';
+    form.byte_size = file.size;
+    delete errors[field.key];
+  };
+  reader.onerror = () => {
+    clearFile();
+    errors[field.key] = t('N8N_SETTINGS.VALIDATION.FILE_READ');
+  };
+  reader.readAsDataURL(file);
+};
 
 const parseField = field => {
   const value = form[field.key];
@@ -96,6 +154,18 @@ const parseField = field => {
     }
   }
 
+  if (field.type === 'textFile') {
+    if (!String(value).trim() && !props.record?.has_content) {
+      errors[field.key] = t('N8N_SETTINGS.VALIDATION.FILE_REQUIRED');
+      return { valid: false };
+    }
+    return { valid: true, value: String(value).trim() ? value : null };
+  }
+
+  if (field.type === 'hidden') {
+    return { valid: true, value: value === '' ? null : value };
+  }
+
   if (field.required && !String(value).trim()) {
     errors[field.key] = t('N8N_SETTINGS.VALIDATION.REQUIRED');
     return { valid: false };
@@ -127,7 +197,7 @@ const submit = () => {
   const payload = {};
   let valid = true;
 
-  props.resourceConfig.fields.forEach(field => {
+  visibleFields.value.forEach(field => {
     const result = parseField(field);
     valid = valid && result.valid;
     if (result.valid) payload[field.key] = result.value;
@@ -154,9 +224,46 @@ const submit = () => {
       class="flex flex-col w-full gap-5 px-8 pb-6 overflow-y-auto"
       @submit.prevent="submit"
     >
-      <template v-for="field in resourceConfig.fields" :key="field.key">
+      <template v-for="field in visibleFields" :key="field.key">
+        <div v-if="field.type === 'textFile'" class="flex flex-col gap-1">
+          <label class="mb-0.5 text-heading-3 text-n-slate-12">
+            {{ t(field.label) }}
+          </label>
+          <input
+            type="file"
+            :accept="field.accept"
+            class="block w-full text-sm text-n-slate-11 file:mr-3 file:rounded-md file:border-0 file:bg-n-alpha-2 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-n-slate-12"
+            @change="handleFile(field, $event)"
+          />
+          <p
+            v-if="errors[field.key]"
+            class="mb-0 text-xs text-n-ruby-9"
+          >
+            {{ errors[field.key] }}
+          </p>
+          <p v-else-if="field.hint" class="mb-0 text-xs text-n-slate-11">
+            {{ t(field.hint) }}
+          </p>
+          <p
+            v-if="record?.has_content"
+            class="mb-0 text-xs text-n-slate-11"
+          >
+            {{
+              t('N8N_SETTINGS.RAG.FILE_KEEP', {
+                filename: record.filename || 'uploaded file',
+              })
+            }}
+          </p>
+        </div>
+
+        <input
+          v-else-if="field.type === 'hidden'"
+          v-model="form[field.key]"
+          type="hidden"
+        />
+
         <Input
-          v-if="field.type === 'text' || field.type === 'number'"
+          v-else-if="field.type === 'text' || field.type === 'number'"
           :type="field.type === 'number' ? 'number' : 'text'"
           v-model="form[field.key]"
           :label="t(field.label)"

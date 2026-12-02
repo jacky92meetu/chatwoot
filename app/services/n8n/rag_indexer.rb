@@ -26,7 +26,7 @@ class N8n::RagIndexer
 
   def ensure_ready!
     raise Error, 'The hub is not set up for this account yet.' unless N8nTenantRoute.exists?(account_id: @account.id, is_active: true)
-    raise Error, 'Add and enable at least one source before indexing.' unless enabled_sources?
+    raise Error, 'Add and enable at least one website or URL source before indexing.' unless enabled_sources?
 
     last = N8nRagRun.where(account_id: @account.id).latest_first.first
     return unless last && last.started_at > N8nRagRun::MIN_INTERVAL.ago
@@ -37,7 +37,9 @@ class N8n::RagIndexer
 
   def enabled_sources?
     N8nHubConfig.where(account_id: @account.id, config_type: 'rag_site', is_active: true).any? do |source|
-      (source.value.presence || source.default_value)['enabled'] != false
+      config = source.value.presence || source.default_value
+      type = config['source_type'].presence || 'website'
+      type != 'file' && config['enabled'] != false
     end
   end
 

@@ -16,12 +16,19 @@ module Ai
 
       rules = N8nHubConfig.where(account_id: @account_id, is_active: true)
                           .order(:config_type, :name)
-                          .map { |r| (r.value.presence || r.default_value).merge('type' => r.config_type, 'name' => r.name) }
+                          .map { |r| (r.value.presence || r.default_value).merge('type' => r.config_type, 'name' => r.name, 'id' => r.id) }
       of = ->(type) { rules.select { |r| r['type'] == type } }
 
       intents = of.call('intent')
       rag_config = of.call('rag_engine').first || {}
       settings = of.call('setting').to_h { |s| [s['name'], s['value']] }
+      rag_sites = of.call('rag_site')
+      enabled_sites = rag_sites.reject { |s| s['enabled'] == false }
+      sites = enabled_sites.map do |source|
+        source.merge('source_key' => source['source_key'].presence || source['url'].presence || "file://#{source['id']}")
+      end
+      file_source_keys = rag_sites.select { |s| (s['source_type'].presence || 'website') == 'file' }
+                                 .map { |s| s['source_key'].presence || "file://#{s['id']}" }
       all_global_vars = N8nHubGlobalVar.where(account_id: @account_id, is_active: true).to_h { |v| [v.name, v.value] }
       openrouter_key = all_global_vars['openrouterApiKey']
       openrouter_base = all_global_vars['openrouterBaseUrl']
@@ -31,7 +38,8 @@ module Ai
         intents: intents,
         default_intent: (intents.find { |i| i['default'] } || intents.first || {}).fetch('name', 'simple_chat'),
         spokes: of.call('spoke').reject { |s| s['enabled'] == false }.to_h { |s| [s['name'], s] },
-        sites: of.call('rag_site').reject { |s| s['enabled'] == false },
+        sites: sites,
+        file_source_keys: file_source_keys,
         intent_model: of.call('model').find { |m| m['role'] == 'intent' && m['enabled'] != false },
         messages: of.call('message').to_h { |m| [m['name'], { 'intent' => m['intent'].to_s, 'fallback' => m['fallback'] || m['text'] || '' }] },
         instructions: of.call('instruction').to_h { |i| [i['name'], i['text']] },

@@ -30,6 +30,77 @@ module Ai
       @rag = @cfg[:n8n_rag]
     end
 
+    # Indexes one uploaded file immediately, without touching website/URL docs.
+    def self.index_file(account, hub_config, force: true)
+      new(account, nil).index_file(hub_config, force: force)
+    end
+
+    # Removes a file's docs/ledger entries. Used when a file source is deleted
+    # or changed to a website/URL source.
+    def self.cleanup_file(account_id, source_key)
+      return false if source_key.blank?
+
+      connection = ActiveRecord::Base.connection
+      binds = { a: account_id, key: source_key }
+      connection.execute(N8nRagRun.sanitize_sql_array(
+        ["DELETE FROM n8n_docs WHERE account_id = :a AND (metadata->>'site' = :key OR metadata->>'source' = :key)", binds]
+      ))
+      connection.execute(N8nRagRun.sanitize_sql_array(
+        ['DELETE FROM n8n_rag_pages WHERE account_id = :a AND url = :key', binds]
+      ))
+      connection.execute(N8nRagRun.sanitize_sql_array(
+        ['DELETE FROM n8n_qa_cache WHERE account_id = :a', binds]
+      ))
+      Rails.logger.info("[Ai::RagFileIndexer] account=#{account_id} cleaned key=#{source_key}")
+      true
+    end
+
+    # Replaces only one file source's rows in n8n_docs. Website/URL sources are
+    # refreshed by the normal re-index; uploads are the manual refresh for files.
+    def index_file(hub_config, force: false)
+      config = hub_config.value.presence || hub_config.default_value
+      return false unless (config['source_type'].presence || 'website') == 'file'
+
+      file = hub_config.rag_file
+      return false unless file && file.content.present?
+
+      key = config['source_key'].presence || "file://#{hub_config.id}"
+      raw = file.content.to_s
+      text = if file.filename.to_s.match?(/\.html?\z/i) || file.content_type.to_s.include?('html')
+               extract_text(raw, config['selector'])
+             else
+               raw
+             end
+      rec = build_page_records([{ site: key, url: key, selector: config['selector'], text: text }]).first
+      return false unless rec
+
+      ledger = load_ledger[key]
+      existing = existing_chunk_counts[key].to_i
+      unless force
+        return false if ledger && ledger[:hash] == rec[:hash] &&
+                        ledger[:chunks] == rec[:chunks].length &&
+                        (rec[:chunks].empty? || existing == ledger[:chunks])
+      end
+
+      docs = rec[:chunks].map do |piece|
+        { page_content: piece, metadata: { 'source' => key, 'site' => key } }
+      end
+      vectors = embed_vectors(docs)
+
+      connection.transaction do
+        connection.execute(sanitize(
+          "DELETE FROM n8n_docs WHERE account_id = :a AND metadata->>'site' = :site",
+          a: @account_id, site: key
+        ))
+        vectors.each { |doc, vector| insert_row(doc, vector, 'n8n_docs') }
+        update_ledger([rec], [])
+      end
+      clear_qa_cache
+
+      Rails.logger.info("[Ai::RagFileIndexer] account=#{@account_id} file=#{file.filename} chunks=#{docs.length} key=#{key}")
+      true
+    end
+
     def perform
       update_progress('crawling', pages_total: 0, pages_done: 0, pages_changed: 0, pages_reused: 0,
                                    chunks_embedded: 0, chunks_reused: 0, force: true)
@@ -40,8 +111,9 @@ module Ai
       ledger = load_ledger
       existing = existing_chunk_counts
       seen_urls = records.map { |r| r[:url] }
+      file_keys = Array(@cfg[:file_source_keys])
       new_urls = seen_urls - ledger.keys
-      removed_urls = ledger.keys - seen_urls
+      removed_urls = (ledger.keys - seen_urls) - file_keys
       plans = records.map { |r| { record: r, unchanged: unchanged_page?(r, ledger, existing) } }
       changed_pages = plans.count { |p| !p[:unchanged] }
       reused_pages = plans.count { |p| p[:unchanged] }
@@ -134,7 +206,18 @@ module Ai
     end
 
     def enabled_sites
-      @cfg[:sites].select { |s| public_host?(s['url']) }
+      @cfg[:sites].select do |source|
+        source_type(source) != 'file' && public_host?(source['url'])
+      end
+    end
+
+    def source_type(source)
+      type = source['source_type'].to_s
+      N8nHubConfig::RAG_SOURCE_TYPES.include?(type) ? type : 'website'
+    end
+
+    def source_key(source)
+      source['source_key'].presence || source['url'].to_s
     end
 
     # ---- Staging ------------------------------------------------------------
@@ -151,10 +234,30 @@ module Ai
     end
 
     def swap
+      file_keys = current_file_source_keys
       connection.transaction do
-        connection.execute("DELETE FROM n8n_docs WHERE account_id = #{@account_id}")
+        if file_keys.any?
+          quoted = file_keys.map { |key| connection.quote(key) }.join(', ')
+          connection.execute(
+            "DELETE FROM n8n_docs WHERE account_id = #{@account_id} " \
+            "AND COALESCE(metadata->>'site', '') NOT IN (#{quoted})"
+          )
+        else
+          connection.execute("DELETE FROM n8n_docs WHERE account_id = #{@account_id}")
+        end
         connection.execute("INSERT INTO n8n_docs SELECT * FROM #{staging_table} WHERE account_id = #{@account_id}")
         connection.execute("DROP TABLE #{staging_table}")
+      end
+    end
+
+    # Re-read file keys at swap time so a file uploaded while this run is
+    # crawling is not deleted by the website/URL index swap.
+    def current_file_source_keys
+      N8nHubConfig.where(account_id: @account_id, config_type: 'rag_site', is_active: true).filter_map do |row|
+        config = row.value.presence || row.default_value
+        next unless (config['source_type'].presence || 'website') == 'file'
+
+        config['source_key'].presence || "file://#{row.id}"
       end
     end
 
@@ -166,7 +269,7 @@ module Ai
 
     def crawl_sites
       sites = enabled_sites
-      raise 'No enabled RAG sources with a public URL - add one in Settings > RAG' if sites.empty?
+      raise 'No enabled website or URL sources - add one in Settings > RAG' if sites.empty?
 
       pages = []
       @crawl_summary = []
@@ -174,50 +277,101 @@ module Ai
       total_discovered = 0
       total_crawled = 0
 
-      sites.each do |site|
-        root = parse_url(site['url'])
-        raise "Invalid site URL: #{site['url']}" unless root
-
-        host = bare(root[:host])
-        prefix = root[:pathname].sub(%r{/+\z}, '')
-        exclude = Array(site['exclude']).map(&:to_s)
-        max_pages = site['maxPages'].to_i.positive? ? site['maxPages'].to_i : DEFAULT_MAX_PAGES
-        selector = site['selector'].presence || 'main'
-
-        seen = {}
-        queue = [root[:url]]
-        seen[key_of(root)] = true
-        sitemap_seed(queue, seen, root, exclude, prefix, host)
-        discovered_before = total_discovered
-        crawled_before = total_crawled
-
-        crawled = 0
-        skipped = 0
-        until queue.empty? || crawled >= max_pages
-          batch = queue.shift([CRAWL_CONCURRENCY * 2, max_pages - crawled].min)
-          fetch_batch(batch).each do |url, r|
-            if r[:status] != 200 || !r[:type].to_s.match?(/html/i) || crawled >= max_pages
-              skipped += 1
-              next
-            end
-            crawled += 1
-            enqueue_links(r[:body], url, seen, queue, exclude, prefix, host)
-            html = r[:body].sub(/<head\b[\s\S]*?<\/head>/i, '').gsub(/<!--[\s\S]*?-->/m, '')
-                       .gsub(%r{<(script|style|svg|noscript|iframe|template)\b[\s\S]*?</\1>}i, '')
-            pages << { site: site['url'], url: url, selector: selector, html: html }
-            update_progress('crawling', pages_total: discovered_before + seen.size,
-                                       pages_done: crawled_before + crawled,
-                                       current_site: site['url'], current_page: url)
-          end
+      sites.each do |source|
+        case source_type(source)
+        when 'url'
+          page = url_source_page(source)
+          pages << page
+          total_discovered += 1
+          total_crawled += 1
+          @crawl_summary << { site: page[:site], crawled: 1, skipped: 0, discovered: 1 }
+          update_progress('crawling', pages_total: total_discovered, pages_done: total_crawled,
+                                     current_site: page[:site], current_page: page[:url])
+        else
+          crawled, skipped, discovered = crawl_website(source, pages, total_discovered, total_crawled)
+          total_discovered += discovered
+          total_crawled += crawled
+          @crawl_summary << { site: source_key(source), crawled: crawled, skipped: skipped, discovered: discovered }
+          raise "Crawl of #{source['url']} returned no pages - aborting so the live index is kept" if crawled.zero?
         end
-
-        total_discovered = discovered_before + seen.size
-        total_crawled = crawled_before + crawled
-
-        @crawl_summary << { site: site['url'], crawled: crawled, skipped: skipped, discovered: seen.size }
-        raise "Crawl of #{site['url']} returned no pages - aborting so the live index is kept" if crawled.zero?
       end
       pages
+    end
+
+    # Crawls one website source and appends its pages to `pages`.
+    def crawl_website(source, pages, discovered_before, crawled_before)
+      root = parse_url(source['url'])
+      raise "Invalid site URL: #{source['url']}" unless root
+
+      host = bare(root[:host])
+      prefix = root[:pathname].sub(%r{/+\z}, '')
+      exclude = Array(source['exclude']).map(&:to_s)
+      max_pages = source['maxPages'].to_i.positive? ? source['maxPages'].to_i : DEFAULT_MAX_PAGES
+      selector = source['selector'].presence || 'main'
+      site_key = source_key(source)
+
+      seen = {}
+      queue = [root[:url]]
+      seen[key_of(root)] = true
+      sitemap_seed(queue, seen, root, exclude, prefix, host)
+
+      crawled = 0
+      skipped = 0
+      until queue.empty? || crawled >= max_pages
+        batch = queue.shift([CRAWL_CONCURRENCY * 2, max_pages - crawled].min)
+        fetch_batch(batch).each do |url, r|
+          if r[:status] != 200 || !r[:type].to_s.match?(/html/i) || crawled >= max_pages
+            skipped += 1
+            next
+          end
+          crawled += 1
+          enqueue_links(r[:body], url, seen, queue, exclude, prefix, host)
+          html = r[:body].sub(/<head\b[\s\S]*?<\/head>/i, '').gsub(/<!--[\s\S]*?-->/m, '')
+                     .gsub(%r{<(script|style|svg|noscript|iframe|template)\b[\s\S]*?</\1>}i, '')
+          pages << { site: site_key, url: url, selector: selector, html: html }
+          update_progress('crawling', pages_total: discovered_before + seen.size,
+                                     pages_done: crawled_before + crawled,
+                                     current_site: site_key, current_page: url)
+        end
+      end
+
+      [crawled, skipped, seen.size]
+    end
+
+    def url_source_page(source)
+      url = source['url'].to_s
+      response = get(url)
+      raise "URL source #{url} returned HTTP #{response[:status]}" unless response[:status] == 200
+
+      type = response[:type].to_s.downcase
+      if binary_content_type?(type, response[:body])
+        raise "Only text-based documents are supported (got #{type.presence || 'binary data'}) for #{url}"
+      end
+
+      html = html_content_type?(type) || response[:body].to_s.match?(/<html\b|<body\b/i)
+      text = html ? extract_text(response[:body], source['selector']) : response[:body]
+      text = text.to_s.encode('UTF-8', invalid: :replace, undef: :replace, replace: '').strip
+      raise "URL source #{url} has no readable text" if text.empty?
+
+      { site: source_key(source), url: url, selector: source['selector'], text: text }
+    end
+
+    def html_content_type?(type)
+      type.include?('html')
+    end
+
+    # Images and binary office/PDF archives are rejected; text/plain, markdown,
+    # csv, json, xml, yaml and HTML are accepted. Unknown types are treated as
+    # binary only when they contain NUL bytes or invalid UTF-8.
+    def binary_content_type?(type, body)
+      return true if body.to_s.include?("\x00")
+      return true if type.start_with?('image/', 'audio/', 'video/', 'font/')
+      return true if type.match?(%r{application/(pdf|zip|x-zip|msword|vnd\.)}i)
+      return false if type.start_with?('text/')
+      return false if type.match?(%r{application/(json|xml|x-yaml|yaml)}i)
+
+      bytes = body.to_s
+      !bytes.dup.force_encoding('UTF-8').valid_encoding?
     end
 
     # Fetches a batch of URLs across a small thread pool. Parsing and queue
@@ -393,7 +547,7 @@ module Ai
       skip_images = @rag['embeddingSkipImage'] == true
       model = @rag['embeddingModel'].to_s
       pages.map do |page|
-        text = extract_text(page[:html], page[:selector])
+        text = page.key?(:text) ? page[:text].to_s : extract_text(page[:html], page[:selector])
         text = text.to_s.gsub(/\n{3,}/, "\n\n").strip
         text = strip_images(text) if skip_images
         chunks = text.length >= 40 ? chunk(text) : []
@@ -539,8 +693,26 @@ module Ai
       end
     end
 
-    def insert_row(doc, vector)
-      sql = "INSERT INTO #{staging_table} (account_id, \"pageContent\", metadata, embedding) " \
+    def embed_vectors(docs)
+      model = @rag['embeddingModel']
+      result = []
+      docs.each_slice(EMBED_BATCH) do |batch|
+        response = openrouter.embeddings(model, batch.map { |d| d[:page_content] })
+        data = response['data']
+        raise "Embedding batch failed (expected #{batch.length}, got #{Array(data).length})" unless data.is_a?(Array) && data.length == batch.length
+
+        batch.each_with_index do |doc, i|
+          vector = data[i]['embedding']
+          raise "Embedding batch item #{i} failed" unless vector.is_a?(Array) && vector.any?
+
+          result << [doc, vector]
+        end
+      end
+      result
+    end
+
+    def insert_row(doc, vector, table = staging_table)
+      sql = "INSERT INTO #{table} (account_id, \"pageContent\", metadata, embedding) " \
             'VALUES (:a, :content, :metadata::jsonb, :vector::vector)'
       connection.execute(sanitize(sql, a: @account_id, content: doc[:page_content],
                                        metadata: doc[:metadata].to_json, vector: vector_literal(vector)))

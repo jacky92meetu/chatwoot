@@ -7,6 +7,7 @@ import Button from 'dashboard/components-next/button/Button.vue';
 
 const props = defineProps({
   hasSources: { type: Boolean, default: false },
+  hasFileSources: { type: Boolean, default: false },
 });
 const emit = defineEmits(['finished']);
 
@@ -140,6 +141,12 @@ onBeforeUnmount(stopPolling);
         />
         <p v-if="!props.hasSources" class="mb-0 text-xs text-n-slate-11">
           {{ t('N8N_SETTINGS.RAG.PANEL.NEEDS_SOURCE') }}
+        </p>
+        <p
+          v-if="props.hasFileSources"
+          class="mb-0 text-xs text-right text-n-slate-11"
+        >
+          {{ t('N8N_SETTINGS.RAG.PANEL.FILES_MANUAL') }}
         </p>
       </div>
     </div>

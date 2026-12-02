@@ -233,8 +233,13 @@ RESOURCE_CONFIGS.ragSources = {
   singular: 'N8N_SETTINGS.RAG.SINGULAR',
   columns: [
     { key: 'name', label: 'N8N_SETTINGS.FIELDS.NAME' },
+    {
+      key: 'source_type',
+      label: 'N8N_SETTINGS.RAG.SOURCE_TYPE',
+      type: 'text',
+    },
     { key: 'url', label: 'N8N_SETTINGS.RAG.URL', type: 'text' },
-    { key: 'max_pages', label: 'N8N_SETTINGS.RAG.MAX_PAGES' },
+    { key: 'filename', label: 'N8N_SETTINGS.RAG.FILE', type: 'text' },
     {
       key: 'pages',
       label: 'N8N_SETTINGS.FIELDS.INDEXED_PAGES',
@@ -243,6 +248,19 @@ RESOURCE_CONFIGS.ragSources = {
     { key: 'enabled', label: 'N8N_SETTINGS.FIELDS.STATUS', type: 'boolean' },
   ],
   fields: [
+    {
+      key: 'source_type',
+      type: 'select',
+      label: 'N8N_SETTINGS.RAG.SOURCE_TYPE',
+      hint: 'N8N_SETTINGS.RAG.SOURCE_TYPE_HINT',
+      required: true,
+      defaultValue: 'website',
+      options: [
+        { value: 'website', label: 'Website (crawl)' },
+        { value: 'url', label: 'Cloud document / URL' },
+        { value: 'file', label: 'Local text file' },
+      ],
+    },
     {
       key: 'name',
       type: 'text',
@@ -255,24 +273,41 @@ RESOURCE_CONFIGS.ragSources = {
       label: 'N8N_SETTINGS.RAG.URL',
       hint: 'N8N_SETTINGS.RAG.URL_HINT',
       required: true,
+      showWhen: { key: 'source_type', in: ['website', 'url'] },
     },
+    {
+      key: 'file_data',
+      type: 'textFile',
+      label: 'N8N_SETTINGS.RAG.FILE',
+      hint: 'N8N_SETTINGS.RAG.FILE_HINT',
+      accept:
+        '.pdf,.doc,.docx,.pptx,.xlsx,.odt,.txt,.md,.markdown,.csv,.json,.xml,.yaml,.yml,.log,.html,.htm',
+      maxBytes: 10485760,
+      showWhen: { key: 'source_type', in: ['file'] },
+    },
+    { key: 'filename', type: 'hidden' },
+    { key: 'content_type', type: 'hidden' },
+    { key: 'byte_size', type: 'hidden' },
     {
       key: 'max_pages',
       type: 'number',
       label: 'N8N_SETTINGS.RAG.MAX_PAGES',
       hint: 'N8N_SETTINGS.RAG.MAX_PAGES_HINT',
+      showWhen: { key: 'source_type', in: ['website'] },
     },
     {
       key: 'exclude',
       type: 'lines',
       label: 'N8N_SETTINGS.RAG.EXCLUDE',
       hint: 'N8N_SETTINGS.RAG.EXCLUDE_HINT',
+      showWhen: { key: 'source_type', in: ['website'] },
     },
     {
       key: 'selector',
       type: 'text',
       label: 'N8N_SETTINGS.RAG.SELECTOR',
       hint: 'N8N_SETTINGS.RAG.SELECTOR_HINT',
+      showWhen: { key: 'source_type', in: ['website', 'url'] },
     },
     {
       key: 'enabled',
