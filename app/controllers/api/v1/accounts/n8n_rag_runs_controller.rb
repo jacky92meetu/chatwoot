@@ -28,7 +28,8 @@ class Api::V1::Accounts::N8nRagRunsController < Api::V1::Accounts::BaseControlle
 
   def serialize_run(run, previous)
     added, removed = page_changes(run, previous)
-    run.as_json(only: %i[id status started_at finished_at pages chunks per_site error]).merge(
+    run.as_json(only: %i[id status started_at finished_at pages chunks per_site error stage pages_total pages_done
+                        pages_changed pages_reused chunks_embedded chunks_reused current_site current_page progress_at]).merge(
       duration_seconds: run.duration_seconds,
       added_pages: added.first(PAGE_PREVIEW_LIMIT), added_count: added.size,
       removed_pages: removed.first(PAGE_PREVIEW_LIMIT), removed_count: removed.size

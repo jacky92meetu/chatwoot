@@ -11,9 +11,11 @@ module Ai
 
     DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1'
 
-    def initialize(api_key: nil, base_url: nil)
+    def initialize(api_key: nil, base_url: nil, debug: false, account_id: nil)
       @api_key = api_key.presence || ENV.fetch('OPENROUTER_API_KEY')
       @base_url = (base_url.presence || ENV.fetch('OPENROUTER_BASE_URL', DEFAULT_BASE_URL)).to_s.sub(%r{/+\z}, '')
+      @debug = debug
+      @account_id = account_id
     end
 
     def chat(body)
@@ -37,7 +39,27 @@ module Ai
       response = http.request(request)
       raise Error, "OpenRouter HTTP #{response.code}" unless response.is_a?(Net::HTTPSuccess)
 
-      JSON.parse(response.body)
+      data = JSON.parse(response.body)
+      log_usage(path, body, data) if @debug
+      data
+    end
+
+    # Logs model + token/cost usage when the account's is_debug setting is enabled.
+    def log_usage(path, body, data)
+      usage = data['usage'] || {}
+      requested = body[:model] || body['model'] || Array(body[:models] || body['models']).join(',')
+      used = data['model'].presence || requested
+      kind = path.include?('embedding') ? 'embeddings' : 'chat'
+      parts = ['[Ai::LLM]', "account=#{@account_id}", "kind=#{kind}", "requested=#{requested}", "used=#{used}"]
+      parts << "in=#{usage['prompt_tokens']}" if usage.key?('prompt_tokens')
+      parts << "out=#{usage['completion_tokens']}" if usage.key?('completion_tokens')
+      cached = usage.dig('prompt_tokens_details', 'cached_tokens')
+      parts << "cached=#{cached}" unless cached.nil?
+      reasoning = usage.dig('completion_tokens_details', 'reasoning_tokens')
+      parts << "reasoning=#{reasoning}" unless reasoning.nil?
+      cost = usage['cost']
+      parts << "cost=$#{Kernel.format('%.8f', cost.to_f)}" unless cost.nil?
+      Rails.logger.info(parts.join(' '))
     end
 
     def headers

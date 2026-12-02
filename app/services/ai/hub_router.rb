@@ -58,7 +58,9 @@ module Ai
 
     def openrouter
       @openrouter ||= OpenRouter.new(api_key: @cfg[:openrouter][:api_key],
-                                     base_url: @cfg[:openrouter][:base_url])
+                                     base_url: @cfg[:openrouter][:base_url],
+                                     debug: settings['is_debug'] == true,
+                                     account_id: @account_id)
     end
 
     def connection
@@ -106,10 +108,20 @@ module Ai
 
     # ---- Intent & route -----------------------------------------------------
 
+    # Match a keyword as a whole word/phrase (so "hi" does not match "this").
+    # Non-Latin keywords (e.g. Chinese) fall back to substring matching.
+    def keyword_match?(question, keyword)
+      k = keyword.to_s.downcase
+      return false if k.empty?
+      return question.include?(k) unless k.match?(/[a-z0-9]/)
+
+      question.match?(/(?<![a-z0-9])#{Regexp.escape(k)}(?![a-z0-9])/i)
+    end
+
     def classify_intent
       @pending_spoke = load_pending_spoke
       q = (@question_raw || @question).to_s.downcase
-      hit = intents.find { |i| (i['keywords'] || []).any? { |k| q.include?(k.to_s.downcase) } }
+      hit = intents.find { |i| (i['keywords'] || []).any? { |k| keyword_match?(q, k) } }
       has_dynamic_spokes = @cfg[:spoke_configs].any?
       has_unkeyworded_special = intents.any? do |i|
         !i['default'] && (i['keywords'] || []).empty? && (i['direct'] || i['spoke'])
@@ -437,6 +449,7 @@ module Ai
                                 messages: [{ role: 'system', content: spoke_extract_prompt(sc, tpl, needed, req_ins, from_conversation: true) }] + hist + [{ role: 'user', content: @question }])
         end
       end
+      Rails.logger.info("[Ai::HubSpoke] conv=#{@conversation_id} spoke=#{spoke} action=#{action} needed=#{needed.inspect}")
       { spoke_engine: true, spoke: spoke, action: action, needed: needed, llm_body: llm_body, preset_params: preset_params }
     end
 
@@ -484,6 +497,7 @@ module Ai
         end
       end
 
+      Rails.logger.info("[Ai::HubSpoke] conv=#{@conversation_id} spoke=#{s2[:spoke]} params=#{params.keys.inspect}")
       toks = Shellwords.shellsplit(sc['api_template'].to_s)
       vars = (@cfg[:global_vars] || {}).merge(sc['parameters'] || {}).merge(params)
       sub = lambda do |t, is_url|
@@ -588,6 +602,11 @@ module Ai
     # ---- RAG & cache --------------------------------------------------------
 
     def rag_or_cache
+      if @cfg[:sites].empty?
+        Rails.logger.info("[Ai::HubRouter] no enabled RAG sources conv=#{@conversation_id}; skipping knowledge base")
+        return disabled_rag_fallback
+      end
+
       cache_enabled = settings['cacheEnabled'] != false
       vector = nil
 
@@ -625,15 +644,25 @@ module Ai
       rows = retrieve_context(vector)
       context = rows.map { |r| r['content'] }.reject(&:blank?).join("\n\n---\n\n")
       text = openrouter.chat(build_rag_prompt(context)).dig('choices', 0, 'message', 'content').to_s
-      text.strip.empty? ? 'Sorry, I could not reach my knowledge base just now. Please try again in a moment.' : text
+      if text.strip.empty?
+        Rails.logger.warn("[Ai::HubRouter] empty RAG answer conv=#{@conversation_id} rows=#{rows.length}")
+      end
+      text
     end
 
     def retrieve_context(vector)
       table = @cfg[:n8n_rag]['table'].presence || 'n8n_docs'
       top_k = @cfg[:n8n_rag]['topK'] || 4
+      sites = @cfg[:sites].map { |s| s['url'].to_s }.reject(&:blank?)
       sql = "SELECT \"pageContent\" AS content, metadata->>'source' AS source FROM #{connection.quote_table_name(table)} " \
-            'WHERE account_id = :a ORDER BY embedding <=> :vector::vector LIMIT :k'
-      connection.select_all(sanitize(sql, a: @account_id, vector: vector_literal(vector), k: top_k))
+            'WHERE account_id = :a'
+      binds = { a: @account_id, vector: vector_literal(vector), k: top_k }
+      if sites.any?
+        sql += " AND metadata->>'site' = ANY(string_to_array(:sites, ','))"
+        binds[:sites] = sites.join(',')
+      end
+      sql += ' ORDER BY embedding <=> :vector::vector LIMIT :k'
+      connection.select_all(sanitize(sql, binds))
     end
 
     def build_rag_prompt(context)
@@ -672,6 +701,14 @@ module Ai
 
     def empty_rag_fallback
       normalize_rag_reply('NO_ANSWER', 0)
+    end
+
+    # All RAG sources are disabled: do not use the index or cache, go straight to
+    # the handoff/cannot-help gate.
+    def disabled_rag_fallback
+      result = normalize_rag_reply('NO_ANSWER', 0)
+      result[:source] = 'no-rag'
+      result
     end
 
     def cached_result(answer)
@@ -806,6 +843,13 @@ module Ai
     end
 
     def finish(result)
+      Rails.logger.info(
+        "[Ai::HubRouter] account=#{@account_id} conv=#{@conversation_id} " \
+        "q=#{@question.to_s.truncate(80).inspect} intent=#{@intent}/#{@intent_source} route=#{@route} " \
+        "source=#{result[:source]} handoff=#{result[:handoff]} " \
+        "pending_set=#{result[:set_pending_flag]} pending_clear=#{result[:clear_pending_flag]} " \
+        "reply_len=#{result[:reply].to_s.length}"
+      )
       cache_rag_result(result)
 
       @chatwoot.send_message(@account_id, @conversation_id, result[:reply], private: false)

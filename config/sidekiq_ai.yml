@@ -1,0 +1,10 @@
+---
+# Dedicated RAG re-index worker: only the ai_rag queue, so long crawls never
+# compete with live chat replies. Run by the chatwoot-sidekiq-ai container.
+:verbose: false
+:concurrency: 2
+:timeout: 25
+:max_retries: 3
+
+:queues:
+  - ai_rag

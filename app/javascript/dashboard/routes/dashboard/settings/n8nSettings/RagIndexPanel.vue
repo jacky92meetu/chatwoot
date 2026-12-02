@@ -11,7 +11,8 @@ const props = defineProps({
 const emit = defineEmits(['finished']);
 
 const { t } = useI18n();
-const POLL_MS = 5000;
+const POLL_MS = 2000;
+const IDLE_POLL_MS = 15000;
 
 const runs = ref([]);
 const stats = ref({ chunks: 0, pages: 0, sites: [] });
@@ -20,6 +21,24 @@ const isStarting = ref(false);
 let timer = null;
 
 const latest = computed(() => runs.value[0]);
+
+const progressPercent = computed(() => {
+  const total = latest.value?.pages_total || 0;
+  if (!total) return 0;
+  return Math.min(
+    100,
+    Math.round(((latest.value?.pages_done || 0) / total) * 100)
+  );
+});
+
+const stageLabel = stage =>
+  ({
+    crawling: 'N8N_SETTINGS.RAG.PANEL.STAGE_CRAWLING',
+    embedding: 'N8N_SETTINGS.RAG.PANEL.STAGE_EMBEDDING',
+    swapping: 'N8N_SETTINGS.RAG.PANEL.STAGE_SWAPPING',
+    done: 'N8N_SETTINGS.RAG.PANEL.STAGE_DONE',
+    failed: 'N8N_SETTINGS.RAG.PANEL.STAGE_FAILED',
+  })[stage] || 'N8N_SETTINGS.RAG.PANEL.STAGE_CRAWLING';
 
 const errorMessage = error =>
   error?.response?.data?.error ||
@@ -43,8 +62,9 @@ const load = async () => {
   }
   if (isRunning.value) {
     timer = setTimeout(load, POLL_MS);
-  } else if (wasRunning) {
-    emit('finished');
+  } else {
+    if (wasRunning) emit('finished');
+    timer = setTimeout(load, IDLE_POLL_MS);
   }
 };
 
@@ -121,6 +141,51 @@ onBeforeUnmount(stopPolling);
         <p v-if="!props.hasSources" class="mb-0 text-xs text-n-slate-11">
           {{ t('N8N_SETTINGS.RAG.PANEL.NEEDS_SOURCE') }}
         </p>
+      </div>
+    </div>
+
+    <div v-if="isRunning && latest" class="flex flex-col gap-1">
+      <div
+        class="flex flex-wrap items-center justify-between gap-2 text-xs text-n-slate-11"
+      >
+        <span>{{ t(stageLabel(latest.stage)) }}</span>
+        <span>
+          {{
+            t('N8N_SETTINGS.RAG.PANEL.PROGRESS', {
+              done: latest.pages_done || 0,
+              total: latest.pages_total || 0,
+            })
+          }}
+        </span>
+      </div>
+      <div class="w-full h-2 rounded bg-n-alpha-2">
+        <div
+          class="h-2 transition-all rounded bg-n-brand"
+          :style="{ width: `${progressPercent}%` }"
+        />
+      </div>
+      <div class="flex flex-wrap gap-3 text-xs text-n-slate-11">
+        <span>
+          {{
+            t('N8N_SETTINGS.RAG.PANEL.EMBEDDED', {
+              count: latest.chunks_embedded || 0,
+            })
+          }}
+        </span>
+        <span>
+          {{
+            t('N8N_SETTINGS.RAG.PANEL.REUSED', {
+              count: latest.chunks_reused || 0,
+            })
+          }}
+        </span>
+        <span v-if="latest.current_page" class="break-all">
+          {{
+            t('N8N_SETTINGS.RAG.PANEL.CURRENT_PAGE', {
+              page: latest.current_page,
+            })
+          }}
+        </span>
       </div>
     </div>
 

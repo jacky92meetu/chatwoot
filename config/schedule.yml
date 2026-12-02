@@ -74,3 +74,10 @@ remove_orphan_conversations_job:
   cron: '0 */12 * * *'
   class: 'Internal::RemoveOrphanConversationsJob'
   queue: housekeeping
+
+# every 15 minutes: dispatch automatic RAG re-indexes for accounts whose
+# `rag_reindex_cron` hub setting is hourly/daily/weekly/monthly
+ai_rag_reindex_dispatch_job:
+  cron: '*/15 * * * *'
+  class: 'Ai::RagReindexDispatchJob'
+  queue: scheduled_jobs

@@ -1,6 +1,7 @@
 require 'net/http'
 require 'uri'
 require 'json'
+require 'digest'
 require 'nokogiri'
 
 # Ports the n8n "RAG re-index" workflow: crawls the account's sites, extracts + chunks
@@ -13,6 +14,8 @@ module Ai
     CHUNK_SIZE = 480
     CHUNK_OVERLAP = 80
     EMBED_BATCH = 64
+    CRAWL_CONCURRENCY = 4
+    PROGRESS_INTERVAL = 2
     UA = 'Mozilla/5.0 (compatible; RAGCrawler/1.0)'
     SKIP_EXT = /\.(pdf|jpe?g|png|gif|webp|avif|svg|ico|bmp|css|js|mjs|json|xml|rss|atom|txt|csv|zip|rar|7z|gz|tar|mp4|m4v|mov|avi|webm|mp3|wav|ogg|docx?|xlsx?|pptx?|woff2?|ttf|otf|eot)$/i
     SKIP_PATH = %r{/(wp-admin|wp-json|wp-content|wp-includes|feed|cart|checkout|my-account)(/|$)|/(wp-login|xmlrpc)\.php$}i
@@ -28,14 +31,57 @@ module Ai
     end
 
     def perform
-      prepare_staging
+      update_progress('crawling', pages_total: 0, pages_done: 0, pages_changed: 0, pages_reused: 0,
+                                   chunks_embedded: 0, chunks_reused: 0, force: true)
       pages = crawl_sites
-      docs = chunk_pages(pages)
-      raise 'No page content extracted - aborting so the live index is kept' if docs.empty?
+      records = build_page_records(pages)
+      raise 'No page content extracted - aborting so the live index is kept' if records.empty?
 
-      embed_and_insert(docs)
+      ledger = load_ledger
+      existing = existing_chunk_counts
+      seen_urls = records.map { |r| r[:url] }
+      new_urls = seen_urls - ledger.keys
+      removed_urls = ledger.keys - seen_urls
+      plans = records.map { |r| { record: r, unchanged: unchanged_page?(r, ledger, existing) } }
+      changed_pages = plans.count { |p| !p[:unchanged] }
+      reused_pages = plans.count { |p| p[:unchanged] }
+      reused_chunks = plans.select { |p| p[:unchanged] }.sum { |p| p[:record][:chunks].length }
+
+      update_progress('crawling', pages_total: records.length, pages_done: records.length,
+                                   pages_changed: changed_pages, pages_reused: reused_pages,
+                                   chunks_reused: reused_chunks, current_site: nil, current_page: nil,
+                                   force: true)
+
+      if changed_pages.zero? && new_urls.empty? && removed_urls.empty?
+        update_progress('done', force: true)
+        Rails.logger.info(
+          "[Ai::RagIndexer] account=#{@account_id} pages=#{records.length} reused_chunks=#{reused_chunks} " \
+          'embedded_chunks=0 changed_pages=0 new_pages=0 removed_pages=0 (no changes)'
+        )
+        stats = index_stats
+        log_success(stats)
+        # No content changed: skip the report post so hourly schedules do not
+        # spam the report conversation. The run still appears in Settings > RAG.
+        return
+      end
+
+      update_progress('embedding', pages_changed: changed_pages, pages_reused: reused_pages,
+                                   chunks_reused: reused_chunks, chunks_embedded: 0, force: true)
+      prepare_staging
+      docs, copied_chunks = build_docs(plans)
+      embed_and_insert(docs) if docs.any?
+
+      update_progress('swapping', chunks_embedded: docs.length, chunks_reused: copied_chunks, force: true)
       swap
+      update_ledger(records, removed_urls)
       clear_qa_cache
+
+      Rails.logger.info(
+        "[Ai::RagIndexer] account=#{@account_id} pages=#{records.length} reused_chunks=#{copied_chunks} " \
+        "embedded_chunks=#{docs.length} changed_pages=#{changed_pages} new_pages=#{new_urls.length} " \
+        "removed_pages=#{removed_urls.length}"
+      )
+
       stats = index_stats
       log_success(stats)
       post_report(build_report(stats))
@@ -55,9 +101,36 @@ module Ai
       binds.empty? ? sql : N8nRagRun.sanitize_sql_array([sql, binds])
     end
 
+    # Throttled progress write for the live RAG panel. Progress must never take
+    # down an index run, so failures are logged and swallowed.
+    def update_progress(stage, force: false, **fields)
+      return unless @run
+
+      now = Time.current
+      return if !force && @last_progress_at && now - @last_progress_at < PROGRESS_INTERVAL
+
+      @last_progress_at = now
+      assignments = ['stage = :stage', 'progress_at = now()']
+      binds = { id: @run.id, account_id: @account_id, stage: stage }
+      fields.each do |key, value|
+        if value.nil?
+          assignments << "#{key} = NULL"
+        else
+          assignments << "#{key} = :#{key}"
+          binds[key] = value
+        end
+      end
+      sql = "UPDATE n8n_rag_index_runs SET #{assignments.join(', ')} WHERE id = :id AND account_id = :account_id"
+      connection.execute(sanitize(sql, binds))
+    rescue StandardError => e
+      Rails.logger.warn("[Ai::RagIndexer] progress update failed: #{e.message}")
+    end
+
     def openrouter
       @openrouter ||= OpenRouter.new(api_key: @cfg[:openrouter][:api_key],
-                                     base_url: @cfg[:openrouter][:base_url])
+                                     base_url: @cfg[:openrouter][:base_url],
+                                     debug: @cfg[:settings]['is_debug'] == true,
+                                     account_id: @account_id)
     end
 
     def enabled_sites
@@ -98,6 +171,8 @@ module Ai
       pages = []
       @crawl_summary = []
       @started_at = Time.current
+      total_discovered = 0
+      total_crawled = 0
 
       sites.each do |site|
         root = parse_url(site['url'])
@@ -113,27 +188,62 @@ module Ai
         queue = [root[:url]]
         seen[key_of(root)] = true
         sitemap_seed(queue, seen, root, exclude, prefix, host)
+        discovered_before = total_discovered
+        crawled_before = total_crawled
 
         crawled = 0
         skipped = 0
         until queue.empty? || crawled >= max_pages
-          url = queue.shift
-          r = get(url)
-          if r[:status] != 200 || !r[:type].to_s.match?(/html/i) || crawled >= max_pages
-            skipped += 1
-            next
+          batch = queue.shift([CRAWL_CONCURRENCY * 2, max_pages - crawled].min)
+          fetch_batch(batch).each do |url, r|
+            if r[:status] != 200 || !r[:type].to_s.match?(/html/i) || crawled >= max_pages
+              skipped += 1
+              next
+            end
+            crawled += 1
+            enqueue_links(r[:body], url, seen, queue, exclude, prefix, host)
+            html = r[:body].sub(/<head\b[\s\S]*?<\/head>/i, '').gsub(/<!--[\s\S]*?-->/m, '')
+                       .gsub(%r{<(script|style|svg|noscript|iframe|template)\b[\s\S]*?</\1>}i, '')
+            pages << { site: site['url'], url: url, selector: selector, html: html }
+            update_progress('crawling', pages_total: discovered_before + seen.size,
+                                       pages_done: crawled_before + crawled,
+                                       current_site: site['url'], current_page: url)
           end
-          crawled += 1
-          enqueue_links(r[:body], url, seen, queue, exclude, prefix, host)
-          html = r[:body].sub(/<head\b[\s\S]*?<\/head>/i, '').gsub(/<!--[\s\S]*?-->/m, '')
-                         .gsub(%r{<(script|style|svg|noscript|iframe|template)\b[\s\S]*?</\1>}i, '')
-          pages << { site: site['url'], url: url, selector: selector, html: html }
         end
+
+        total_discovered = discovered_before + seen.size
+        total_crawled = crawled_before + crawled
 
         @crawl_summary << { site: site['url'], crawled: crawled, skipped: skipped, discovered: seen.size }
         raise "Crawl of #{site['url']} returned no pages - aborting so the live index is kept" if crawled.zero?
       end
       pages
+    end
+
+    # Fetches a batch of URLs across a small thread pool. Parsing and queue
+    # mutation stay on the calling thread, so only the HTTP results need a lock.
+    def fetch_batch(urls)
+      return [] if urls.empty?
+
+      queue = Queue.new
+      urls.each { |url| queue << url }
+      results = []
+      mutex = Mutex.new
+      threads = Array.new([CRAWL_CONCURRENCY, urls.length].min) do
+        Thread.new do
+          loop do
+            url = begin
+              queue.pop(true)
+            rescue ThreadError
+              break
+            end
+            result = get(url)
+            mutex.synchronize { results << [url, result] }
+          end
+        end
+      end
+      threads.each(&:join)
+      results
     end
 
     def sitemap_seed(queue, seen, root, exclude, prefix, host)
@@ -279,22 +389,90 @@ module Ai
 
     # ---- Extract / chunk / embed -------------------------------------------
 
-    def chunk_pages(pages)
+    def build_page_records(pages)
       skip_images = @rag['embeddingSkipImage'] == true
-      docs = []
-      pages.each do |page|
+      model = @rag['embeddingModel'].to_s
+      pages.map do |page|
         text = extract_text(page[:html], page[:selector])
         text = text.to_s.gsub(/\n{3,}/, "\n\n").strip
         text = strip_images(text) if skip_images
-        next if text.length < 40
+        chunks = text.length >= 40 ? chunk(text) : []
+        chunks = chunks.reject { |c| skip_images && c.length < 300 && IMG_URL_RE.match?(c) }
+        {
+          url: page[:url],
+          site: page[:site],
+          text: text,
+          chunks: chunks,
+          hash: content_hash(text, model, skip_images)
+        }
+      end
+    end
 
-        chunk(text).each do |piece|
-          next if skip_images && piece.length < 300 && IMG_URL_RE.match?(piece)
+    # Includes chunker + embedding model in the hash, so changing either forces
+    # a re-embed instead of reusing embeddings that no longer match.
+    def content_hash(text, model, skip_images)
+      Digest::SHA256.hexdigest([text, CHUNK_SIZE, CHUNK_OVERLAP, model, skip_images ? 1 : 0].join("\u0000"))
+    end
 
-          docs << { page_content: piece, metadata: { 'source' => page[:url], 'site' => page[:site] } }
+    def load_ledger
+      sql = 'SELECT url, content_hash, chunk_count FROM n8n_rag_pages WHERE account_id = :a'
+      connection.select_all(sanitize(sql, a: @account_id)).to_h do |row|
+        [row['url'], { hash: row['content_hash'], chunks: row['chunk_count'].to_i }]
+      end
+    end
+
+    def existing_chunk_counts
+      sql = "SELECT metadata->>'source' AS url, count(*) AS n FROM n8n_docs WHERE account_id = :a GROUP BY 1"
+      connection.select_all(sanitize(sql, a: @account_id)).to_h { |row| [row['url'], row['n'].to_i] }
+    end
+
+    def unchanged_page?(rec, ledger, existing)
+      entry = ledger[rec[:url]]
+      entry && entry[:hash] == rec[:hash] &&
+        entry[:chunks] == rec[:chunks].length &&
+        (rec[:chunks].empty? || existing[rec[:url]].to_i == entry[:chunks])
+    end
+
+    def build_docs(plans)
+      docs = []
+      reused = 0
+      plans.each do |plan|
+        rec = plan[:record]
+        if plan[:unchanged]
+          reused += copy_chunks(rec[:url])
+        else
+          rec[:chunks].each do |piece|
+            docs << { page_content: piece, metadata: { 'source' => rec[:url], 'site' => rec[:site] } }
+          end
         end
       end
-      docs
+      [docs, reused]
+    end
+
+    def copy_chunks(url)
+      sql = "INSERT INTO #{staging_table} (account_id, \"pageContent\", metadata, embedding) " \
+            "SELECT account_id, \"pageContent\", metadata, embedding FROM n8n_docs " \
+            "WHERE account_id = :a AND metadata->>'source' = :url"
+      result = connection.execute(sanitize(sql, a: @account_id, url: url))
+      result.respond_to?(:cmd_tuples) ? result.cmd_tuples : 0
+    end
+
+    def update_ledger(records, removed_urls)
+      sql = <<~SQL.squish
+        INSERT INTO n8n_rag_pages (account_id, url, site, content_hash, chunk_count, updated_at)
+        VALUES (:a, :url, :site, :hash, :chunks, now())
+        ON CONFLICT (account_id, url) DO UPDATE
+          SET site = EXCLUDED.site, content_hash = EXCLUDED.content_hash,
+              chunk_count = EXCLUDED.chunk_count, updated_at = now()
+      SQL
+      records.each do |rec|
+        connection.execute(sanitize(sql, a: @account_id, url: rec[:url], site: rec[:site],
+                                         hash: rec[:hash], chunks: rec[:chunks].length))
+      end
+      removed_urls.each do |url|
+        connection.execute(sanitize('DELETE FROM n8n_rag_pages WHERE account_id = :a AND url = :url',
+                                    a: @account_id, url: url))
+      end
     end
 
     def extract_text(html, selector)
@@ -344,6 +522,7 @@ module Ai
 
     def embed_and_insert(docs)
       model = @rag['embeddingModel']
+      embedded = 0
       docs.each_slice(EMBED_BATCH) do |batch|
         response = openrouter.embeddings(model, batch.map { |d| d[:page_content] })
         data = response['data']
@@ -355,6 +534,8 @@ module Ai
 
           insert_row(doc, vector)
         end
+        embedded += batch.length
+        update_progress('embedding', chunks_embedded: embedded)
       end
     end
 
@@ -389,7 +570,8 @@ module Ai
     def log_success(stats)
       sql = <<~SQL.squish
         UPDATE n8n_rag_index_runs
-        SET status = 'success', finished_at = now(), error = NULL,
+        SET status = 'success', finished_at = now(), error = NULL, stage = 'done', progress_at = now(),
+            pages_total = :pages, pages_done = :pages, current_site = NULL, current_page = NULL,
             pages = :pages, chunks = :chunks, per_site = :per_site::jsonb, page_list = :page_list::jsonb
         WHERE id = :id AND account_id = :a
       SQL
@@ -399,7 +581,8 @@ module Ai
     end
 
     def log_failure(error)
-      sql = "UPDATE n8n_rag_index_runs SET status = 'failed', finished_at = now(), error = :err WHERE id = :id AND account_id = :a"
+      sql = "UPDATE n8n_rag_index_runs SET status = 'failed', finished_at = now(), stage = 'failed', progress_at = now(), " \
+            'error = :err WHERE id = :id AND account_id = :a'
       connection.execute(sanitize(sql, a: @account_id, id: @run.id, err: "#{error.class}: #{error.message}"[0, 2000]))
     rescue StandardError => e
       Rails.logger.error("[Ai::RagIndexer] could not log failure: #{e.message}")

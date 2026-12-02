@@ -480,7 +480,16 @@
         "RUNNING_STATUS": "Running",
         "RESULT": "{pages} pages, {chunks} chunks in {seconds}s",
         "ADDED": "{count} pages added",
-        "REMOVED": "{count} pages removed"
+        "REMOVED": "{count} pages removed",
+        "PROGRESS": "{done} / {total} pages",
+        "EMBEDDED": "{count} chunks embedded",
+        "REUSED": "{count} chunks reused",
+        "CURRENT_PAGE": "Current: {page}",
+        "STAGE_CRAWLING": "Crawling pages",
+        "STAGE_EMBEDDING": "Embedding changed pages",
+        "STAGE_SWAPPING": "Updating index",
+        "STAGE_DONE": "Done",
+        "STAGE_FAILED": "Failed"
       }
     },
     "FIELDS": {
