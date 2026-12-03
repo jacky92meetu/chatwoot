@@ -13,7 +13,10 @@ class AiReplyListener < BaseListener
     return if sender&.identifier == 'whatsapp.integration'
 
     chat_id = sender&.custom_attributes&.values_at('whatsapp_chat_id', 'evolution_whatsapp_chat_id')&.compact&.first.to_s
-    return if chat_id == 'whatsapp.integration' || chat_id.end_with?('@g.us')
+    return if chat_id == 'whatsapp.integration'
+
+    inbox = conversation.inbox
+    return unless ai_reply_allowed?(inbox, chat_id, message.content)
 
     account_id = message.account_id
     return unless N8nTenantRoute.exists?(account_id: account_id, is_active: true)
@@ -22,19 +25,29 @@ class AiReplyListener < BaseListener
       Ai::HubReplyJob.perform_later(account_id, conversation.display_id, conversation.inbox_id,
                                     message.content, conversation.custom_attributes, message.id)
     else
-      send_quota_handoff(account_id, conversation, message.content)
+      send_quota_handoff(account_id, conversation, message.content, message.id, quote_reply: inbox.ai_reply_quote?)
     end
   end
 
   private
 
-  def send_quota_handoff(account_id, conversation, question)
+  def ai_reply_allowed?(inbox, chat_id, content)
+    if chat_id.end_with?('@g.us')
+      return false unless inbox.ai_reply_group_allowed?(chat_id)
+    elsif inbox.ai_reply_in_direct? == false
+      return false
+    end
+
+    inbox.ai_reply_keyword_match?(content)
+  end
+
+  def send_quota_handoff(account_id, conversation, question, source_message_id = nil, quote_reply: false)
     cfg = Ai::HubConfig.load(account_id)
     reply = Ai::HubConfig.reply_with_show_name(N8n::AiQuota.exhausted_message(account_id, question), cfg)
     client = Ai::ChatwootClient.new(base_url: cfg[:tenant][:chatwoot_base_url],
                                     bot_token: cfg[:tenant][:bot_api_token],
                                     agent_token: cfg[:tenant][:agent_api_token])
-    client.send_message(account_id, conversation.display_id, reply, private: false)
+    client.send_message(account_id, conversation.display_id, reply, private: false, in_reply_to: quote_reply ? source_message_id : nil)
     client.toggle_status(account_id, conversation.display_id, 'open')
   rescue StandardError => e
     Rails.logger.error("[AiReplyListener] quota handoff failed: #{e.class}: #{e.message}")

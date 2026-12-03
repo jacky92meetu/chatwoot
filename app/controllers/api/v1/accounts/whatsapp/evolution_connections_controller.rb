@@ -1,7 +1,7 @@
 class Api::V1::Accounts::Whatsapp::EvolutionConnectionsController < Api::V1::Accounts::BaseController
   before_action :check_admin_authorization?
   before_action :fetch_connection, only: [:show, :reconnect, :disconnect, :destroy]
-  before_action :fetch_inbox, only: [:show_for_inbox, :reconnect_for_inbox]
+  before_action :fetch_inbox, only: [:show_for_inbox, :reconnect_for_inbox, :groups_for_inbox]
   before_action :authorize_inbox, only: [:show, :reconnect, :disconnect, :destroy]
 
   def create
@@ -39,6 +39,19 @@ class Api::V1::Accounts::Whatsapp::EvolutionConnectionsController < Api::V1::Acc
   rescue StandardError => e
     Rails.logger.warn("[WhatsApp Local Connection] inbox reconnect failed: #{e.class}: #{e.message}")
     render json: { error: 'Could not reconnect the WhatsApp session. Please try again.' }, status: :unprocessable_entity
+  end
+
+  def groups_for_inbox
+    return head :not_found unless @inbox.personal_whatsapp?
+
+    record = WhatsappConnection.find_by(account_id: Current.account.id, inbox_id: @inbox.id)
+    return head :not_found unless record
+
+    groups = Whatsapp::EvolutionClient.new.fetch_all_groups(record.external_id, get_participants: false)
+    render json: { groups: Array(groups).map { |group| group_payload(group) } }
+  rescue StandardError => e
+    Rails.logger.warn("[WhatsApp Local Connection] groups failed: #{e.class}: #{e.message}")
+    render json: { error: 'Could not load WhatsApp groups. Please try again.' }, status: :unprocessable_entity
   end
 
   def show
@@ -90,6 +103,15 @@ class Api::V1::Accounts::Whatsapp::EvolutionConnectionsController < Api::V1::Acc
     payload = data.deep_dup
     payload['connection'] = payload['connection'].except('backend') if payload['connection'].is_a?(Hash)
     payload
+  end
+
+  def group_payload(group)
+    {
+      'id' => group['id'],
+      'name' => group['subject'].presence || group['id'],
+      'size' => group['size'],
+      'picture_url' => group['pictureUrl']
+    }
   end
 
   def disconnected_payload(inbox)

@@ -12,9 +12,11 @@ module Ai
       @agent_token = agent_token
     end
 
-    def send_message(account_id, conversation_id, content, private: false)
-      post("/api/v1/accounts/#{account_id}/conversations/#{conversation_id}/messages", @bot_token,
-           { content: content, message_type: 'outgoing', private: private })
+    def send_message(account_id, conversation_id, content, private: false, in_reply_to: nil)
+      body = { content: content, message_type: 'outgoing', private: private }
+      body[:content_attributes] = { in_reply_to: in_reply_to } if in_reply_to.present?
+
+      post("/api/v1/accounts/#{account_id}/conversations/#{conversation_id}/messages", @bot_token, body)
     end
 
     def toggle_status(account_id, conversation_id, status)

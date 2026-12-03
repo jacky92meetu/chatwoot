@@ -1123,6 +1123,35 @@
       "ALLOW_END_CONVERSATION": "Allow users to end conversation from the widget",
       "USE_INBOX_AVATAR_FOR_BOT": "Use inbox name and avatar for the bot"
     },
+    "AI_REPLY_SETTINGS": {
+      "TITLE": "AI reply settings",
+      "DESCRIPTION": "Control where the AI replies, which keyword triggers it, and whether replies quote the customer message.",
+      "SAVED": "AI reply settings saved.",
+      "SAVE_ERROR": "Could not save AI reply settings.",
+      "SAVE": "Save AI settings",
+      "DIRECT": {
+        "TITLE": "Reply in direct chats",
+        "DESCRIPTION": "Allow AI replies in one-to-one WhatsApp conversations."
+      },
+      "GROUPS": {
+        "TITLE": "Reply in selected groups",
+        "DESCRIPTION": "Allow AI replies only in the WhatsApp groups selected below.",
+        "PLACEHOLDER": "Select WhatsApp groups",
+        "SEARCH": "Search groups",
+        "EMPTY": "No groups found. Connect the WhatsApp session and refresh.",
+        "REFRESH": "Refresh groups",
+        "HINT": "Groups are fetched from the connected WhatsApp number."
+      },
+      "KEYWORD": {
+        "TITLE": "Required keyword",
+        "PLACEHOLDER": "For example: Bot",
+        "DESCRIPTION": "If set, the AI replies only when the message contains this exact keyword, case-insensitive. Leave empty to disable."
+      },
+      "QUOTE": {
+        "TITLE": "Quote the customer message",
+        "DESCRIPTION": "Send AI replies as a quoted reply to the customer previous message."
+      }
+    },
     "SETTINGS_POPUP": {
       "MESSENGER_HEADING": "Messenger Script",
       "MESSENGER_SUB_HEAD": "Place this button inside your body tag",

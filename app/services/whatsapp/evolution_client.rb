@@ -81,6 +81,11 @@ class Whatsapp::EvolutionClient
     qr.presence
   end
 
+  def fetch_all_groups(instance_name, get_participants: false)
+    path = "/group/fetchAllGroups/#{ERB::Util.url_encode(instance_name)}?getParticipants=#{get_participants}"
+    request(Net::HTTP::Get, path)
+  end
+
   private
 
   def extract_phone_number(instance)

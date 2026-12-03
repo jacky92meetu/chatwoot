@@ -17,6 +17,7 @@ import { sanitizeAllowedDomains } from 'dashboard/helper/URLHelper';
 import WhatsappBusinessManagementToken from './WhatsappBusinessManagementToken.vue';
 import HmacSecretKey from './components/HmacSecretKey.vue';
 import PersonalWhatsappPanel from './PersonalWhatsappPanel.vue';
+import AiReplySettings from './AiReplySettings.vue';
 
 export default {
   components: {
@@ -30,6 +31,7 @@ export default {
     WhatsappBusinessManagementToken,
     HmacSecretKey,
     PersonalWhatsappPanel,
+    AiReplySettings,
   },
   mixins: [inboxMixin],
   props: {
@@ -329,6 +331,7 @@ export default {
   </div>
   <div v-else-if="isAPIInbox">
     <PersonalWhatsappPanel :inbox="inbox" />
+    <AiReplySettings v-if="inbox.personal_whatsapp" :inbox="inbox" />
     <template v-if="!inbox.personal_whatsapp">
       <SettingsFieldSection
         :label="$t('INBOX_MGMT.SETTINGS_POPUP.INBOX_IDENTIFIER')"

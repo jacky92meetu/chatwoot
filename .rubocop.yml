@@ -22,6 +22,8 @@ Metrics/ClassLength:
     - 'app/models/conversation.rb'
     - 'config/initializers/rack_attack.rb'
     - 'app/services/n8n/ai_quota.rb'
+    - 'app/models/inbox.rb'
+    - 'app/controllers/api/v1/accounts/inboxes_controller.rb'
     - 'app/controllers/api/v2/accounts/reports_controller.rb'
 
 Metrics/MethodLength:
@@ -29,6 +31,7 @@ Metrics/MethodLength:
   Exclude:
     - 'enterprise/lib/captain/agent.rb'
     - 'db/migrate/20261213000000_create_n8n_ai_quota.rb'
+    - 'app/listeners/ai_reply_listener.rb'
     - 'app/builders/v2/reports/ai_usage_builder.rb'
 
 RSpec/ExampleLength:
@@ -185,6 +188,7 @@ Style/GuardClause:
 Metrics/AbcSize:
   Max: 26
   Exclude:
+    - 'app/listeners/ai_reply_listener.rb'
     - 'app/controllers/concerns/auth_helper.rb'
 
     - 'app/models/integrations/hook.rb'
@@ -192,6 +196,14 @@ Metrics/AbcSize:
     - 'app/models/telegram_bot.rb'
     - 'db/migrate/20261213000000_create_n8n_ai_quota.rb'
     - 'app/builders/v2/reports/ai_usage_builder.rb'
+
+Metrics/CyclomaticComplexity:
+  Exclude:
+    - 'app/listeners/ai_reply_listener.rb'
+
+Metrics/PerceivedComplexity:
+  Exclude:
+    - 'app/listeners/ai_reply_listener.rb'
 
 Rails/RenderInline:
   Exclude:

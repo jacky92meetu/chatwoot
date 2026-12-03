@@ -399,6 +399,7 @@ Rails.application.routes.draw do
             resource :authorization, only: [:create]
             resource :access_request, only: [:create] if ChatwootApp.enterprise?
             get 'local_whatsapp_connections/inbox/:inbox_id', to: 'evolution_connections#show_for_inbox'
+            get 'local_whatsapp_connections/inbox/:inbox_id/groups', to: 'evolution_connections#groups_for_inbox'
             post 'local_whatsapp_connections/inbox/:inbox_id/reconnect', to: 'evolution_connections#reconnect_for_inbox'
             resources :local_whatsapp_connections, controller: 'evolution_connections', only: [:create, :show, :destroy] do
               member do

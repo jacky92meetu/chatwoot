@@ -891,7 +891,7 @@ module Ai
       cache_rag_result(result)
 
       reply = HubConfig.reply_with_show_name(result[:reply], @cfg)
-      @chatwoot.send_message(@account_id, @conversation_id, reply, private: false)
+      @chatwoot.send_message(@account_id, @conversation_id, reply, private: false, in_reply_to: quote_reply? ? @source_message_id : nil)
 
       if result[:set_pending_flag] || result[:clear_pending_flag]
         @chatwoot.set_custom_attributes(@account_id, @conversation_id, 'pending_handoff' => result[:set_pending_flag])
@@ -906,6 +906,15 @@ module Ai
       result.merge(reply: reply)
     end
 
+    def quote_reply?
+      return false if @source_message_id.blank?
+
+      inbox = Inbox.find_by(id: @inbox_id)
+      inbox&.ai_reply_quote? == true
+    rescue StandardError
+      false
+    end
+
     def quota_reference
       return nil if @source_message_id.blank?
 
@@ -915,7 +924,7 @@ module Ai
     def finish_quota_exceeded(result, quota)
       reply = N8n::AiQuota.exhausted_message(@account_id, @question)
       reply = HubConfig.reply_with_show_name(reply, @cfg)
-      @chatwoot.send_message(@account_id, @conversation_id, reply, private: false)
+      @chatwoot.send_message(@account_id, @conversation_id, reply, private: false, in_reply_to: quote_reply? ? @source_message_id : nil)
       @chatwoot.toggle_status(@account_id, @conversation_id, 'open')
       @trace = (@trace || {}).merge(source: 'quota-exceeded', handoff: true)
       result.merge(reply: reply, reply_core: reply, source: 'quota-exceeded', handoff: true,

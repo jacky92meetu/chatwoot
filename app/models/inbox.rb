@@ -150,6 +150,38 @@ class Inbox < ApplicationRecord
     channel_type == 'Channel::Api'
   end
 
+  def ai_reply_settings_hash
+    (ai_reply_settings || {}).with_indifferent_access
+  end
+
+  def ai_reply_in_direct?
+    value = ai_reply_settings_hash['reply_in_direct']
+    value.nil? || ActiveModel::Type::Boolean.new.cast(value)
+  end
+
+  def ai_reply_in_groups?
+    ActiveModel::Type::Boolean.new.cast(ai_reply_settings_hash['reply_in_groups']) == true
+  end
+
+  def ai_reply_group_allowed?(chat_id)
+    return false unless ai_reply_in_groups?
+
+    Array(ai_reply_settings_hash['group_ids']).map(&:to_s).include?(chat_id.to_s)
+  end
+
+  def ai_reply_keyword_match?(content)
+    keyword = ai_reply_settings_hash['keyword'].to_s.strip
+    return true if keyword.blank?
+
+    content.to_s.scan(/[A-Za-z0-9_@]+/).any? do |token|
+      token.delete_prefix('@').casecmp?(keyword)
+    end
+  end
+
+  def ai_reply_quote?
+    ActiveModel::Type::Boolean.new.cast(ai_reply_settings_hash['reply_to_customer']) == true
+  end
+
   def personal_whatsapp?
     return false unless api?
 

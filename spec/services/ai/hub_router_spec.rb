@@ -32,7 +32,7 @@ RSpec.describe Ai::HubRouter do
     it 'sends the reply prefixed with the configured showName' do
       router.send(:finish, result)
 
-      expect(chatwoot).to have_received(:send_message).with(1, 1, "Melorita\nHello there", private: false)
+      expect(chatwoot).to have_received(:send_message).with(1, 1, "Melorita\nHello there", private: false, in_reply_to: nil)
     end
 
     it 'stores the unprefixed reply in the chat history' do
@@ -69,10 +69,19 @@ RSpec.describe Ai::HubRouter do
 
       output = router.send(:finish, result)
 
-      expect(chatwoot).to have_received(:send_message).with(1, 1, "Melorita\nNo AI credits left.", private: false)
+      expect(chatwoot).to have_received(:send_message).with(1, 1, "Melorita\nNo AI credits left.", private: false, in_reply_to: nil)
       expect(chatwoot).to have_received(:toggle_status).with(1, 1, 'open')
       expect(router).not_to have_received(:save_history)
       expect(output[:source]).to eq('quota-exceeded')
+    end
+
+    it 'quotes the source message when the inbox setting is enabled' do
+      allow(Inbox).to receive(:find_by).and_return(instance_double(Inbox, ai_reply_quote?: true))
+      router.instance_variable_set(:@source_message_id, 99)
+
+      router.send(:finish, result)
+
+      expect(chatwoot).to have_received(:send_message).with(1, 1, "Melorita\nHello there", private: false, in_reply_to: 99)
     end
   end
 end

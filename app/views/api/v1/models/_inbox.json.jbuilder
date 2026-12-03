@@ -131,6 +131,10 @@ if resource.email?
   end
 end
 
+if resource.personal_whatsapp? && Current.account_user&.administrator?
+  json.ai_reply_settings resource.ai_reply_settings
+end
+
 ## API Channel Attributes
 if resource.api?
   unless resource.personal_whatsapp?

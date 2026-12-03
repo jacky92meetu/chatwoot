@@ -35,8 +35,43 @@ describe AiReplyListener do
   it 'sends the quota handoff instead of enqueueing when quota is exhausted' do
     allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(false)
 
-    expect(listener).to receive(:send_quota_handoff).with(account.id, conversation, message.content)
+    expect(listener).to receive(:send_quota_handoff).with(account.id, conversation, message.content, message.id, quote_reply: false)
 
+    listener.message_created(event)
+  end
+
+  it 'skips a group unless the group is allowed for this inbox' do
+    message.sender.update!(custom_attributes: { whatsapp_chat_id: '120363000000000000@g.us' })
+    inbox.update!(ai_reply_settings: { reply_in_groups: false, group_ids: [] })
+    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+
+    expect(Ai::HubReplyJob).not_to receive(:perform_later)
+    listener.message_created(event)
+  end
+
+  it 'allows AI replies in an allowlisted group' do
+    message.sender.update!(custom_attributes: { whatsapp_chat_id: '120363000000000000@g.us' })
+    inbox.update!(ai_reply_settings: { reply_in_groups: true, group_ids: ['120363000000000000@g.us'] })
+    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+
+    expect(Ai::HubReplyJob).to receive(:perform_later)
+    listener.message_created(event)
+  end
+
+  it 'requires the configured keyword when one is set' do
+    inbox.update!(ai_reply_settings: { keyword: 'Bot' })
+    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+
+    expect(Ai::HubReplyJob).not_to receive(:perform_later)
+    listener.message_created(event)
+  end
+
+  it 'allows a case-insensitive keyword match' do
+    message.update!(content: 'Hello @Bot please help')
+    inbox.update!(ai_reply_settings: { keyword: 'bot' })
+    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+
+    expect(Ai::HubReplyJob).to receive(:perform_later)
     listener.message_created(event)
   end
 end
