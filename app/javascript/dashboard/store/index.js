@@ -4,6 +4,7 @@ import accounts from './modules/accounts';
 import agentBots from './modules/agentBots';
 import agentCapacityPolicies from './modules/agentCapacityPolicies';
 import agents from './modules/agents';
+import aiQuota from './modules/aiQuota';
 import assignmentPolicies from './modules/assignmentPolicies';
 import articles from './modules/helpCenterArticles';
 import attributes from './modules/attributes';
@@ -71,6 +72,7 @@ export default createStore({
     agentBots,
     agentCapacityPolicies,
     agents,
+    aiQuota,
     assignmentPolicies,
     articles,
     attributes,

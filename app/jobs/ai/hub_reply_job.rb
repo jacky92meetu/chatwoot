@@ -3,14 +3,16 @@
 class Ai::HubReplyJob < ApplicationJob
   queue_as :ai_high
 
-  def perform(account_id, conversation_id, inbox_id, question, custom_attributes = {})
+  # rubocop:disable Metrics/ParameterLists
+  def perform(account_id, conversation_id, inbox_id, question, custom_attributes = {}, source_message_id = nil)
     Ai::HubRouter.new(account_id: account_id, conversation_id: conversation_id,
                       inbox_id: inbox_id, question: question,
-                      custom_attributes: custom_attributes).call
+                      custom_attributes: custom_attributes, source_message_id: source_message_id).call
   rescue StandardError => e
     Rails.logger.error("[Ai::HubReplyJob] account #{account_id} conv #{conversation_id}: #{e.class}: #{e.message}")
     handle_error(account_id, conversation_id, question)
   end
+  # rubocop:enable Metrics/ParameterLists
 
   private
 

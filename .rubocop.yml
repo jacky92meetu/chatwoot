@@ -12,6 +12,8 @@ require:
 
 Layout/LineLength:
   Max: 150
+  Exclude:
+    - 'spec/builders/v2/reports/ai_usage_builder_spec.rb'
 
 Metrics/ClassLength:
   Max: 175
@@ -19,11 +21,15 @@ Metrics/ClassLength:
     - 'app/models/message.rb'
     - 'app/models/conversation.rb'
     - 'config/initializers/rack_attack.rb'
+    - 'app/services/n8n/ai_quota.rb'
+    - 'app/controllers/api/v2/accounts/reports_controller.rb'
 
 Metrics/MethodLength:
   Max: 19
   Exclude:
     - 'enterprise/lib/captain/agent.rb'
+    - 'db/migrate/20261213000000_create_n8n_ai_quota.rb'
+    - 'app/builders/v2/reports/ai_usage_builder.rb'
 
 RSpec/ExampleLength:
   Max: 50
@@ -142,6 +148,8 @@ Style/ClassAndModuleChildren:
   Exclude:
     - 'config/application.rb'
     - 'config/initializers/monkey_patches/*'
+    - 'app/services/n8n/**/*'
+    - 'app/jobs/n8n/**/*'
 
 Style/MapToHash:
   Enabled: false
@@ -182,6 +190,8 @@ Metrics/AbcSize:
     - 'app/models/integrations/hook.rb'
     - 'app/models/canned_response.rb'
     - 'app/models/telegram_bot.rb'
+    - 'db/migrate/20261213000000_create_n8n_ai_quota.rb'
+    - 'app/builders/v2/reports/ai_usage_builder.rb'
 
 Rails/RenderInline:
   Exclude:

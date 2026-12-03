@@ -21,6 +21,7 @@ import TeamReports from './TeamReports.vue';
 
 import CsatResponses from './CsatResponses.vue';
 import BotReports from './BotReports.vue';
+import AiUsageReports from './AiUsageReports.vue';
 import LiveReports from './LiveReports.vue';
 import SLAReports from './SLAReports.vue';
 
@@ -151,6 +152,12 @@ export default {
           name: 'bot_reports',
           meta,
           component: BotReports,
+        },
+        {
+          path: 'ai-usage',
+          name: 'ai_usage_reports',
+          meta,
+          component: AiUsageReports,
         },
       ],
     },

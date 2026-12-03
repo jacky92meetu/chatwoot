@@ -20,4 +20,6 @@ export const n8nSpokeImportsAPI = new N8nSpokeImportsAPI('n8n_spoke_imports');
 export const n8nRagSourcesAPI = new N8nSettingsAPI('n8n_rag_sources');
 export const n8nRagRunsAPI = new N8nSettingsAPI('n8n_rag_runs');
 export const n8nLimitsAPI = new N8nSettingsAPI('n8n_limits');
+export const aiQuotaAPI = new N8nSettingsAPI('ai_quota');
+export const aiCreditsAPI = new N8nSettingsAPI('ai_credits');
 export const n8nAiPlaygroundAPI = new N8nSettingsAPI('n8n_ai_playground');

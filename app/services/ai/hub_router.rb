@@ -16,7 +16,7 @@ module Ai
     attr_reader :trace
 
     def initialize(account_id:, conversation_id:, inbox_id:, question:, custom_attributes: {}, history: nil, dry_run: false,
-                   pending_spoke: nil)
+                   pending_spoke: nil, source_message_id: nil)
       @account_id = account_id
       @conversation_id = conversation_id
       @inbox_id = inbox_id
@@ -26,6 +26,7 @@ module Ai
       @dry_run = dry_run
       @pending_spoke_override = pending_spoke.presence
       @pending_spoke_after = @pending_spoke_override
+      @source_message_id = source_message_id
       @trace = {}
     end
 
@@ -884,6 +885,9 @@ module Ai
 
       return result.merge(reply: HubConfig.reply_with_show_name(result[:reply], @cfg)) if @dry_run
 
+      quota = N8n::AiQuota.consume!(@account_id, reference: quota_reference)
+      return finish_quota_exceeded(result, quota) unless quota[:ok]
+
       cache_rag_result(result)
 
       reply = HubConfig.reply_with_show_name(result[:reply], @cfg)
@@ -900,6 +904,22 @@ module Ai
       end
 
       result.merge(reply: reply)
+    end
+
+    def quota_reference
+      return nil if @source_message_id.blank?
+
+      { type: 'message', id: @source_message_id }
+    end
+
+    def finish_quota_exceeded(result, quota)
+      reply = N8n::AiQuota.exhausted_message(@account_id, @question)
+      reply = HubConfig.reply_with_show_name(reply, @cfg)
+      @chatwoot.send_message(@account_id, @conversation_id, reply, private: false)
+      @chatwoot.toggle_status(@account_id, @conversation_id, 'open')
+      @trace = (@trace || {}).merge(source: 'quota-exceeded', handoff: true)
+      result.merge(reply: reply, reply_core: reply, source: 'quota-exceeded', handoff: true,
+                   clear_pending_flag: true, quota_mode: quota[:mode])
     end
   end
 end

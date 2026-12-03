@@ -21,7 +21,7 @@ module N8n
     end
 
     def self.usage(account_id)
-      KEYS.keys.to_h { |key| [key, usage_for(account_id, key)] }
+      KEYS.keys.index_with { |key| usage_for(account_id, key) }
     end
 
     def self.usage_for(account_id, key)
@@ -35,31 +35,38 @@ module N8n
       when 'rag_pages'
         N8nRagRun.connection.select_value(
           N8nRagRun.sanitize_sql_array(
-            ["SELECT count(DISTINCT metadata->>'source') FROM n8n_docs WHERE account_id = :a",
-             { a: account_id }]
+            ['SELECT count(*) FROM n8n_rag_pages WHERE account_id = :a', { a: account_id }]
           )
         ).to_i
       when 'ai_replies_month'
-        N8nRagRun.connection.select_value(
-          N8nRagRun.sanitize_sql_array(
-            ["SELECT count(*) FROM n8n_chat_history WHERE account_id = :a AND role = 'assistant' AND created_at >= :start",
-             { a: account_id, start: Time.current.beginning_of_month }]
-          )
-        ).to_i
+        N8n::AiQuota.cycle_used_for(account_id)
       else
         0
       end
     end
 
     def self.status(account_id)
-      used = usage(account_id)
+      quota = N8n::AiQuota.status(account_id)
+      used = KEYS.keys.index_with { |key| key == 'ai_replies_month' ? quota[:used].to_i : usage_for(account_id, key) }
       KEYS.map do |key, label|
+        next ai_replies_status(quota) if key == 'ai_replies_month'
+
         limit = limit_for(account_id, key)
         {
           key: key, label: label, used: used[key].to_i, limit: limit,
           remaining: limit ? [limit - used[key].to_i, 0].max : nil,
           unlimited: limit.nil?
         }
+      end
+    end
+
+    def self.ai_replies_status(quota)
+      if quota[:mode] == N8n::AiQuota::MODE_CREDIT
+        { key: 'ai_replies_month', label: 'AI credits', used: nil, limit: nil, remaining: quota[:remaining].to_i,
+          unlimited: false, mode: 'credit', exhausted: quota[:exhausted] }
+      else
+        { key: 'ai_replies_month', label: KEYS['ai_replies_month'], used: quota[:used].to_i, limit: quota[:limit],
+          remaining: quota[:remaining], unlimited: quota[:unlimited], mode: 'cycle', reset_at: quota[:reset_at] }
       end
     end
 
@@ -79,6 +86,8 @@ module N8n
     end
 
     def self.exceeded?(account_id, key)
+      return !N8n::AiQuota.available?(account_id) if key.to_s == 'ai_replies_month'
+
       limit = limit_for(account_id, key)
       return false if limit.nil?
 

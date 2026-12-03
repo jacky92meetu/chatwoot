@@ -253,7 +253,20 @@
     "SUPER_ADMIN_CONSOLE": "SuperAdmin console",
     "DOCS": "Read documentation",
     "CHANGELOG": "Changelog",
-    "LOGOUT": "Log out"
+    "LOGOUT": "Log out",
+    "AI_QUOTA": {
+      "UNLIMITED": "AI · Unlimited",
+      "REPLY": "AI · {count} reply left",
+      "REPLIES": "AI · {count} replies left",
+      "CREDIT": "AI · {count} credit",
+      "CREDITS": "AI · {count} credits",
+      "DETAIL_UNLIMITED": "AI replies are unlimited",
+      "DETAIL_REPLIES": "Available AI replies: {count}",
+      "DETAIL_CREDITS": "Available AI credits: {count}",
+      "RESET": "Resets {date}",
+      "EXPIRES": "Credits expire {date}",
+      "EXHAUSTED": "AI quota exhausted. Contact an administrator."
+    }
   },
   "APP_GLOBAL": {
     "TRIAL_MESSAGE": "days trial remaining.",
@@ -377,6 +390,7 @@
     "ONE_OFF": "One off",
     "REPORTS_SLA": "SLA",
     "REPORTS_BOT": "Bot",
+    "REPORTS_AI_USAGE": "AI Usage",
     "REPORTS_AGENT": "Agents",
     "REPORTS_LABEL": "Labels",
     "REPORTS_INBOX": "Inbox",
@@ -521,6 +535,18 @@
       "DESCRIPTION": "Per-account limits for AI spokes and knowledge base. 0 or blank means unlimited.",
       "SAVE": "Save limits",
       "SAVED": "Package limits saved.",
+      "TOPUP_SAVED": "AI credits added.",
+      "TOPUP_AMOUNT": "Credits to add",
+      "TOPUP_EXPIRY": "Expires after (days)",
+      "TOPUP_BUTTON": "Add credits",
+      "CREDIT_BALANCE": "Current AI credit balance: {count}",
+      "CREDITS_REMAINING": "{count} credits remaining",
+      "MODE": "AI reply quota mode",
+      "MODE_CYCLE": "Billing cycle",
+      "MODE_CREDIT": "Prepaid credits",
+      "EXPIRY_DAYS": "Credit expiry (days)",
+      "EXPIRY_PLACEHOLDER": "Blank = never expires",
+      "TOPUP_EXPIRY_PLACEHOLDER": "Blank = account default",
       "UNLIMITED_HINT": "Leave a field blank or set it to 0 for unlimited. Only positive values are enforced.",
       "KEYS": {
         "spokes": "API spokes",

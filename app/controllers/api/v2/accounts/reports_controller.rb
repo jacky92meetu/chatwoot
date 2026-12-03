@@ -10,6 +10,10 @@ class Api::V2::Accounts::ReportsController < Api::V1::Accounts::BaseController
     render json: data
   end
 
+  def ai_usage
+    render json: V2::Reports::AiUsageBuilder.new(Current.account, ai_usage_params).build
+  end
+
   def summary
     render json: build_summary(:summary)
   end
@@ -104,6 +108,24 @@ class Api::V2::Accounts::ReportsController < Api::V1::Accounts::BaseController
 
   def check_authorization
     authorize :report, :view?
+  end
+
+  def ai_usage_params
+    since, until_time = ai_usage_range
+
+    {
+      since: since.to_s,
+      until: until_time.to_s,
+      group_by: params[:group_by],
+      timezone_offset: params[:timezone_offset]
+    }
+  end
+
+  def ai_usage_range
+    since = params[:since].presence&.to_i || 30.days.ago.to_i
+    until_time = params[:until].presence&.to_i || Time.current.to_i
+    until_time = since + 1.day.to_i if until_time <= since
+    [since, [until_time, since + 366.days.to_i].min]
   end
 
   def common_params

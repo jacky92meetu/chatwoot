@@ -1,0 +1,329 @@
+module N8n
+  # Mode-aware AI reply quota: calendar/billing-cycle counter or prepaid credits.
+  class AiQuota
+    MODE_CYCLE = 'cycle'.freeze
+    MODE_CREDIT = 'credit'.freeze
+    LOW_CREDIT_THRESHOLD = 10
+    BROADCAST_THROTTLE = 10
+    DEFAULT_EXHAUSTED_MESSAGE = 'Our AI assistant has run out of credits. A team member will follow up shortly.'.freeze
+    DEFAULT_LIMIT_MESSAGE = 'Our AI assistant has reached its monthly reply limit. A team member will follow up shortly.'.freeze
+
+    class << self
+      def status(account_id)
+        config = config_for(account_id)
+        return disabled_status(config) unless enabled?(account_id)
+
+        config[:mode] == MODE_CREDIT ? credit_status(account_id) : cycle_status(account_id, config)
+      end
+
+      def available?(account_id)
+        return false unless enabled?(account_id)
+
+        config = config_for(account_id)
+        return balance_for_after_expiry(account_id).positive? if config[:mode] == MODE_CREDIT
+
+        limit = config[:limit]
+        return true if limit.nil?
+
+        cycle_used(account_id, config[:period]) < limit
+      end
+
+      def consume!(account_id, reference: nil)
+        config = config_for(account_id)
+        return { ok: true, mode: config[:mode], remaining: nil, unlimited: true } unless enabled?(account_id)
+
+        config[:mode] == MODE_CREDIT ? consume_credit(account_id, reference) : consume_cycle(account_id, config)
+      rescue StandardError => e
+        Rails.logger.warn("[N8n::AiQuota] consume failed: #{e.class}: #{e.message}")
+        { ok: false, mode: config&.[](:mode) || MODE_CYCLE, remaining: 0 }
+      end
+
+      def add_credits!(account_id, amount:, actor_id: nil, expires_in_days: nil, note: nil)
+        amount = amount.to_i
+        raise ArgumentError, 'Amount must be positive' unless amount.positive?
+
+        expiry_days = expires_in_days.nil? ? config_for(account_id)[:expiry_days] : positive_integer(expires_in_days)
+        balance = nil
+        ActiveRecord::Base.transaction do
+          account = locked_credit_account!(account_id)
+          lot = N8nAiCreditLot.create!(account_id: account_id, amount: amount, remaining: amount,
+                                       expires_at: expiry_days ? Time.current + expiry_days.days : nil)
+          account.update!(balance: account.balance + amount)
+          N8nAiCreditTransaction.create!(account_id: account_id, delta: amount, balance_after: account.balance,
+                                         reason: 'grant', lot_id: lot.id, actor_id: actor_id, note: note)
+          balance = account.balance
+        end
+        broadcast(account_id, force: true)
+        balance
+      end
+
+      def expire_due!
+        N8nAiCreditLot.where('remaining > 0').where('expires_at <= ?', Time.current)
+                      .distinct.pluck(:account_id).each do |account_id|
+          expired = expire_account!(account_id)
+          broadcast(account_id, force: true) if expired.positive?
+        end
+      end
+
+      def expire_account!(account_id)
+        expired = 0
+        ActiveRecord::Base.transaction do
+          lots = N8nAiCreditLot.where(account_id: account_id).where('remaining > 0')
+                               .where('expires_at <= ?', Time.current).lock('FOR UPDATE SKIP LOCKED').to_a
+          next if lots.empty?
+
+          account = N8nAiCreditAccount.lock.find_by(account_id: account_id)
+          next unless account
+
+          lots.each do |lot|
+            expired += lot.remaining
+            lot.update!(remaining: 0)
+          end
+          balance = [account.balance - expired, 0].max
+          delta = balance - account.balance
+          account.update!(balance: balance)
+          N8nAiCreditTransaction.create!(account_id: account_id, delta: delta, balance_after: balance,
+                                         reason: 'expiry', note: "Expired #{expired} credits")
+        end
+        expired
+      end
+
+      def cycle_used_for(account_id)
+        config = config_for(account_id)
+        cycle_used(account_id, config[:period])
+      end
+
+      def exhausted_message(account_id, question)
+        mode = nil
+        mode = config_for(account_id)[:mode]
+        cfg = Ai::HubConfig.load(account_id)
+        key = mode == MODE_CREDIT ? 'creditExhausted' : 'handoff'
+        message = pick_message(cfg[:messages][key], question)
+        message.presence || default_exhausted_message(mode)
+      rescue StandardError => e
+        Rails.logger.warn("[N8n::AiQuota] exhausted message failed: #{e.class}: #{e.message}")
+        default_exhausted_message(mode)
+      end
+
+      def mode_for(account_id)
+        config_for(account_id)[:mode]
+      end
+
+      private
+
+      def disabled_status(config)
+        { enabled: false, mode: config[:mode], unlimited: true, limit: nil, used: nil, remaining: nil,
+          reset_at: nil, expires_at: nil, low: false, exhausted: false }
+      end
+
+      def cycle_status(account_id, config)
+        used = cycle_used(account_id, config[:period])
+        limit = config[:limit]
+        remaining = limit ? [limit - used, 0].max : nil
+        {
+          enabled: true, mode: MODE_CYCLE, unlimited: limit.nil?, limit: limit, used: used, remaining: remaining,
+          reset_at: config[:period][1].iso8601, period_start: config[:period][0].iso8601,
+          period_end: config[:period][1].iso8601, expires_at: nil,
+          low: limit.present? && remaining.positive? && remaining < limit && remaining <= [limit * 0.2, 1].max,
+          exhausted: limit.present? && remaining <= 0
+        }
+      end
+
+      def credit_status(account_id)
+        expire_account!(account_id)
+        balance = balance_for(account_id)
+        next_expiry = N8nAiCreditLot.where(account_id: account_id).where('remaining > 0')
+                                    .where.not(expires_at: nil).minimum(:expires_at)
+        {
+          enabled: true, mode: MODE_CREDIT, unlimited: false, limit: nil, used: nil, remaining: balance,
+          balance: balance, reset_at: nil, expires_at: next_expiry&.iso8601,
+          low: balance.positive? && balance <= LOW_CREDIT_THRESHOLD, exhausted: balance <= 0
+        }
+      end
+
+      def enabled?(account_id)
+        N8nTenantRoute.exists?(account_id: account_id, is_active: true)
+      end
+
+      def balance_for(account_id)
+        N8nAiCreditAccount.find_by(account_id: account_id)&.balance.to_i
+      end
+
+      def balance_for_after_expiry(account_id)
+        expire_account!(account_id)
+        balance_for(account_id)
+      end
+
+      def config_for(account_id)
+        row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: 'package_limit')
+        values = row && (row.value.presence || row.default_value)
+        raw = values.is_a?(Hash) && values['value'].is_a?(Hash) ? values['value'] : {}
+        {
+          mode: raw['ai_quota_mode'].to_s == MODE_CREDIT ? MODE_CREDIT : MODE_CYCLE,
+          limit: positive_integer(raw['ai_replies_month']),
+          expiry_days: positive_integer(raw['credit_expiry_days']),
+          period: period_for(raw)
+        }
+      end
+
+      def period_for(raw)
+        zone = ActiveSupport::TimeZone[raw['billing_timezone'].to_s] || ActiveSupport::TimeZone['UTC']
+        day = raw['billing_cycle_day'].to_i.clamp(1, 28)
+        now = Time.current.in_time_zone(zone)
+        start = boundary(zone, now.year, now.month, day)
+        start -= 1.month if start > now
+        following = start + 1.month
+        finish = boundary(zone, following.year, following.month, day)
+        [start.utc, finish.utc]
+      end
+
+      def boundary(zone, year, month, day)
+        zone.local(year, month, [day, Time.days_in_month(month, year)].min, 0, 0, 0)
+      end
+
+      def positive_integer(value)
+        number = value.to_i
+        number.positive? ? number : nil
+      end
+
+      def cycle_used(account_id, period)
+        ensure_period_counter!(account_id, period)
+        N8nAiUsagePeriod.where(account_id: account_id, period_start: period[0]).pick(:used).to_i
+      end
+
+      def ensure_period_counter!(account_id, period)
+        return if N8nAiUsagePeriod.exists?(account_id: account_id, period_start: period[0])
+
+        count = history_count(account_id, period)
+        execute('INSERT INTO n8n_ai_usage_periods (account_id, period_start, period_end, used, created_at, updated_at) ' \
+                'VALUES (:a, :s, :e, :u, now(), now()) ON CONFLICT (account_id, period_start) DO NOTHING',
+                a: account_id, s: period[0], e: period[1], u: count)
+      end
+
+      def history_count(account_id, period)
+        connection.select_value(sanitize('SELECT count(*) FROM n8n_chat_history WHERE account_id = :a ' \
+                                         "AND role = 'assistant' AND created_at >= :s AND created_at < :e",
+                                         a: account_id, s: period[0], e: period[1])).to_i
+      end
+
+      def consume_cycle(account_id, config)
+        period = config[:period]
+        limit = config[:limit]
+        ensure_period_counter!(account_id, period)
+        used = connection.select_value(sanitize(<<~SQL.squish, a: account_id, s: period[0], e: period[1], limit: limit))
+          INSERT INTO n8n_ai_usage_periods (account_id, period_start, period_end, used, created_at, updated_at)
+          VALUES (:a, :s, :e, 1, now(), now())
+          ON CONFLICT (account_id, period_start) DO UPDATE
+          SET used = n8n_ai_usage_periods.used + 1, updated_at = now()
+          WHERE :limit IS NULL OR n8n_ai_usage_periods.used < :limit
+          RETURNING used
+        SQL
+        return { ok: false, mode: MODE_CYCLE, remaining: 0, limit: limit } if used.nil?
+
+        used = used.to_i
+        broadcast(account_id)
+        { ok: true, mode: MODE_CYCLE, used: used, limit: limit,
+          remaining: limit ? [limit - used, 0].max : nil, unlimited: limit.nil? }
+      end
+
+      def consume_credit(account_id, reference)
+        expire_account!(account_id)
+        reference_type, reference_id = reference_values(reference)
+        existing = existing_credit_usage(account_id, reference_type, reference_id)
+        return existing if existing
+
+        result = { ok: false, mode: MODE_CREDIT, remaining: balance_for(account_id) }
+        ActiveRecord::Base.transaction do
+          lot = claimable_lot(account_id)
+          account = N8nAiCreditAccount.lock.find_by(account_id: account_id)
+          next if lot.nil? || account.nil? || account.balance <= 0
+
+          result = record_credit_usage!(account, lot, account_id, reference_type, reference_id)
+        end
+        broadcast(account_id) if result[:ok]
+        result
+      end
+
+      def existing_credit_usage(account_id, reference_type, reference_id)
+        return unless reference_id && N8nAiCreditTransaction.exists?(account_id: account_id,
+                                                                     reference_type: reference_type,
+                                                                     reference_id: reference_id)
+
+        { ok: true, mode: MODE_CREDIT, remaining: balance_for(account_id), idempotent: true }
+      end
+
+      def record_credit_usage!(account, lot, account_id, reference_type, reference_id)
+        lot.update!(remaining: lot.remaining - 1)
+        account.update!(balance: account.balance - 1)
+        N8nAiCreditTransaction.create!(account_id: account_id, delta: -1, balance_after: account.balance,
+                                       reason: 'usage', lot_id: lot.id,
+                                       reference_type: reference_type, reference_id: reference_id)
+        { ok: true, mode: MODE_CREDIT, remaining: account.balance }
+      end
+
+      def claimable_lot(account_id)
+        N8nAiCreditLot.where(account_id: account_id).where('remaining > 0')
+                      .where('expires_at IS NULL OR expires_at > ?', Time.current)
+                      .order(Arel.sql('expires_at ASC NULLS LAST'), :created_at)
+                      .lock('FOR UPDATE SKIP LOCKED').first
+      end
+
+      def reference_values(reference)
+        data = reference.to_h.symbolize_keys
+        [data[:type], data[:id]]
+      end
+
+      def locked_credit_account!(account_id)
+        account = N8nAiCreditAccount.lock.find_by(account_id: account_id)
+        return account if account
+
+        N8nAiCreditAccount.create!(account_id: account_id, balance: 0)
+        N8nAiCreditAccount.lock.find_by!(account_id: account_id)
+      rescue ActiveRecord::RecordNotUnique
+        N8nAiCreditAccount.lock.find_by!(account_id: account_id)
+      end
+
+      def broadcast(account_id, force: false)
+        return unless force || Redis::Alfred.set("ai-quota-broadcast:#{account_id}", 1, nx: true, ex: BROADCAST_THROTTLE)
+
+        Rails.configuration.dispatcher.dispatch(
+          Events::Types::AI_QUOTA_UPDATED,
+          Time.zone.now,
+          account_id: account_id,
+          ai_quota: status(account_id)
+        )
+      rescue StandardError => e
+        Rails.logger.warn("[N8n::AiQuota] broadcast failed: #{e.class}: #{e.message}")
+      end
+
+      def pick_message(message, question)
+        return message if message.is_a?(String)
+        return '' unless message.is_a?(Hash)
+
+        message[language_for(question)] || message['en'] || message['fallback'].to_s
+      end
+
+      def language_for(question)
+        return 'zh' if question.to_s.match?(/[\u4e00-\u9fff]/)
+
+        question.to_s.match?(Ai::HubRouter::MS_REGEX) ? 'ms' : 'en'
+      end
+
+      def default_exhausted_message(mode)
+        mode == MODE_CREDIT ? DEFAULT_EXHAUSTED_MESSAGE : DEFAULT_LIMIT_MESSAGE
+      end
+
+      def connection
+        ActiveRecord::Base.connection
+      end
+
+      def sanitize(sql, binds)
+        N8nRagRun.sanitize_sql_array([sql, binds])
+      end
+
+      def execute(sql, binds)
+        connection.execute(sanitize(sql, binds))
+      end
+    end
+  end
+end

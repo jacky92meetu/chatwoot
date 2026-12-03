@@ -56,6 +56,9 @@ module Events::Types
   WHATSAPP_CONNECTION_UPDATED = 'whatsapp_connection.updated'
   WHATSAPP_CONNECTION_ALERTS_CLEARED = 'whatsapp_connection.alerts_cleared'
 
+  # ai quota events
+  AI_QUOTA_UPDATED = 'ai_quota.updated'
+
   # notification events
   NOTIFICATION_CREATED = 'notification.created'
   NOTIFICATION_DELETED = 'notification.deleted'

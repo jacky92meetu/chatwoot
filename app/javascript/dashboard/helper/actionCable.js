@@ -55,6 +55,7 @@ class ActionCableConnector extends BaseActionCableConnector {
       'whatsapp_connection.updated': this.onWhatsappConnectionUpdated,
       'whatsapp_connection.alerts_cleared':
         this.onWhatsappConnectionAlertsCleared,
+      'ai_quota.updated': this.onAiQuotaUpdated,
       'notification.created': this.onNotificationCreated,
       'notification.deleted': this.onNotificationDeleted,
       'notification.updated': this.onNotificationUpdated,
@@ -392,6 +393,12 @@ class ActionCableConnector extends BaseActionCableConnector {
     if (!messageIds.length) return;
 
     this.app.$store.dispatch('removeMessages', messageIds);
+  };
+
+  onAiQuotaUpdated = data => {
+    if (!data?.ai_quota) return;
+
+    this.app.$store.dispatch('aiQuota/set', data.ai_quota);
   };
 
   onVoiceCallIncoming = data => {

@@ -390,4 +390,20 @@ describe ActionCableListener do
       listener.conversation_unread_count_changed(event)
     end
   end
+
+  describe '#ai_quota_updated' do
+    it 'broadcasts the current quota to account users' do
+      quota = { enabled: true, mode: 'credit', remaining: 4 }
+      event = Events::Base.new(Events::Types::AI_QUOTA_UPDATED, Time.zone.now,
+                               account_id: account.id, ai_quota: quota)
+
+      expect(ActionCableBroadcastJob).to receive(:perform_later).with(
+        a_collection_containing_exactly(agent.pubsub_token, admin.pubsub_token),
+        'ai_quota.updated',
+        { ai_quota: quota, account_id: account.id }
+      )
+
+      listener.ai_quota_updated(event)
+    end
+  end
 end

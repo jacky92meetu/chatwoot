@@ -1,0 +1,121 @@
+require 'rails_helper'
+
+RSpec.describe N8n::AiQuota do
+  let(:account) { create(:account) }
+
+  before do
+    N8nTenantRoute.create!(
+      account_id: account.id,
+      chatwoot_api_workflow_id: SecureRandom.uuid,
+      bot_api_token: 'bot-token',
+      agent_api_token: 'agent-token',
+      chatwoot_base_url: 'http://chatwoot:3000',
+      is_active: true
+    )
+    allow(described_class).to receive(:broadcast)
+  end
+
+  def create_limits(values)
+    N8nHubConfig.create!(
+      account_id: account.id,
+      config_type: 'setting',
+      name: 'package_limit',
+      default_value: { 'name' => 'package_limit', 'type' => 'setting', 'value' => values }
+    )
+  end
+
+  describe 'cycle mode (default)' do
+    it 'is the default when no package_limit is configured and is unlimited' do
+      status = described_class.status(account.id)
+
+      expect(status[:mode]).to eq('cycle')
+      expect(status[:unlimited]).to be(true)
+      expect(status[:remaining]).to be_nil
+      expect(described_class.consume!(account.id)).to include(ok: true, unlimited: true)
+    end
+
+    it 'consumes replies against the period counter and blocks at the limit' do
+      create_limits('ai_replies_month' => 2)
+
+      expect(described_class.consume!(account.id)[:ok]).to be(true)
+      expect(described_class.consume!(account.id)[:remaining]).to eq(0)
+
+      blocked = described_class.consume!(account.id)
+
+      expect(blocked[:ok]).to be(false)
+      expect(described_class.status(account.id)).to include(used: 2, remaining: 0, exhausted: true)
+    end
+
+    it 'uses the configured billing cycle day and timezone' do
+      create_limits('ai_replies_month' => 10, 'billing_cycle_day' => 20, 'billing_timezone' => 'UTC')
+
+      travel_to(Time.utc(2026, 12, 15, 12)) do
+        status = described_class.status(account.id)
+        expect(status[:period_start]).to eq('2026-11-20T00:00:00Z')
+        expect(status[:period_end]).to eq('2026-12-20T00:00:00Z')
+      end
+
+      travel_to(Time.utc(2026, 12, 25, 12)) do
+        expect(described_class.status(account.id)[:period_start]).to eq('2026-12-20T00:00:00Z')
+      end
+    end
+  end
+
+  describe 'credit mode' do
+    before { create_limits('ai_quota_mode' => 'credit', 'credit_expiry_days' => 30) }
+
+    it 'reports the balance and expiry after a top-up' do
+      described_class.add_credits!(account.id, amount: 3)
+
+      expect(described_class.status(account.id)).to include(
+        mode: 'credit', remaining: 3, unlimited: false, exhausted: false
+      )
+      expect(described_class.status(account.id)[:expires_at]).to be_present
+    end
+
+    it 'consumes one credit per reply and is idempotent per reference' do
+      described_class.add_credits!(account.id, amount: 2)
+      reference = { type: 'message', id: 42 }
+
+      expect(described_class.available?(account.id)).to be(true)
+      expect(described_class.consume!(account.id, reference: reference)).to include(ok: true, remaining: 1)
+      expect(described_class.consume!(account.id, reference: reference)).to include(ok: true, remaining: 1, idempotent: true)
+      expect(described_class.consume!(account.id, reference: { type: 'message', id: 43 })).to include(ok: true, remaining: 0)
+
+      blocked = described_class.consume!(account.id, reference: { type: 'message', id: 44 })
+      expect(blocked[:ok]).to be(false)
+      expect(described_class.available?(account.id)).to be(false)
+      expect(described_class.status(account.id)[:exhausted]).to be(true)
+    end
+
+    it 'clamps the balance at zero and expires lots' do
+      described_class.add_credits!(account.id, amount: 1, expires_in_days: 1)
+      N8nAiCreditLot.find_by(account_id: account.id).update!(expires_at: 1.day.ago)
+
+      expect(described_class.expire_account!(account.id)).to eq(1)
+      expect(described_class.status(account.id)[:remaining]).to eq(0)
+      expect(N8nAiCreditTransaction.where(account_id: account.id, reason: 'expiry').count).to eq(1)
+    end
+  end
+
+  describe '#exhausted_message' do
+    it 'uses the dedicated creditExhausted message in credit mode' do
+      create_limits('ai_quota_mode' => 'credit')
+      N8nHubConfig.create!(
+        account_id: account.id,
+        config_type: 'message',
+        name: 'creditExhausted',
+        default_value: { 'name' => 'creditExhausted', 'type' => 'message',
+                         'fallback' => 'No credits left, please contact the team.' }
+      )
+
+      expect(described_class.exhausted_message(account.id, 'hello')).to eq('No credits left, please contact the team.')
+    end
+  end
+
+  it 'is disabled when the account has no active tenant route' do
+    N8nTenantRoute.find_by(account_id: account.id).update!(is_active: false)
+
+    expect(described_class.status(account.id)).to include(enabled: false)
+  end
+end

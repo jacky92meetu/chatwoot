@@ -19,6 +19,12 @@ const percent = limit => {
   return Math.min(100, Math.round((limit.used / limit.limit) * 100));
 };
 
+const isCredit = limit => limit.mode === 'credit';
+const usedLabel = limit =>
+  isCredit(limit)
+    ? t('N8N_SETTINGS.LIMITS.CREDITS_REMAINING', { count: limit.remaining })
+    : `${limit.used} / ${limit.limit}`;
+
 const load = async () => {
   isLoading.value = true;
   try {
@@ -46,9 +52,9 @@ onMounted(load);
       <div v-for="limit in visible" :key="limit.key">
         <div class="flex items-center justify-between text-xs text-n-slate-11">
           <span>{{ limit.label }}</span>
-          <span>{{ limit.used }} / {{ limit.limit }}</span>
+          <span>{{ usedLabel(limit) }}</span>
         </div>
-        <div class="w-full h-2 mt-1 rounded bg-n-alpha-2">
+        <div v-if="limit.limit" class="w-full h-2 mt-1 rounded bg-n-alpha-2">
           <div
             class="h-2 rounded"
             :class="limit.remaining === 0 ? 'bg-n-ruby-9' : 'bg-n-brand'"

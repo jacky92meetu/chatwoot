@@ -670,5 +670,47 @@
     "AVG_REPLY_TIME": "Avg. Customer Waiting Time",
     "RESOLUTION_COUNT": "Resolution Count",
     "CONVERSATIONS": "No. of conversations"
+  },
+  "AI_USAGE_REPORTS": {
+    "HEADER": "AI Usage & Credits",
+    "DESCRIPTION": "AI reply usage, credit consumption, and billing cycle history.",
+    "EMPTY": "No AI usage in this date range.",
+    "EMPTY_VALUE": "—",
+    "LOAD_ERROR": "Failed to load AI usage. Please try again.",
+    "MODE_CREDIT": "Credit mode",
+    "MODE_CYCLE": "Billing cycle mode",
+    "CARDS": {
+      "AI_REPLIES": "AI replies",
+      "CREDITS_USED": "Credits used",
+      "CREDITS_GRANTED": "Credits granted",
+      "CREDITS_EXPIRED": "Credits expired",
+      "CREDIT_BALANCE": "Credit balance",
+      "CYCLE_REMAINING": "Cycle remaining",
+      "NEXT_EXPIRY": "Next credit expiry",
+      "NEXT_RESET": "Next cycle reset",
+      "UNLIMITED": "Unlimited"
+    },
+    "CHART": {
+      "TITLE": "Usage over time",
+      "REPLIES": "AI replies",
+      "CREDITS_USED": "Credits used",
+      "ARIA": "AI usage chart"
+    },
+    "PERIODS": {
+      "TITLE": "Billing cycles",
+      "START": "Start",
+      "END": "End",
+      "USED": "Used",
+      "LIMIT": "Limit",
+      "REMAINING": "Remaining"
+    },
+    "LEDGER": {
+      "TITLE": "Credit ledger",
+      "DATE": "Date",
+      "REASON": "Reason",
+      "DELTA": "Delta",
+      "BALANCE": "Balance",
+      "NOTE": "Note"
+    }
   }
 }

@@ -127,6 +127,17 @@ class ReportsAPI extends ApiClient {
     });
   }
 
+  getAiUsage({ from, to, groupBy } = {}) {
+    return axios.get(`${this.url}/ai_usage`, {
+      params: {
+        since: from,
+        until: to,
+        group_by: groupBy,
+        timezone_offset: getTimeOffset(),
+      },
+    });
+  }
+
   getBotMetrics({ from, to } = {}) {
     return axios.get(`${this.url}/bot_metrics`, {
       params: { since: from, until: to },

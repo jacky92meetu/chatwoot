@@ -23,6 +23,11 @@ RSpec.describe Ai::HubRouter do
     }
   end
 
+  before do
+    allow(N8n::AiQuota).to receive(:consume!).and_return({ ok: true, mode: 'cycle', remaining: 10 })
+    allow(N8n::AiQuota).to receive(:exhausted_message).and_return('No AI credits left.')
+  end
+
   describe '#finish' do
     it 'sends the reply prefixed with the configured showName' do
       router.send(:finish, result)
@@ -49,6 +54,25 @@ RSpec.describe Ai::HubRouter do
 
       expect(output[:reply]).to eq("Melorita\nHello there")
       expect(chatwoot).not_to have_received(:send_message)
+    end
+
+    it 'consumes one credit for the source message' do
+      router.instance_variable_set(:@source_message_id, 99)
+
+      router.send(:finish, result)
+
+      expect(N8n::AiQuota).to have_received(:consume!).with(1, reference: { type: 'message', id: 99 })
+    end
+
+    it 'sends the exhausted message instead of the AI answer when the quota cannot be consumed' do
+      allow(N8n::AiQuota).to receive(:consume!).and_return({ ok: false, mode: 'credit', remaining: 0 })
+
+      output = router.send(:finish, result)
+
+      expect(chatwoot).to have_received(:send_message).with(1, 1, "Melorita\nNo AI credits left.", private: false)
+      expect(chatwoot).to have_received(:toggle_status).with(1, 1, 'open')
+      expect(router).not_to have_received(:save_history)
+      expect(output[:source]).to eq('quota-exceeded')
     end
   end
 end

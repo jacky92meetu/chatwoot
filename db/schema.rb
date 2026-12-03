@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_12_000000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_13_002000) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1277,6 +1277,51 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_12_000000) do
     t.index ["source_id"], name: "index_messages_on_source_id"
   end
 
+  create_table "n8n_ai_credit_accounts", primary_key: "account_id", force: :cascade do |t|
+    t.integer "balance", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.check_constraint "balance >= 0", name: "n8n_ai_credit_accounts_balance_non_negative"
+  end
+
+  create_table "n8n_ai_credit_lots", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.integer "amount", null: false
+    t.integer "remaining", null: false
+    t.datetime "expires_at"
+    t.bigint "source_transaction_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "expires_at"], name: "index_n8n_ai_credit_lots_on_account_expiry", where: "(remaining > 0)"
+    t.check_constraint "remaining >= 0", name: "n8n_ai_credit_lots_remaining_non_negative"
+  end
+
+  create_table "n8n_ai_credit_transactions", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.integer "delta", null: false
+    t.integer "balance_after", null: false
+    t.string "reason", null: false
+    t.bigint "lot_id"
+    t.string "reference_type"
+    t.bigint "reference_id"
+    t.bigint "actor_id"
+    t.text "note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "created_at"], name: "index_n8n_ai_credit_transactions_on_account_created"
+    t.index ["account_id", "reference_type", "reference_id"], name: "index_n8n_ai_credit_transactions_on_reference", unique: true, where: "(reference_id IS NOT NULL)"
+  end
+
+  create_table "n8n_ai_usage_periods", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.datetime "period_start", null: false
+    t.datetime "period_end", null: false
+    t.integer "used", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "period_start"], name: "index_n8n_ai_usage_periods_on_account_period", unique: true
+  end
+
   create_table "n8n_chat_history", force: :cascade do |t|
     t.integer "conversation_id", null: false
     t.text "role", null: false
@@ -1284,6 +1329,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_12_000000) do
     t.timestamptz "created_at", default: -> { "now()" }, null: false
     t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this conversation history"
     t.index ["account_id", "conversation_id", "id"], name: "n8n_chat_history_account_conv_idx", order: { id: :desc }
+    t.index ["account_id", "created_at"], name: "index_n8n_chat_history_on_assistant_created_at", where: "(role = 'assistant'::text)"
     t.check_constraint "role = ANY (ARRAY['user'::text, 'assistant'::text])", name: "n8n_chat_history_role_check"
   end
 
@@ -1807,6 +1853,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_12_000000) do
   add_foreign_key "campaign_recipients", "contacts", on_delete: :cascade
   add_foreign_key "campaign_recipients", "inboxes", on_delete: :cascade
   add_foreign_key "inboxes", "portals"
+  add_foreign_key "n8n_ai_credit_accounts", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_ai_credit_lots", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_ai_credit_transactions", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_ai_usage_periods", "accounts", on_delete: :cascade
   add_foreign_key "n8n_chat_history", "accounts", name: "n8n_chat_history_account_fk", on_delete: :cascade
   add_foreign_key "n8n_docs", "accounts", name: "n8n_docs_account_fk", on_delete: :cascade
   add_foreign_key "n8n_hub_configs", "accounts", name: "n8n_hub_configs_account_fk", on_delete: :cascade
