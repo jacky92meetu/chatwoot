@@ -20,7 +20,10 @@ json.lock_to_single_conversation resource.lock_to_single_conversation
 json.sender_name_type resource.sender_name_type
 json.business_name resource.business_name
 json.personal_whatsapp resource.personal_whatsapp?
-json.personal_whatsapp_phone_number resource.personal_whatsapp_phone_number if resource.personal_whatsapp?
+if resource.personal_whatsapp?
+  json.personal_whatsapp_phone_number resource.personal_whatsapp_phone_number
+  json.whatsapp_health resource.whatsapp_health
+end
 
 if resource.portal.present?
   json.help_center do

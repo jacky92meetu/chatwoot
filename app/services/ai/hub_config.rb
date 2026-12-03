@@ -21,7 +21,9 @@ module Ai
 
       intents = of.call('intent')
       rag_config = of.call('rag_engine').first || {}
-      settings = of.call('setting').to_h { |s| [s['name'], s['value']] }
+      setting_rules = of.call('setting')
+      settings = setting_rules.to_h { |s| [s['name'], s['value']] }
+      ai_bot_setting = setting_rules.find { |s| s['name'] == 'aiBotEnabled' } || {}
       rag_sites = of.call('rag_site')
       enabled_sites = rag_sites.reject { |s| s['enabled'] == false }
       sites = enabled_sites.map do |source|
@@ -46,6 +48,7 @@ module Ai
         report: of.call('report').first,
         n8n_rag: rag_config,
         settings: settings,
+        ai_show_name: ai_bot_setting['showName'].to_s,
         global_vars: all_global_vars.except('openrouterApiKey', 'openrouterBaseUrl'),
         openrouter: {
           api_key: openrouter_key.presence || settings['openrouterApiKey'],
@@ -58,6 +61,17 @@ module Ai
           agent_api_token: route.agent_api_token
         }
       }
+    end
+
+    # Prefixes the AI display name configured on the aiBotEnabled hub setting.
+    # Used for every AI-authored message; returns the reply untouched when unset.
+    def self.reply_with_show_name(reply, cfg)
+      name = cfg.to_h[:ai_show_name].to_s.strip
+      text = reply.to_s
+      return reply if name.blank? || text.blank?
+      return text if text.start_with?("#{name}\n")
+
+      "#{name}\n#{text}"
     end
 
     private

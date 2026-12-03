@@ -28,6 +28,29 @@ RSpec.describe CacheKeys do
     end
   end
 
+  describe '#cache_keys for an account' do
+    let(:account) { create(:account) }
+
+    before do
+      allow(Redis::Alfred).to receive(:get).and_return(nil)
+    end
+
+    it 'suffixes only the inbox key with the inbox code version' do
+      keys = account.cache_keys
+
+      expect(keys[:inbox]).to eq("0000000000-#{account.send(:inbox_code_version)}")
+      expect(keys[:inbox]).to match(/-[0-9a-f]{12}\z/)
+      expect(keys[:label]).to eq('0000000000')
+    end
+
+    it 'keeps the digest stable across instances' do
+      first = Account.find(account.id).cache_keys[:inbox]
+      second = Account.find(account.id).cache_keys[:inbox]
+
+      expect(first).to eq(second)
+    end
+  end
+
   describe '#update_cache_key' do
     it 'updates the cache key' do
       allow(Time).to receive(:now).and_return(Time.parse('2023-05-29 00:00:00 UTC'))

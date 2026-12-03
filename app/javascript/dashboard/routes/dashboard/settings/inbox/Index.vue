@@ -12,6 +12,7 @@ import {
   useStore,
 } from 'dashboard/composables/store';
 import ChannelName from './components/ChannelName.vue';
+import WhatsappConnectionStatus from './components/WhatsappConnectionStatus.vue';
 import ChannelIcon from 'next/icon/ChannelIcon.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 import { getInboxIdentifier, searchInboxes } from 'dashboard/helper/inbox';
@@ -188,6 +189,10 @@ const openDelete = inbox => {
                   </bdi>
                 </template>
               </div>
+              <WhatsappConnectionStatus
+                v-if="inbox.whatsapp_health"
+                :health="inbox.whatsapp_health"
+              />
             </div>
           </div>
           <div class="flex gap-3 justify-end shrink-0">

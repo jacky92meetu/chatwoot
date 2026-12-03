@@ -37,6 +37,77 @@ describe ActionCableListener do
     end
   end
 
+  describe '#whatsapp_connection_updated' do
+    let(:whatsapp_inbox) { create(:channel_api, account: account).inbox }
+    let(:health) { { state: 'disconnected', needs_attention: true, last_checked_at: Time.zone.now } }
+    let(:event) do
+      Events::Base.new(
+        :'whatsapp_connection.updated',
+        Time.zone.now,
+        account_id: account.id,
+        inbox_id: whatsapp_inbox.id,
+        whatsapp_health: health,
+        notify: true
+      )
+    end
+
+    before do
+      create(:inbox_member, inbox: whatsapp_inbox, user: agent)
+    end
+
+    it 'broadcasts the health payload to inbox agents and account admins' do
+      expect(ActionCableBroadcastJob).to receive(:perform_later).with(
+        a_collection_containing_exactly(agent.pubsub_token, admin.pubsub_token),
+        'whatsapp_connection.updated',
+        {
+          inbox_id: whatsapp_inbox.id,
+          whatsapp_health: health,
+          notify: true,
+          account_id: account.id
+        }
+      )
+
+      listener.whatsapp_connection_updated(event)
+    end
+
+    it 'does not broadcast when the account or inbox no longer exists' do
+      expect(ActionCableBroadcastJob).not_to receive(:perform_later)
+
+      listener.whatsapp_connection_updated(Events::Base.new(:'whatsapp_connection.updated', Time.zone.now, account_id: nil, inbox_id: nil))
+    end
+  end
+
+  describe '#whatsapp_connection_alerts_cleared' do
+    let(:whatsapp_inbox) { create(:channel_api, account: account).inbox }
+    let(:event) do
+      Events::Base.new(
+        :'whatsapp_connection.alerts_cleared',
+        Time.zone.now,
+        account_id: account.id,
+        inbox_id: whatsapp_inbox.id,
+        message_ids: [101, 102]
+      )
+    end
+
+    before do
+      create(:inbox_member, inbox: whatsapp_inbox, user: agent)
+    end
+
+    it 'broadcasts the removed warning message ids to inbox agents and admins' do
+      expect(ActionCableBroadcastJob).to receive(:perform_later).with(
+        a_collection_containing_exactly(agent.pubsub_token, admin.pubsub_token),
+        'whatsapp_connection.alerts_cleared',
+        {
+          inbox_id: whatsapp_inbox.id,
+          message_ids: [101, 102],
+          account_id: account.id
+        }
+      )
+
+      listener.whatsapp_connection_alerts_cleared(event)
+    end
+  end
+
   describe '#message_created' do
     let(:event_name) { :'message.created' }
     let!(:message) do

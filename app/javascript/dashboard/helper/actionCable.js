@@ -1,6 +1,7 @@
 import AuthAPI from '../api/auth';
 import BaseActionCableConnector from '../../shared/helpers/BaseActionCableConnector';
 import DashboardAudioNotificationHelper from './AudioAlerts/DashboardAudioNotificationHelper';
+import { useAlert } from 'dashboard/composables';
 import { BUS_EVENTS } from 'shared/constants/busEvents';
 import { emitter } from 'shared/helpers/mitt';
 import { useImpersonation } from 'dashboard/composables/useImpersonation';
@@ -51,6 +52,9 @@ class ActionCableConnector extends BaseActionCableConnector {
       'contact.deleted': this.onContactDelete,
       'contact.updated': this.onContactUpdate,
       'conversation.mentioned': this.onConversationMentioned,
+      'whatsapp_connection.updated': this.onWhatsappConnectionUpdated,
+      'whatsapp_connection.alerts_cleared':
+        this.onWhatsappConnectionAlertsCleared,
       'notification.created': this.onNotificationCreated,
       'notification.deleted': this.onNotificationDeleted,
       'notification.updated': this.onNotificationUpdated,
@@ -356,6 +360,38 @@ class ActionCableConnector extends BaseActionCableConnector {
       // by filtered unread counts even when no conversation row changes.
       this.refreshConversationUnreadCountsWithFilteredRetry();
     }
+  };
+
+  onWhatsappConnectionUpdated = data => {
+    const { inbox_id: inboxId, whatsapp_health: whatsappHealth, notify } = data;
+
+    this.app.$store.dispatch('inboxes/updateWhatsappHealth', {
+      inboxId,
+      whatsappHealth,
+    });
+
+    if (!notify || !whatsappHealth?.needs_attention) return;
+
+    const state = whatsappHealth.state || 'unknown';
+    const messageKey = `CONVERSATION.WHATSAPP_HEALTH.${state.toUpperCase()}`;
+    const isAdmin = this.app.$store.getters.getCurrentRole === 'administrator';
+    const accountId = this.app.$store.getters.getCurrentAccountId;
+    const action = { usei18n: true };
+
+    if (isAdmin && accountId && inboxId) {
+      action.type = 'link';
+      action.to = `/app/accounts/${accountId}/settings/inboxes/${inboxId}`;
+      action.message = 'CONVERSATION.WHATSAPP_HEALTH.RECONNECT';
+    }
+
+    useAlert(messageKey, action);
+  };
+
+  onWhatsappConnectionAlertsCleared = data => {
+    const { message_ids: messageIds = [] } = data;
+    if (!messageIds.length) return;
+
+    this.app.$store.dispatch('removeMessages', messageIds);
   };
 
   onVoiceCallIncoming = data => {

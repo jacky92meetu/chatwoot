@@ -52,6 +52,10 @@ module Events::Types
   INBOX_CREATED = 'inbox.created'
   INBOX_UPDATED = 'inbox.updated'
 
+  # whatsapp events
+  WHATSAPP_CONNECTION_UPDATED = 'whatsapp_connection.updated'
+  WHATSAPP_CONNECTION_ALERTS_CLEARED = 'whatsapp_connection.alerts_cleared'
+
   # notification events
   NOTIFICATION_CREATED = 'notification.created'
   NOTIFICATION_DELETED = 'notification.deleted'

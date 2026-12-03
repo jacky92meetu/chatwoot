@@ -137,7 +137,10 @@ class Whatsapp::EvolutionProvisioner
 
   def serialize(record)
     record.as_json(only: %i[id account_id inbox_id inbox_name external_id phone_number status created_at updated_at])
-          .merge('backend' => 'whatsapp')
+          .merge(
+            'backend' => 'whatsapp',
+            'recent_events' => record.whatsapp_connection_events.order(created_at: :desc).limit(10).map(&:push_event_data)
+          )
   end
 
   def self.destroy_account(account_id)

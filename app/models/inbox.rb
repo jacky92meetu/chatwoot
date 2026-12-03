@@ -169,6 +169,22 @@ class Inbox < ApplicationRecord
     WhatsappConnection.find_by(inbox_id: id)&.phone_number&.presence
   end
 
+  # Agent-safe health state. Never expose connection IDs, QR payloads, or
+  # provider errors here; this is consumed by the dashboard inbox list and
+  # conversation banner.
+  def whatsapp_health
+    return unless personal_whatsapp?
+
+    connection = WhatsappConnection.find_by(inbox_id: id)
+    state = WhatsappConnection.health_state(connection&.status)
+
+    {
+      state: state,
+      needs_attention: state != 'connected',
+      last_checked_at: connection&.updated_at
+    }
+  end
+
   def email?
     channel_type == 'Channel::Email'
   end

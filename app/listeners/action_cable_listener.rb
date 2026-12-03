@@ -1,5 +1,6 @@
 class ActionCableListener < BaseListener
   include Events::Types
+  include WhatsappConnectionUpdates
 
   def notification_created(event)
     notification, account, unread_count, count = extract_notification_and_account(event)
@@ -31,9 +32,8 @@ class ActionCableListener < BaseListener
 
   def account_cache_invalidated(event)
     account = event.data[:account]
-    tokens = user_tokens(account, account.agents)
 
-    broadcast(account, tokens, ACCOUNT_CACHE_INVALIDATED, {
+    broadcast(account, user_tokens(account, account.agents), ACCOUNT_CACHE_INVALIDATED, {
                 cache_keys: event.data[:cache_keys]
               })
   end

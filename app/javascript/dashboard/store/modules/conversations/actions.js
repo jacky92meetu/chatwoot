@@ -449,6 +449,10 @@ const actions = {
     );
   },
 
+  removeMessages({ commit }, messageIds) {
+    commit(types.REMOVE_MESSAGES, messageIds);
+  },
+
   updateMessage({ commit, dispatch, rootGetters, state }, message) {
     commit(types.ADD_MESSAGE, message);
 

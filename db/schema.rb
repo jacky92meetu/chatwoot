@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_11_19_091000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_12_000000) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -509,8 +509,8 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_19_091000) do
     t.integer "status", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.index ["account_id"], name: "index_captain_faq_suggestions_on_account_id"
     t.index ["account_id", "assistant_id", "status", "language"], name: "idx_cap_faq_suggestions_on_account_assistant_status_language"
+    t.index ["account_id"], name: "index_captain_faq_suggestions_on_account_id"
     t.index ["assistant_id"], name: "index_captain_faq_suggestions_on_assistant_id"
     t.index ["embedding"], name: "vector_idx_captain_faq_suggestions_embedding", opclass: :vector_cosine_ops, using: :ivfflat
   end
@@ -615,8 +615,8 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_19_091000) do
     t.boolean "smtp_enable_ssl_tls", default: false
     t.jsonb "provider_config", default: {}
     t.string "provider"
-    t.string "imap_authentication", default: "plain"
     t.boolean "verified_for_sending", default: false, null: false
+    t.string "imap_authentication", default: "plain"
     t.index ["email"], name: "index_channel_email_on_email", unique: true
     t.index ["forward_to_email"], name: "index_channel_email_on_forward_to_email", unique: true
   end
@@ -742,7 +742,6 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_19_091000) do
 
   create_table "channel_whatsapp", force: :cascade do |t|
     t.integer "account_id", null: false
-    t.text "business_management_token"
     t.string "phone_number", null: false
     t.string "provider", default: "default"
     t.jsonb "provider_config", default: {}
@@ -753,8 +752,9 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_19_091000) do
     t.jsonb "phone_number_health", default: {}, null: false
     t.datetime "phone_number_health_checked_at"
     t.string "phone_number_health_error", limit: 500
-    t.index ["phone_number_health_checked_at"], name: "index_channel_whatsapp_on_phone_number_health_checked_at"
+    t.text "business_management_token"
     t.index ["phone_number"], name: "index_channel_whatsapp_on_phone_number", unique: true
+    t.index ["phone_number_health_checked_at"], name: "index_channel_whatsapp_on_phone_number_health_checked_at"
   end
 
   create_table "companies", force: :cascade do |t|
@@ -890,8 +890,8 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_19_091000) do
     t.datetime "waiting_since"
     t.text "cached_label_list"
     t.bigint "assignee_agent_bot_id"
-    t.string "ai_assignee_type"
     t.datetime "status_changed_at"
+    t.string "ai_assignee_type"
     t.index ["account_id", "display_id"], name: "index_conversations_on_account_id_and_display_id", unique: true
     t.index ["account_id", "id"], name: "index_conversations_on_id_and_account_id"
     t.index ["account_id", "inbox_id", "status", "assignee_id"], name: "conv_acid_inbid_stat_asgnid_idx"
@@ -1094,10 +1094,10 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_19_091000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.integer "inbox_id"
-    t.index ["account_id", "name", "template_type", "locale"], name: "index_email_templates_on_account_scope", unique: true, where: "(account_id IS NOT NULL) AND (inbox_id IS NULL)"
+    t.index ["account_id", "name", "template_type", "locale"], name: "index_email_templates_on_account_scope", unique: true, where: "((account_id IS NOT NULL) AND (inbox_id IS NULL))"
     t.index ["inbox_id", "name", "template_type", "locale"], name: "index_email_templates_on_inbox_scope", unique: true, where: "(inbox_id IS NOT NULL)"
     t.index ["inbox_id"], name: "index_email_templates_on_inbox_id"
-    t.index ["name", "template_type", "locale"], name: "index_email_templates_on_installation_scope", unique: true, where: "(account_id IS NULL) AND (inbox_id IS NULL)"
+    t.index ["name", "template_type", "locale"], name: "index_email_templates_on_installation_scope", unique: true, where: "((account_id IS NULL) AND (inbox_id IS NULL))"
   end
 
   create_table "folders", force: :cascade do |t|
@@ -1277,50 +1277,175 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_19_091000) do
     t.index ["source_id"], name: "index_messages_on_source_id"
   end
 
-  create_table "n8n_hub_configs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.bigint "account_id", null: false
+  create_table "n8n_chat_history", force: :cascade do |t|
+    t.integer "conversation_id", null: false
+    t.text "role", null: false
+    t.text "content", null: false
+    t.timestamptz "created_at", default: -> { "now()" }, null: false
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this conversation history"
+    t.index ["account_id", "conversation_id", "id"], name: "n8n_chat_history_account_conv_idx", order: { id: :desc }
+    t.check_constraint "role = ANY (ARRAY['user'::text, 'assistant'::text])", name: "n8n_chat_history_role_check"
+  end
+
+  create_table "n8n_docs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.text "pageContent"
+    t.jsonb "metadata"
+    t.vector "embedding", limit: 1536
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this RAG document"
+    t.index ["account_id"], name: "n8n_docs_account_idx"
+    t.index ["embedding"], name: "n8n_docs_embedding_hnsw_idx", opclass: :vector_cosine_ops, using: :hnsw
+  end
+
+  create_table "n8n_hub_configs", id: :uuid, default: -> { "gen_random_uuid()" }, comment: "Database-managed configuration for the n8n Hub Config workflow", force: :cascade do |t|
     t.enum "config_type", null: false, enum_type: "hub_config_type"
     t.string "name", limit: 100, null: false
-    t.jsonb "value"
-    t.jsonb "default_value", null: false
+    t.jsonb "value", comment: "Optional JSON override; NULL uses default_value"
+    t.jsonb "default_value", null: false, comment: "Required fallback JSON used when value is NULL"
     t.text "description"
     t.boolean "is_active", default: true, null: false
-    t.datetime "created_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
-    t.datetime "updated_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
-    t.index ["account_id", "config_type", "name"], name: "n8n_hub_configs_account_type_name_key", unique: true
+    t.timestamptz "created_at", default: -> { "now()" }, null: false
+    t.timestamptz "updated_at", default: -> { "now()" }, null: false
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account; configuration never crosses accounts"
+
     t.check_constraint "btrim(name::text) <> ''::text", name: "hub_configs_name_not_blank"
     t.check_constraint "jsonb_typeof(default_value) = 'object'::text", name: "hub_configs_default_value_is_object"
     t.check_constraint "value IS NULL OR jsonb_typeof(value) = 'object'::text", name: "hub_configs_value_is_object"
+    t.unique_constraint ["account_id", "config_type", "name"], name: "n8n_hub_configs_account_type_name_key"
   end
 
-  create_table "n8n_hub_global_vars", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.string "name", limit: 100, null: false
-    t.jsonb "value", null: false
+  create_table "n8n_hub_global_vars", id: :uuid, default: -> { "gen_random_uuid()" }, comment: "Shared JSON values available to all Hub Router spoke API templates", force: :cascade do |t|
+    t.string "name", limit: 100, null: false, comment: "Placeholder name used in API templates, for example URL or TOKEN"
+    t.jsonb "value", null: false, comment: "JSON value substituted into spoke API templates"
     t.text "description"
     t.boolean "is_secret", default: false, null: false
     t.boolean "is_active", default: true, null: false
-    t.datetime "created_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
-    t.datetime "updated_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
-    t.index ["account_id", "name"], name: "n8n_hub_global_vars_account_name_key", unique: true
+    t.timestamptz "created_at", default: -> { "now()" }, null: false
+    t.timestamptz "updated_at", default: -> { "now()" }, null: false
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account; variables never cross accounts"
+
     t.check_constraint "jsonb_typeof(value) IS DISTINCT FROM 'null'::text", name: "hub_global_vars_value_not_null"
     t.check_constraint "name::text ~ '^[A-Za-z_][A-Za-z0-9_]*$'::text", name: "hub_global_vars_name_format"
+    t.unique_constraint ["account_id", "name"], name: "n8n_hub_global_vars_account_name_key"
+  end
+
+  create_table "n8n_qa_cache", id: :serial, force: :cascade do |t|
+    t.text "question_hash", null: false
+    t.text "question_text", null: false
+    t.vector "embedding", limit: 1536, null: false
+    t.text "answer", null: false
+    t.integer "hits", default: 0, null: false
+    t.timestamptz "created_at", default: -> { "now()" }, null: false
+    t.timestamptz "last_used_at", default: -> { "now()" }, null: false
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this cached answer"
+    t.index ["account_id"], name: "n8n_qa_cache_account_idx"
+    t.index ["embedding"], name: "n8n_qa_cache_embedding_hnsw_idx", opclass: :vector_cosine_ops, using: :hnsw
+    t.unique_constraint ["account_id", "question_hash"], name: "n8n_qa_cache_account_hash_key"
+  end
+
+  create_table "n8n_rag_files", force: :cascade do |t|
+    t.uuid "hub_config_id", null: false
+    t.bigint "account_id", null: false
+    t.string "filename", null: false
+    t.string "content_type"
+    t.integer "byte_size", default: 0, null: false
+    t.text "content", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_n8n_rag_files_on_account_id"
+    t.index ["hub_config_id"], name: "index_n8n_rag_files_on_hub_config_id", unique: true
+  end
+
+  create_table "n8n_rag_index_runs", force: :cascade do |t|
+    t.timestamptz "finished_at"
+    t.text "status", null: false
+    t.integer "pages"
+    t.integer "chunks"
+    t.jsonb "per_site"
+    t.jsonb "page_list"
+    t.text "error"
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this index run"
+    t.timestamptz "started_at", default: -> { "now()" }, null: false
+    t.text "n8n_execution_id"
+    t.bigint "requested_by"
+    t.string "stage"
+    t.integer "pages_total"
+    t.integer "pages_done"
+    t.integer "pages_changed"
+    t.integer "pages_reused"
+    t.integer "chunks_embedded"
+    t.integer "chunks_reused"
+    t.text "current_site"
+    t.text "current_page"
+    t.datetime "progress_at"
+    t.index ["account_id", "id"], name: "n8n_rag_index_runs_account_idx", order: { id: :desc }
+    t.index ["account_id"], name: "n8n_rag_index_runs_one_running_idx", unique: true, where: "(status = 'running'::text)"
+    t.check_constraint "status = ANY (ARRAY['running'::text, 'success'::text, 'failed'::text])", name: "n8n_rag_index_runs_status_check"
+  end
+
+  create_table "n8n_rag_pages", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.text "url", null: false
+    t.text "site"
+    t.text "content_hash", null: false
+    t.integer "chunk_count", default: 0, null: false
+    t.datetime "updated_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
+    t.index ["account_id", "url"], name: "index_n8n_rag_pages_on_account_id_and_url", unique: true
+    t.index ["account_id"], name: "index_n8n_rag_pages_on_account_id"
   end
 
   create_table "n8n_spoke_configs", id: { type: :string, limit: 36, default: -> { "gen_random_uuid()" } }, force: :cascade do |t|
-    t.bigint "account_id", null: false
     t.string "name", limit: 100, null: false
     t.text "description"
     t.jsonb "parameters", default: {}, null: false
     t.text "api_template", null: false
     t.jsonb "response_template"
     t.text "output_template"
+    t.boolean "is_active", default: true, null: false
+    t.datetime "created_at", precision: nil, default: -> { "now()" }
+    t.datetime "updated_at", precision: nil, default: -> { "now()" }
     t.text "ai_data_request_instruction"
     t.text "ai_output_instruction"
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this spoke"
+    t.uuid "import_id"
+    t.string "source", default: "manual", null: false
+    t.index ["import_id"], name: "index_n8n_spoke_configs_on_import_id"
+    t.index ["source"], name: "index_n8n_spoke_configs_on_source"
+    t.unique_constraint ["account_id", "name"], name: "n8n_spoke_configs_account_name_key"
+  end
+
+  create_table "n8n_spoke_imports", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "name", null: false
+    t.text "url", null: false
+    t.string "spec_type", default: "openapi", null: false
+    t.datetime "last_synced_at"
+    t.text "last_error"
     t.boolean "is_active", default: true, null: false
-    t.datetime "created_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
-    t.datetime "updated_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
-    t.index ["account_id", "name"], name: "n8n_spoke_configs_account_name_key", unique: true
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "name"], name: "index_n8n_spoke_imports_on_account_id_and_name", unique: true
+    t.index ["account_id"], name: "index_n8n_spoke_imports_on_account_id"
+  end
+
+  create_table "n8n_spoke_pending", primary_key: ["account_id", "conversation_id"], force: :cascade do |t|
+    t.bigint "conversation_id", null: false
+    t.text "spoke_name", null: false
+    t.timestamptz "created_at", default: -> { "now()" }
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this pending state"
+  end
+
+  create_table "n8n_tenant_routes", primary_key: "account_id", id: :bigint, default: nil, comment: "Per-account routing to credential-isolated n8n subworkflows", force: :cascade do |t|
+    t.string "chatwoot_api_workflow_id", limit: 36, null: false
+    t.boolean "is_active", default: true, null: false
+    t.timestamptz "created_at", default: -> { "now()" }, null: false
+    t.timestamptz "updated_at", default: -> { "now()" }, null: false
+    t.text "chatwoot_base_url", default: "http://chatwoot:3000", null: false
+    t.text "bot_api_token", null: false
+    t.text "agent_api_token", null: false
+    t.check_constraint "btrim(agent_api_token) <> ''::text", name: "n8n_tenant_routes_agent_token_not_blank"
+    t.check_constraint "btrim(bot_api_token) <> ''::text", name: "n8n_tenant_routes_bot_token_not_blank"
+    t.check_constraint "btrim(chatwoot_api_workflow_id::text) <> ''::text", name: "n8n_tenant_routes_workflow_id_not_blank"
+    t.check_constraint "btrim(chatwoot_base_url) <> ''::text", name: "n8n_tenant_routes_base_url_not_blank"
   end
 
   create_table "notes", force: :cascade do |t|
@@ -1630,6 +1755,35 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_19_091000) do
     t.index ["account_id", "url"], name: "index_webhooks_on_account_id_and_url", unique: true
   end
 
+  create_table "whatsapp_connection_events", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "inbox_id", null: false
+    t.bigint "whatsapp_connection_id"
+    t.string "event", null: false
+    t.string "status"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "created_at"], name: "index_whatsapp_connection_events_on_account_id_and_created_at"
+    t.index ["inbox_id", "created_at"], name: "index_whatsapp_connection_events_on_inbox_id_and_created_at"
+    t.index ["whatsapp_connection_id", "created_at"], name: "idx_on_whatsapp_connection_id_created_at_95a9a4a0a5"
+  end
+
+  create_table "whatsapp_connections", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "inbox_id"
+    t.string "inbox_name"
+    t.string "inbox_identifier"
+    t.string "external_id", null: false
+    t.string "phone_number"
+    t.string "status", default: "created", null: false
+    t.jsonb "metadata", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_whatsapp_connections_on_account_id"
+    t.index ["external_id"], name: "index_whatsapp_connections_on_external_id", unique: true
+    t.index ["inbox_id"], name: "index_whatsapp_connections_on_inbox_id", unique: true
+  end
+
   create_table "working_hours", force: :cascade do |t|
     t.bigint "inbox_id"
     t.bigint "account_id"
@@ -1653,16 +1807,59 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_19_091000) do
   add_foreign_key "campaign_recipients", "contacts", on_delete: :cascade
   add_foreign_key "campaign_recipients", "inboxes", on_delete: :cascade
   add_foreign_key "inboxes", "portals"
-  add_foreign_key "n8n_hub_configs", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_hub_global_vars", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_spoke_configs", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_chat_history", "accounts", name: "n8n_chat_history_account_fk", on_delete: :cascade
+  add_foreign_key "n8n_docs", "accounts", name: "n8n_docs_account_fk", on_delete: :cascade
+  add_foreign_key "n8n_hub_configs", "accounts", name: "n8n_hub_configs_account_fk", on_delete: :cascade
+  add_foreign_key "n8n_hub_global_vars", "accounts", name: "n8n_hub_global_vars_account_fk", on_delete: :cascade
+  add_foreign_key "n8n_qa_cache", "accounts", name: "n8n_qa_cache_account_fk", on_delete: :cascade
+  add_foreign_key "n8n_rag_files", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_rag_files", "n8n_hub_configs", column: "hub_config_id", on_delete: :cascade
+  add_foreign_key "n8n_rag_index_runs", "accounts", name: "n8n_rag_index_runs_account_fk", on_delete: :cascade
+  add_foreign_key "n8n_rag_pages", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_spoke_configs", "accounts", name: "n8n_spoke_configs_account_fk", on_delete: :cascade
+  add_foreign_key "n8n_spoke_configs", "n8n_spoke_imports", column: "import_id", on_delete: :cascade
+  add_foreign_key "n8n_spoke_imports", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_spoke_pending", "accounts", name: "n8n_spoke_pending_account_fk", on_delete: :cascade
+  add_foreign_key "n8n_tenant_routes", "accounts", name: "n8n_tenant_routes_account_id_fkey", on_delete: :cascade
   add_foreign_key "user_sessions", "users"
   # no candidate create_trigger statement could be found, creating an adapter-specific one
   execute(<<-SQL)
 CREATE OR REPLACE FUNCTION public.n8n_clone_hub_configs_for_new_account()
  RETURNS trigger
  LANGUAGE plpgsql
-AS $function$ BEGIN IF NEW.id <> 1 THEN INSERT INTO n8n_hub_configs (account_id, config_type, name, value, default_value, description, is_active, created_at, updated_at) SELECT NEW.id, config_type, name, value, default_value, description, is_active, now(), now() FROM n8n_hub_configs WHERE account_id = 1 ON CONFLICT (account_id, config_type, name) DO NOTHING; END IF; RETURN NEW; END $function$
+AS $function$
+BEGIN
+  IF NEW.id <> 1 THEN
+    INSERT INTO n8n_hub_configs (
+      account_id, config_type, name, value, default_value, description, is_active, created_at, updated_at
+    )
+    SELECT NEW.id, config_type, name, value, default_value, description, is_active, now(), now()
+    FROM n8n_hub_configs
+    WHERE account_id = 1
+      AND config_type <> 'rag_site'
+      AND NOT (
+        config_type = 'setting'
+        AND name IN ('spokeAllowedHosts', 'openrouterApiKey', 'openrouterBaseUrl', 'package_limit')
+      )
+    ON CONFLICT (account_id, config_type, name) DO NOTHING;
+
+    INSERT INTO n8n_spoke_configs (
+      account_id, name, description, parameters, api_template, response_template,
+      output_template, ai_data_request_instruction, ai_output_instruction,
+      is_active, source, created_at, updated_at
+    )
+    SELECT NEW.id, name, description, parameters, api_template, response_template,
+           output_template, ai_data_request_instruction, ai_output_instruction,
+           is_active, 'manual', now(), now()
+    FROM n8n_spoke_configs
+    WHERE account_id = 1
+      AND is_active IS NOT FALSE
+      AND source = 'manual'
+    ON CONFLICT (account_id, name) DO NOTHING;
+  END IF;
+  RETURN NEW;
+END
+$function$
   SQL
 
   # no candidate create_trigger statement could be found, creating an adapter-specific one
@@ -1681,6 +1878,9 @@ AS $function$ BEGIN NEW.updated_at = now(); RETURN NEW; END $function$
 
   # no candidate create_trigger statement could be found, creating an adapter-specific one
   execute("CREATE TRIGGER set_hub_global_vars_updated_at BEFORE UPDATE ON \"n8n_hub_global_vars\" FOR EACH ROW EXECUTE FUNCTION set_hub_configs_updated_at()")
+
+  # no candidate create_trigger statement could be found, creating an adapter-specific one
+  execute("CREATE TRIGGER set_n8n_tenant_routes_updated_at BEFORE UPDATE ON \"n8n_tenant_routes\" FOR EACH ROW EXECUTE FUNCTION set_hub_configs_updated_at()")
 
   create_trigger("accounts_after_insert_row_tr", :generated => true, :compatibility => 1).
       on("accounts").

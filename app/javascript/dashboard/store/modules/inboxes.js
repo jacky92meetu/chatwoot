@@ -176,6 +176,12 @@ export const actions = {
       return false;
     }
   },
+  updateWhatsappHealth: ({ commit }, { inboxId, whatsappHealth }) => {
+    commit(types.default.SET_INBOX_WHATSAPP_HEALTH, {
+      inboxId,
+      whatsappHealth,
+    });
+  },
   createChannel: async ({ commit }, params) => {
     try {
       commit(types.default.SET_INBOXES_UI_FLAG, { isCreating: true });
@@ -359,6 +365,13 @@ export const mutations = {
   },
   [types.default.SET_INBOXES]: MutationHelpers.set,
   [types.default.SET_INBOXES_ITEM]: MutationHelpers.setSingleRecord,
+  [types.default.SET_INBOX_WHATSAPP_HEALTH](
+    $state,
+    { inboxId, whatsappHealth }
+  ) {
+    const inbox = $state.records.find(record => record.id === Number(inboxId));
+    if (inbox) inbox.whatsapp_health = whatsappHealth;
+  },
   [types.default.ADD_INBOXES]: MutationHelpers.create,
   [types.default.EDIT_INBOXES]: MutationHelpers.update,
   [types.default.DELETE_INBOXES]: MutationHelpers.destroy,

@@ -23,6 +23,7 @@ class Ai::HubReplyJob < ApplicationJob
     msg = cfg[:messages]['handoff']
     reply = msg.is_a?(String) ? msg : (msg.is_a?(Hash) ? (msg[detect_lang(question)] || msg['en']) : nil)
     reply = reply.presence || "Sorry, something went wrong on our end. I've passed your message to our team and someone will reply to you shortly."
+    reply = Ai::HubConfig.reply_with_show_name(reply, cfg)
     client.send_message(account_id, conversation_id, reply, private: false)
     client.toggle_status(account_id, conversation_id, 'open')
   rescue StandardError => e

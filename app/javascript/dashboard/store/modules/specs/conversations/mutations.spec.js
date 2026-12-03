@@ -210,6 +210,32 @@ describe('#mutations', () => {
     });
   });
 
+  describe('#REMOVE_MESSAGES', () => {
+    it('removes the given message ids from every loaded conversation', () => {
+      const state = {
+        allConversations: [
+          { id: 1, messages: [{ id: 10 }, { id: 11 }] },
+          { id: 2, messages: [{ id: 12 }] },
+        ],
+      };
+
+      mutations[types.REMOVE_MESSAGES](state, [10, 12]);
+
+      expect(state.allConversations[0].messages).toEqual([{ id: 11 }]);
+      expect(state.allConversations[1].messages).toEqual([]);
+    });
+
+    it('ignores an empty list', () => {
+      const state = {
+        allConversations: [{ id: 1, messages: [{ id: 10 }] }],
+      };
+
+      mutations[types.REMOVE_MESSAGES](state, []);
+
+      expect(state.allConversations[0].messages).toEqual([{ id: 10 }]);
+    });
+  });
+
   describe('#CHANGE_CONVERSATION_STATUS', () => {
     it('updates the conversation status correctly', () => {
       const state = {

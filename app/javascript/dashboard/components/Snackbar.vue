@@ -25,13 +25,13 @@ export default {
       <div class="text-sm font-medium text-white dark:text-white">
         {{ message }}
       </div>
-      <div v-if="action">
+      <div v-if="action && action.type == 'link'">
         <router-link
           v-if="action.type == 'link'"
           :to="action.to"
           class="font-medium cursor-pointer select-none text-n-blue-10 hover:text-n-brand"
         >
-          {{ action.message }}
+          {{ action.usei18n ? t(action.message) : action.message }}
         </router-link>
       </div>
     </div>

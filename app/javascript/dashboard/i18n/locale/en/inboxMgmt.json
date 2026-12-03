@@ -8,6 +8,13 @@
     "NO_RESULTS": "No inboxes found matching your search",
     "RECONNECTION_REQUIRED": "Your inbox is disconnected. You won't receive new messages until you reauthorize it.",
     "CLICK_TO_RECONNECT": "Click here to reconnect.",
+    "WHATSAPP_STATUS": {
+      "CONNECTED": "Connected",
+      "CONNECTING": "Connecting",
+      "DISCONNECTED": "Disconnected",
+      "UNKNOWN": "Status unavailable",
+      "LAST_CHECKED": "Last checked {time}"
+    },
     "WHATSAPP_REGISTRATION_INCOMPLETE": "Your WhatsApp Business registration isn’t complete. Please check your display name status in Meta Business Manager before reconnecting.",
     "COMPLETE_REGISTRATION": "Complete Registration",
     "LIST": {
@@ -315,6 +322,12 @@
           "SETTINGS_DESCRIPTION": "Manage the linked personal WhatsApp session and scan a new QR code when needed.",
           "STATUS": "Connection status",
           "STATUS_UNKNOWN": "Waiting for status",
+          "LAST_CHECKED": "Last checked {time}",
+          "HISTORY": "Connection history",
+          "EVENT_CREATED": "Connection created",
+          "EVENT_STATUS_CHANGED": "Status changed",
+          "EVENT_DESTROYED": "Connection removed",
+          "EVENT_UNKNOWN": "Connection updated",
           "NO_QR": "No QR code is available right now. Click Refresh to request a new one.",
           "PAIRING_CODE": "Pairing code",
           "REFRESH": "Refresh QR",

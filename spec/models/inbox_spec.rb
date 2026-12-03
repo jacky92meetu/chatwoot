@@ -188,6 +188,47 @@ RSpec.describe Inbox do
     end
   end
 
+  describe '#whatsapp_health' do
+    let(:account) { create(:account) }
+    let(:inbox) { create(:channel_api, account: account).inbox }
+
+    context 'when the inbox is not a personal WhatsApp inbox' do
+      it 'does not expose a health payload' do
+        expect(inbox.whatsapp_health).to be_nil
+      end
+    end
+
+    context 'when the inbox has a WhatsApp connection' do
+      it 'reports a healthy connection as connected' do
+        connection = create(:whatsapp_connection, account: account, inbox: inbox, status: 'open')
+
+        expect(inbox.whatsapp_health).to eq(
+          state: 'connected',
+          needs_attention: false,
+          last_checked_at: connection.updated_at
+        )
+      end
+
+      it 'reports a closed connection as needing attention' do
+        create(:whatsapp_connection, account: account, inbox: inbox, status: 'close')
+
+        expect(inbox.whatsapp_health).to include(state: 'disconnected', needs_attention: true)
+      end
+    end
+
+    context 'when the connection is missing' do
+      let(:inbox) { create(:channel_api, account: account).inbox }
+
+      before do
+        inbox.channel.update!(additional_attributes: { managed_whatsapp: true })
+      end
+
+      it 'reports an unknown state that needs attention' do
+        expect(inbox.whatsapp_health).to include(state: 'unknown', needs_attention: true, last_checked_at: nil)
+      end
+    end
+  end
+
   describe '#validations' do
     let(:inbox) { FactoryBot.create(:inbox) }
 

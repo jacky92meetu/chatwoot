@@ -27,12 +27,29 @@ const qrSrc = computed(() => {
 const connectionStatus = computed(
   () => connection.value?.status || qr.value?.status || ''
 );
-const isDisconnected = computed(() => connectionStatus.value === 'disconnected');
+const isDisconnected = computed(
+  () => connectionStatus.value === 'disconnected'
+);
 const refreshLabel = computed(() =>
   isDisconnected.value
     ? t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.RECONNECT')
     : t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.REFRESH')
 );
+const recentEvents = computed(() => connection.value?.recent_events || []);
+const lastChecked = computed(() => connection.value?.updated_at);
+
+const formatDate = value => (value ? new Date(value).toLocaleString() : '');
+
+const eventLabel = event => {
+  const labels = {
+    created: t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.EVENT_CREATED'),
+    status_changed: t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.EVENT_STATUS_CHANGED'),
+    destroyed: t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.EVENT_DESTROYED'),
+  };
+  return (
+    labels[event.event] || t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.EVENT_UNKNOWN')
+  );
+};
 
 const applyConnection = data => {
   connection.value = data.connection || connection.value;
@@ -79,9 +96,7 @@ const refreshConnection = async () => {
 const disconnectConnection = async () => {
   if (!connection.value?.id) return;
   if (
-    !window.confirm(
-      t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.DISCONNECT_CONFIRM')
-    )
+    !window.confirm(t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.DISCONNECT_CONFIRM'))
   ) {
     return;
   }
@@ -127,6 +142,27 @@ onMounted(loadConnection);
       <p v-else class="mb-0 text-sm text-n-slate-11">
         {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.PHONE_NUMBER_PENDING') }}
       </p>
+      <p v-if="lastChecked" class="mb-0 text-sm text-n-slate-11">
+        {{
+          t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.LAST_CHECKED', {
+            time: formatDate(lastChecked),
+          })
+        }}
+      </p>
+
+      <div v-if="recentEvents.length" class="flex flex-col gap-2">
+        <p class="mb-0 text-sm font-medium text-n-slate-12">
+          {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.HISTORY') }}
+        </p>
+        <ul class="flex flex-col gap-1 mb-0 text-sm text-n-slate-11">
+          <li
+            v-for="event in recentEvents"
+            :key="`${event.id}-${event.created_at}`"
+          >
+            {{ eventLabel(event) }} · {{ formatDate(event.created_at) }}
+          </li>
+        </ul>
+      </div>
 
       <div
         v-if="qrSrc"

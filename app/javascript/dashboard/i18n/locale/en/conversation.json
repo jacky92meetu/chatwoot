@@ -13,6 +13,16 @@
     "SWITCH_VIEW_LAYOUT": "Switch the layout",
     "DASHBOARD_APP_TAB_MESSAGES": "Messages",
     "UNVERIFIED_SESSION": "The identity of this user is not verified",
+    "WHATSAPP_HEALTH": {
+      "CONNECTING": "WhatsApp is connecting. If this continues, an administrator may need to finish connecting this inbox.",
+      "DISCONNECTED": "WhatsApp is disconnected. New messages will not arrive until an administrator reconnects this inbox.",
+      "UNKNOWN": "WhatsApp connection status is unavailable. Contact an administrator.",
+      "RECONNECT": "Reconnect"
+    },
+    "CHANNEL_REAUTHORIZE": {
+      "MESSAGE": "This channel's connection has expired. New messages will not arrive until an administrator reconnects it.",
+      "ACTION": "Reconnect"
+    },
     "NO_MESSAGE_1": "Uh oh! Looks like there are no messages from customers in your inbox.",
     "NO_MESSAGE_2": " to send a message to your page!",
     "NO_INBOX_1": "Hola! Looks like you haven't added any inboxes yet.",

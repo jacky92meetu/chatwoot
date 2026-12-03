@@ -882,11 +882,12 @@ module Ai
         "reply_len=#{result[:reply].to_s.length}"
       )
 
-      return result if @dry_run
+      return result.merge(reply: HubConfig.reply_with_show_name(result[:reply], @cfg)) if @dry_run
 
       cache_rag_result(result)
 
-      @chatwoot.send_message(@account_id, @conversation_id, result[:reply], private: false)
+      reply = HubConfig.reply_with_show_name(result[:reply], @cfg)
+      @chatwoot.send_message(@account_id, @conversation_id, reply, private: false)
 
       if result[:set_pending_flag] || result[:clear_pending_flag]
         @chatwoot.set_custom_attributes(@account_id, @conversation_id, 'pending_handoff' => result[:set_pending_flag])
@@ -898,8 +899,7 @@ module Ai
         save_history(result[:reply])
       end
 
-      result
+      result.merge(reply: reply)
     end
   end
 end
-

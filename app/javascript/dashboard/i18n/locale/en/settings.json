@@ -389,6 +389,13 @@
     "BETA": "Beta",
     "REPORTS_OVERVIEW": "Overview",
     "REAUTHORIZE": "Your inbox connection has expired, please reconnect\n to continue receiving and sending messages",
+    "WHATSAPP_HEALTH": {
+      "CONNECTED": "WhatsApp connected",
+      "CONNECTING": "WhatsApp is connecting. An administrator may need to finish connecting this inbox.",
+      "DISCONNECTED": "WhatsApp disconnected. An administrator needs to reconnect this inbox.",
+      "UNKNOWN": "WhatsApp connection status is unavailable. Contact an administrator.",
+      "LAST_CHECKED": "Last checked {time}"
+    },
     "HELP_CENTER": {
       "TITLE": "Help Center",
       "ARTICLES": "Articles",

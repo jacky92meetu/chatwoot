@@ -39,6 +39,7 @@ class AiReplyListener < BaseListener
             end
     reply = reply.presence ||
             'Our AI assistant has reached its monthly reply limit. A team member will follow up shortly.'
+    reply = Ai::HubConfig.reply_with_show_name(reply, cfg)
     client = Ai::ChatwootClient.new(base_url: cfg[:tenant][:chatwoot_base_url],
                                     bot_token: cfg[:tenant][:bot_api_token],
                                     agent_token: cfg[:tenant][:agent_api_token])

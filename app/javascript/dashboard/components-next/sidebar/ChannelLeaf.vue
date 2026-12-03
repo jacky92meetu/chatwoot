@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import Icon from 'next/icon/Icon.vue';
 import ChannelIcon from 'next/icon/ChannelIcon.vue';
 import { getInboxIdentifier } from 'dashboard/helper/inbox';
@@ -25,6 +26,8 @@ const props = defineProps({
   },
 });
 
+const { t } = useI18n();
+
 const IDENTIFIER_SEPARATOR = '·';
 
 const reauthorizationRequired = computed(() => {
@@ -32,6 +35,47 @@ const reauthorizationRequired = computed(() => {
 });
 
 const channelIdentifier = computed(() => getInboxIdentifier(props.inbox));
+
+const whatsappHealth = computed(() => props.inbox.whatsapp_health);
+
+const showWhatsappHealth = computed(
+  () => props.inbox.personal_whatsapp && !!whatsappHealth.value
+);
+
+const whatsappHealthState = computed(
+  () => whatsappHealth.value?.state || 'unknown'
+);
+
+const whatsappHealthClass = computed(() => {
+  const colors = {
+    connected: 'bg-n-teal-9',
+    connecting: 'bg-n-amber-9',
+    disconnected: 'bg-n-ruby-9',
+  };
+  return colors[whatsappHealthState.value] || 'bg-n-slate-9';
+});
+
+const whatsappHealthLabel = computed(() => {
+  const labels = {
+    connected: t('SIDEBAR.WHATSAPP_HEALTH.CONNECTED'),
+    connecting: t('SIDEBAR.WHATSAPP_HEALTH.CONNECTING'),
+    disconnected: t('SIDEBAR.WHATSAPP_HEALTH.DISCONNECTED'),
+  };
+  return (
+    labels[whatsappHealthState.value] || t('SIDEBAR.WHATSAPP_HEALTH.UNKNOWN')
+  );
+});
+
+const whatsappHealthTooltip = computed(() => {
+  const lastChecked = whatsappHealth.value?.last_checked_at;
+  if (!lastChecked) return whatsappHealthLabel.value;
+
+  const time = new Date(lastChecked).toLocaleString();
+  return `${whatsappHealthLabel.value} · ${t(
+    'SIDEBAR.WHATSAPP_HEALTH.LAST_CHECKED',
+    { time }
+  )}`;
+});
 
 const rowTitle = computed(() =>
   channelIdentifier.value
@@ -59,6 +103,14 @@ const rowTitle = computed(() =>
       </bdi>
     </template>
   </div>
+  <span
+    v-if="showWhatsappHealth"
+    v-tooltip.top-end="whatsappHealthTooltip"
+    class="grid place-content-center size-4 shrink-0"
+    :aria-label="whatsappHealthTooltip"
+  >
+    <span class="size-2 rounded-full" :class="whatsappHealthClass" />
+  </span>
   <SidebarUnreadBadge :count="badgeCount" />
   <div
     v-if="reauthorizationRequired"

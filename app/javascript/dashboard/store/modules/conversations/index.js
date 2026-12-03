@@ -264,6 +264,18 @@ export const mutations = {
     }
   },
 
+  [types.REMOVE_MESSAGES]({ allConversations }, messageIds) {
+    const ids = new Set((messageIds || []).map(Number));
+    if (!ids.size) return;
+
+    allConversations.forEach(conversation => {
+      if (!Array.isArray(conversation.messages)) return;
+      conversation.messages = conversation.messages.filter(
+        message => !ids.has(Number(message.id))
+      );
+    });
+  },
+
   [types.ADD_CONVERSATION](_state, conversation) {
     const exists = _state.allConversations.some(c => c.id === conversation.id);
     if (!exists) {

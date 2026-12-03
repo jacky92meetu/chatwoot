@@ -336,6 +336,10 @@ en:
         auto_opened_after_agent_reply: 'Conversation was marked open automatically after an agent reply'
       agent_bot:
         error_moved_to_open: 'Conversation was marked open by system due to an error with the agent bot.'
+      whatsapp_health:
+        connecting: 'WhatsApp is reconnecting for this inbox. Messages may be delayed until the connection is restored.'
+        disconnected: 'WhatsApp is disconnected for this inbox. New messages will not arrive until an administrator reconnects it.'
+        unknown: 'WhatsApp connection status for this inbox is unavailable. Contact an administrator.'
       status:
         resolved: 'Conversation was marked resolved by %{user_name}'
         contact_resolved: 'Conversation was resolved by %{contact_name}'

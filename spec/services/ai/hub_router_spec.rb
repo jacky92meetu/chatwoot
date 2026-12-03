@@ -1,0 +1,54 @@
+require 'rails_helper'
+
+RSpec.describe Ai::HubRouter do
+  let(:chatwoot) do
+    instance_double(Ai::ChatwootClient, send_message: true, toggle_status: true, set_custom_attributes: true)
+  end
+
+  let(:router) do
+    described_class.new(account_id: 1, conversation_id: 1, inbox_id: 1, question: 'hi').tap do |instance|
+      instance.instance_variable_set(:@cfg, { ai_show_name: 'Melorita', settings: {}, messages: {}, n8n_rag: {} })
+      instance.instance_variable_set(:@chatwoot, chatwoot)
+      instance.instance_variable_set(:@intent, 'greeting')
+      instance.instance_variable_set(:@route, 'direct')
+      allow(instance).to receive(:cache_rag_result)
+      allow(instance).to receive(:save_history)
+    end
+  end
+
+  let(:result) do
+    {
+      reply: 'Hello there', reply_core: 'Hello there', source: 'direct', handoff: false,
+      set_pending_flag: false, clear_pending_flag: false
+    }
+  end
+
+  describe '#finish' do
+    it 'sends the reply prefixed with the configured showName' do
+      router.send(:finish, result)
+
+      expect(chatwoot).to have_received(:send_message).with(1, 1, "Melorita\nHello there", private: false)
+    end
+
+    it 'stores the unprefixed reply in the chat history' do
+      router.send(:finish, result)
+
+      expect(router).to have_received(:save_history).with('Hello there')
+    end
+
+    it 'caches the unprefixed reply' do
+      router.send(:finish, result)
+
+      expect(router).to have_received(:cache_rag_result).with(hash_including(reply: 'Hello there'))
+    end
+
+    it 'returns the prefixed reply without sending it on a dry run' do
+      router.instance_variable_set(:@dry_run, true)
+
+      output = router.send(:finish, result)
+
+      expect(output[:reply]).to eq("Melorita\nHello there")
+      expect(chatwoot).not_to have_received(:send_message)
+    end
+  end
+end

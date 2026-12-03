@@ -190,6 +190,45 @@ export default {
     isInstagramRestrictionBannerVisible() {
       return this.isMetaMessageSendingDisabled && this.isAnInstagramChannel;
     },
+    whatsappHealth() {
+      return this.inbox?.whatsapp_health;
+    },
+    showWhatsappHealthBanner() {
+      return (
+        this.inbox?.personal_whatsapp && this.whatsappHealth?.needs_attention
+      );
+    },
+    whatsappHealthBannerScheme() {
+      return this.whatsappHealth?.state === 'connecting' ? 'warning' : 'alert';
+    },
+    whatsappHealthBannerMessage() {
+      const messages = {
+        connecting: this.$t('CONVERSATION.WHATSAPP_HEALTH.CONNECTING'),
+        disconnected: this.$t('CONVERSATION.WHATSAPP_HEALTH.DISCONNECTED'),
+      };
+      return (
+        messages[this.whatsappHealth?.state] ||
+        this.$t('CONVERSATION.WHATSAPP_HEALTH.UNKNOWN')
+      );
+    },
+    isAdmin() {
+      return this.$store.getters.getCurrentRole === 'administrator';
+    },
+    canReconnectWhatsapp() {
+      return this.isAdmin && this.showWhatsappHealthBanner;
+    },
+    // Any channel whose provider connection expired (Facebook, Instagram,
+    // TikTok, Microsoft, WhatsApp Cloud, personal WhatsApp, ...) can no longer
+    // receive messages until an admin reconnects it.
+    showReauthorizationBanner() {
+      return (
+        Boolean(this.inbox?.reauthorization_required) &&
+        !this.showWhatsappHealthBanner
+      );
+    },
+    canReauthorizeChannel() {
+      return this.isAdmin && this.showReauthorizationBanner;
+    },
     instagramRestrictionStatusUrl() {
       return META_RESTRICTION_STATUS_URL;
     },
@@ -466,6 +505,15 @@ export default {
     resetReplyEditorHeight() {
       this.resizableEditorWrapperRef?.resetEditorHeight?.();
     },
+    goToInboxSettings() {
+      this.$router.push({
+        name: 'settings_inbox_show',
+        params: {
+          accountId: this.$store.getters.getCurrentAccountId,
+          inboxId: this.inbox.id,
+        },
+      });
+    },
   },
 };
 </script>
@@ -476,6 +524,24 @@ export default {
     class="flex flex-col justify-between flex-grow h-full min-w-0 m-0"
   >
     <div ref="topBannerRef">
+      <Banner
+        v-if="showWhatsappHealthBanner"
+        :color-scheme="whatsappHealthBannerScheme"
+        class="mx-2 mt-2 min-h-12 !h-auto rounded-lg"
+        :banner-message="whatsappHealthBannerMessage"
+        :has-action-button="canReconnectWhatsapp"
+        :action-button-label="$t('CONVERSATION.WHATSAPP_HEALTH.RECONNECT')"
+        @primary-action="goToInboxSettings"
+      />
+      <Banner
+        v-if="showReauthorizationBanner"
+        color-scheme="alert"
+        class="mx-2 mt-2 min-h-12 !h-auto rounded-lg"
+        :banner-message="$t('CONVERSATION.CHANNEL_REAUTHORIZE.MESSAGE')"
+        :has-action-button="canReauthorizeChannel"
+        :action-button-label="$t('CONVERSATION.CHANNEL_REAUTHORIZE.ACTION')"
+        @primary-action="goToInboxSettings"
+      />
       <Banner
         v-if="isInstagramRestrictionBannerVisible"
         color-scheme="warning"
