@@ -27,7 +27,9 @@ RSpec.describe 'Personal WhatsApp AI reply settings', type: :request do
               reply_in_groups: true,
               group_ids: ['123@g.us'],
               keyword: 'Bot',
-              reply_to_customer: true
+              reply_to_customer: true,
+              reply_to_self: true,
+              followup_after_keyword: true
             }
           },
           headers: headers, as: :json
@@ -38,17 +40,30 @@ RSpec.describe 'Personal WhatsApp AI reply settings', type: :request do
       'reply_in_groups' => true,
       'group_ids' => ['123@g.us'],
       'keyword' => 'Bot',
-      'reply_to_customer' => true
+      'reply_to_customer' => true,
+      'reply_to_self' => true,
+      'followup_after_keyword' => true
     )
   end
 
   it 'returns groups from Evolution for the inbox' do
-    client = instance_double(Whatsapp::EvolutionClient, fetch_all_groups: [{ 'id' => '123@g.us', 'subject' => 'Team', 'size' => 4 }])
+    client = instance_double(
+      Whatsapp::EvolutionClient,
+      fetch_all_groups: [
+        { 'id' => '123@g.us', 'subject' => 'Team', 'size' => 4 },
+        { 'id' => '456@g.us', 'name' => 'Fallback name', 'size' => 2 }
+      ]
+    )
     allow(Whatsapp::EvolutionClient).to receive(:new).and_return(client)
 
     get "/api/v1/accounts/#{account.id}/whatsapp/local_whatsapp_connections/inbox/#{inbox.id}/groups", headers: headers
 
     expect(response).to have_http_status(:ok)
-    expect(response.parsed_body['groups']).to eq([{ 'id' => '123@g.us', 'name' => 'Team', 'size' => 4, 'picture_url' => nil }])
+    expect(response.parsed_body['groups']).to eq(
+      [
+        { 'id' => '123@g.us', 'name' => 'Team', 'size' => 4, 'picture_url' => nil },
+        { 'id' => '456@g.us', 'name' => 'Fallback name', 'size' => 2, 'picture_url' => nil }
+      ]
+    )
   end
 end

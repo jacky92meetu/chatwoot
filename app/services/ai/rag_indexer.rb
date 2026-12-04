@@ -102,6 +102,11 @@ module Ai
     end
 
     def perform
+      N8n::RagReindexQuota.consume_for_run!(
+        account_id: @account_id,
+        run: @run,
+        sources: crawlable_sources
+      )
       update_progress('crawling', pages_total: 0, pages_done: 0, pages_changed: 0, pages_reused: 0,
                                    chunks_embedded: 0, chunks_reused: 0, force: true)
       pages = crawl_sites
@@ -219,6 +224,14 @@ module Ai
 
     def source_key(source)
       source['source_key'].presence || source['url'].to_s
+    end
+
+    def crawlable_sources
+      enabled_sites.filter_map do |source|
+        next unless source['id'].present?
+
+        { hub_config_id: source['id'], source_key: source_key(source) }
+      end
     end
 
     # ---- Staging ------------------------------------------------------------
@@ -684,7 +697,7 @@ module Ai
         raise "Embedding batch failed (expected #{batch.length}, got #{Array(data).length})" unless data.is_a?(Array) && data.length == batch.length
 
         batch.each_with_index do |doc, i|
-          vector = data[i]['embedding']
+          vector = Ai::EmbeddingNormalizer.normalize(data[i]['embedding'])
           raise "Embedding batch item #{i} failed" unless vector.is_a?(Array) && vector.any?
 
           insert_row(doc, vector)
@@ -703,7 +716,7 @@ module Ai
         raise "Embedding batch failed (expected #{batch.length}, got #{Array(data).length})" unless data.is_a?(Array) && data.length == batch.length
 
         batch.each_with_index do |doc, i|
-          vector = data[i]['embedding']
+          vector = Ai::EmbeddingNormalizer.normalize(data[i]['embedding'])
           raise "Embedding batch item #{i} failed" unless vector.is_a?(Array) && vector.any?
 
           result << [doc, vector]

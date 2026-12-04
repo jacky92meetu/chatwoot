@@ -17,9 +17,20 @@ class N8n::RagIndexer
   def start!
     N8nRagRun.expire_stale!(@account.id, batch: batch_embeddings?)
     ensure_ready!
+    N8n::RagReindexQuota.check_for_run!(@account.id, crawlable_sources)
     run = create_run!
     Ai::RagIndexJob.perform_later(@account.id, run.id)
     run
+  end
+
+  def crawlable_sources
+    N8nHubConfig.where(account_id: @account.id, config_type: 'rag_site', is_active: true).filter_map do |source|
+      config = source.value.presence || source.default_value
+      type = config['source_type'].presence || 'website'
+      next if type == 'file' || config['enabled'] == false
+
+      { hub_config_id: source.id, source_key: config['source_key'].presence || config['url'].to_s }
+    end
   end
 
   private
@@ -58,4 +69,3 @@ class N8n::RagIndexer
     raise Error.new('An indexing run is already in progress.', status: :conflict)
   end
 end
-

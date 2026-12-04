@@ -4,6 +4,7 @@ import store from '../../../../store';
 import SettingsWrapper from '../SettingsWrapper.vue';
 import Index from './Index.vue';
 import Playground from './Playground.vue';
+import KnowledgeGaps from './KnowledgeGaps.vue';
 
 const superAdminOnly = (to, from, next) => {
   if (store.getters.getCurrentUser?.type === 'SuperAdmin') {
@@ -53,6 +54,18 @@ export default {
       name: 'n8n_rag',
       resource: 'ragSources',
     }),
+    {
+      path: frontendURL('accounts/:accountId/settings/ai-knowledge-gaps'),
+      component: SettingsWrapper,
+      children: [
+        {
+          path: '',
+          name: 'n8n_ai_knowledge_gaps',
+          meta: { permissions: ['administrator'] },
+          component: KnowledgeGaps,
+        },
+      ],
+    },
     {
       path: frontendURL('accounts/:accountId/settings/ai-playground'),
       component: SettingsWrapper,

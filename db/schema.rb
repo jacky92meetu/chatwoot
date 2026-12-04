@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_14_000000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_17_000000) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1313,6 +1313,35 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_14_000000) do
     t.index ["account_id", "reference_type", "reference_id"], name: "index_n8n_ai_credit_transactions_on_reference", unique: true, where: "(reference_id IS NOT NULL)"
   end
 
+  create_table "n8n_ai_unanswered_queries", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "conversation_id"
+    t.bigint "inbox_id"
+    t.bigint "source_message_id"
+    t.text "question", null: false
+    t.text "question_normalized", null: false
+    t.string "reason", null: false
+    t.string "outcome"
+    t.string "intent"
+    t.string "route"
+    t.string "source"
+    t.string "model"
+    t.integer "attempts"
+    t.integer "context_count"
+    t.jsonb "rag_sources", default: [], null: false
+    t.boolean "handoff_requested", default: false, null: false
+    t.string "status", default: "open", null: false
+    t.datetime "resolved_at"
+    t.bigint "resolved_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "created_at"], name: "index_n8n_ai_unanswered_on_account_created"
+    t.index ["account_id", "question_normalized"], name: "index_n8n_ai_unanswered_on_account_question"
+    t.index ["account_id", "reason"], name: "index_n8n_ai_unanswered_on_account_reason"
+    t.index ["account_id", "source_message_id"], name: "index_n8n_ai_unanswered_on_source_message", unique: true, where: "(source_message_id IS NOT NULL)"
+    t.index ["account_id", "status", "created_at"], name: "index_n8n_ai_unanswered_on_account_status"
+  end
+
   create_table "n8n_ai_usage_periods", force: :cascade do |t|
     t.bigint "account_id", null: false
     t.datetime "period_start", null: false
@@ -1337,10 +1366,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_14_000000) do
   create_table "n8n_docs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
     t.text "pageContent"
     t.jsonb "metadata"
-    t.vector "embedding", limit: 1536
     t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this RAG document"
+    t.vector "embedding", limit: 4096
     t.index ["account_id"], name: "n8n_docs_account_idx"
-    t.index ["embedding"], name: "n8n_docs_embedding_hnsw_idx", opclass: :vector_cosine_ops, using: :hnsw
   end
 
   create_table "n8n_hub_configs", id: :uuid, default: -> { "gen_random_uuid()" }, comment: "Database-managed configuration for the n8n Hub Config workflow", force: :cascade do |t|
@@ -1378,14 +1406,13 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_14_000000) do
   create_table "n8n_qa_cache", id: :serial, force: :cascade do |t|
     t.text "question_hash", null: false
     t.text "question_text", null: false
-    t.vector "embedding", limit: 1536, null: false
     t.text "answer", null: false
     t.integer "hits", default: 0, null: false
     t.timestamptz "created_at", default: -> { "now()" }, null: false
     t.timestamptz "last_used_at", default: -> { "now()" }, null: false
     t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this cached answer"
+    t.vector "embedding", limit: 4096
     t.index ["account_id"], name: "n8n_qa_cache_account_idx"
-    t.index ["embedding"], name: "n8n_qa_cache_embedding_hnsw_idx", opclass: :vector_cosine_ops, using: :hnsw
     t.unique_constraint ["account_id", "question_hash"], name: "n8n_qa_cache_account_hash_key"
   end
 
@@ -1438,6 +1465,30 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_14_000000) do
     t.datetime "updated_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
     t.index ["account_id", "url"], name: "index_n8n_rag_pages_on_account_id_and_url", unique: true
     t.index ["account_id"], name: "index_n8n_rag_pages_on_account_id"
+  end
+
+  create_table "n8n_rag_reindex_staging_account_1", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.text "pageContent"
+    t.jsonb "metadata"
+    t.vector "embedding", limit: 1536
+    t.bigint "account_id", default: 1, null: false, comment: "Chatwoot tenant account owning this RAG document"
+    t.index ["account_id"], name: "n8n_rag_reindex_staging_account_1_account_id_idx"
+    t.index ["embedding"], name: "n8n_rag_reindex_staging_account_1_embedding_idx", opclass: :vector_cosine_ops, using: :hnsw
+    t.check_constraint "account_id = 1", name: "n8n_rag_reindex_staging_account_1_account_check"
+  end
+
+  create_table "n8n_rag_reindex_usages", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.uuid "hub_config_id", null: false
+    t.text "source_key", null: false
+    t.bigint "run_id", null: false
+    t.string "mode", null: false
+    t.integer "credits_charged", default: 0, null: false
+    t.datetime "period_start"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "hub_config_id", "run_id"], name: "index_n8n_rag_reindex_usages_on_run_source", unique: true
+    t.index ["account_id", "period_start"], name: "index_n8n_rag_reindex_usages_on_account_period"
   end
 
   create_table "n8n_spoke_configs", id: { type: :string, limit: 36, default: -> { "gen_random_uuid()" } }, force: :cascade do |t|
@@ -1857,6 +1908,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_14_000000) do
   add_foreign_key "n8n_ai_credit_accounts", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_credit_lots", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_credit_transactions", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_ai_unanswered_queries", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_usage_periods", "accounts", on_delete: :cascade
   add_foreign_key "n8n_chat_history", "accounts", name: "n8n_chat_history_account_fk", on_delete: :cascade
   add_foreign_key "n8n_docs", "accounts", name: "n8n_docs_account_fk", on_delete: :cascade
@@ -1867,6 +1919,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_14_000000) do
   add_foreign_key "n8n_rag_files", "n8n_hub_configs", column: "hub_config_id", on_delete: :cascade
   add_foreign_key "n8n_rag_index_runs", "accounts", name: "n8n_rag_index_runs_account_fk", on_delete: :cascade
   add_foreign_key "n8n_rag_pages", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_rag_reindex_usages", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_rag_reindex_usages", "n8n_hub_configs", column: "hub_config_id", on_delete: :cascade
+  add_foreign_key "n8n_rag_reindex_usages", "n8n_rag_index_runs", column: "run_id", on_delete: :cascade
   add_foreign_key "n8n_spoke_configs", "accounts", name: "n8n_spoke_configs_account_fk", on_delete: :cascade
   add_foreign_key "n8n_spoke_configs", "n8n_spoke_imports", column: "import_id", on_delete: :cascade
   add_foreign_key "n8n_spoke_imports", "accounts", on_delete: :cascade

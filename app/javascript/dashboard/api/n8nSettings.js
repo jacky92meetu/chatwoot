@@ -1,4 +1,5 @@
-import axios from 'axios';
+/* eslint-disable max-classes-per-file */
+/* global axios */
 import ApiClient from './ApiClient';
 
 class N8nSettingsAPI extends ApiClient {
@@ -23,3 +24,6 @@ export const n8nLimitsAPI = new N8nSettingsAPI('n8n_limits');
 export const aiQuotaAPI = new N8nSettingsAPI('ai_quota');
 export const aiCreditsAPI = new N8nSettingsAPI('ai_credits');
 export const n8nAiPlaygroundAPI = new N8nSettingsAPI('n8n_ai_playground');
+export const n8nAiUnansweredQueriesAPI = new N8nSettingsAPI(
+  'n8n_ai_unanswered_queries'
+);

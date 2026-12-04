@@ -108,7 +108,7 @@ class Api::V1::Accounts::Whatsapp::EvolutionConnectionsController < Api::V1::Acc
   def group_payload(group)
     {
       'id' => group['id'],
-      'name' => group['subject'].presence || group['id'],
+      'name' => group['subject'].presence || group['name'].presence || group['id'],
       'size' => group['size'],
       'picture_url' => group['pictureUrl']
     }

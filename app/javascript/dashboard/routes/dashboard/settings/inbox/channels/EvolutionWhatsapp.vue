@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue';
+import { computed, onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import Button from 'dashboard/components-next/button/Button.vue';
@@ -16,6 +16,7 @@ const qr = ref(null);
 const isLoading = ref(false);
 const isRefreshing = ref(false);
 const error = ref('');
+let pollTimer = null;
 
 const qrSrc = computed(() => {
   const value = qr.value?.base64;
@@ -26,7 +27,9 @@ const qrSrc = computed(() => {
 const connectionStatus = computed(
   () => connection.value?.status || qr.value?.status || ''
 );
-const isDisconnected = computed(() => connectionStatus.value === 'disconnected');
+const isDisconnected = computed(
+  () => connectionStatus.value === 'disconnected'
+);
 const refreshLabel = computed(() =>
   isDisconnected.value
     ? t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.RECONNECT')
@@ -59,6 +62,11 @@ const createConnection = async () => {
     error.value = errorMessage(e);
   } finally {
     isLoading.value = false;
+    clearTimeout(pollTimer);
+    if (connectionStatus.value === 'connecting') {
+      // eslint-disable-next-line no-use-before-define
+      pollTimer = setTimeout(refreshConnection, 3000);
+    }
   }
 };
 
@@ -76,15 +84,17 @@ const refreshConnection = async () => {
     error.value = errorMessage(e);
   } finally {
     isRefreshing.value = false;
+    clearTimeout(pollTimer);
+    if (connectionStatus.value === 'connecting') {
+      pollTimer = setTimeout(refreshConnection, 3000);
+    }
   }
 };
 
 const disconnectConnection = async () => {
   if (!connection.value?.id) return;
   if (
-    !window.confirm(
-      t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.DISCONNECT_CONFIRM')
-    )
+    !window.confirm(t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.DISCONNECT_CONFIRM'))
   ) {
     return;
   }
@@ -99,6 +109,7 @@ const disconnectConnection = async () => {
     error.value = errorMessage(e);
   } finally {
     isLoading.value = false;
+    clearTimeout(pollTimer);
   }
 };
 
@@ -111,6 +122,8 @@ const continueToInbox = () => {
     params: { page: 'new', inbox_id: inboxId },
   });
 };
+
+onBeforeUnmount(() => clearTimeout(pollTimer));
 </script>
 
 <template>
@@ -236,4 +249,3 @@ const continueToInbox = () => {
     </div>
   </div>
 </template>
-

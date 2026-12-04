@@ -1131,11 +1131,11 @@
       "SAVE": "Save AI settings",
       "DIRECT": {
         "TITLE": "Reply in direct chats",
-        "DESCRIPTION": "Allow AI replies in one-to-one WhatsApp conversations."
+        "DESCRIPTION": "Allow AI replies in one-to-one WhatsApp conversations. When no required keyword is set, the AI replies to every direct message and continues replying."
       },
       "GROUPS": {
         "TITLE": "Reply in selected groups",
-        "DESCRIPTION": "Allow AI replies only in the WhatsApp groups selected below.",
+        "DESCRIPTION": "Allow AI replies only in the WhatsApp groups selected below. A required keyword is mandatory for group replies.",
         "PLACEHOLDER": "Select WhatsApp groups",
         "SEARCH": "Search groups",
         "EMPTY": "No groups found. Connect the WhatsApp session and refresh.",
@@ -1147,9 +1147,17 @@
         "PLACEHOLDER": "For example: Bot",
         "DESCRIPTION": "If set, the AI replies only when the message contains this exact keyword, case-insensitive. Leave empty to disable."
       },
+      "FOLLOWUP": {
+        "TITLE": "Continue after keyword",
+        "DESCRIPTION": "One-to-one conversations only: after a direct message contains the required keyword, keep replying to follow-ups for 30 minutes even when they do not repeat the keyword. Groups always require the keyword on every message."
+      },
       "QUOTE": {
         "TITLE": "Quote the customer message",
         "DESCRIPTION": "Send AI replies as a quoted reply to the customer previous message."
+      },
+      "SELF_CHAT": {
+        "TITLE": "Allow @bot self-chat replies",
+        "DESCRIPTION": "Allow the AI to answer messages sent from this same WhatsApp number to itself when the message contains @bot. AI-generated messages are ignored to prevent reply loops."
       }
     },
     "SETTINGS_POPUP": {

@@ -88,6 +88,19 @@ RSpec.describe N8n::AiQuota do
       expect(described_class.status(account.id)[:exhausted]).to be(true)
     end
 
+    it 'consumes multiple credits from multiple lots in one charge' do
+      described_class.add_credits!(account.id, amount: 1)
+      described_class.add_credits!(account.id, amount: 1)
+      reference = { type: 'rag_reindex_usage', id: 7 }
+
+      result = described_class.consume!(account.id, reference: reference, amount: 2, reason: 'rag_reindex')
+
+      expect(result).to include(ok: true, remaining: 0)
+      expect(N8nAiCreditLot.where(account_id: account.id).sum(:remaining)).to eq(0)
+      expect(N8nAiCreditTransaction.find_by(account_id: account.id, reference_type: 'rag_reindex_usage',
+                                            reference_id: 7)).to have_attributes(delta: -2, reason: 'rag_reindex')
+    end
+
     it 'clamps the balance at zero and expires lots' do
       described_class.add_credits!(account.id, amount: 1, expires_in_days: 1)
       N8nAiCreditLot.find_by(account_id: account.id).update!(expires_at: 1.day.ago)

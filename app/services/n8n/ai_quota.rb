@@ -28,11 +28,13 @@ module N8n
         cycle_used(account_id, config[:period]) < limit
       end
 
-      def consume!(account_id, reference: nil)
+      def consume!(account_id, reference: nil, amount: 1, reason: 'usage')
         config = config_for(account_id)
         return { ok: true, mode: config[:mode], remaining: nil, unlimited: true } unless enabled?(account_id)
 
-        config[:mode] == MODE_CREDIT ? consume_credit(account_id, reference) : consume_cycle(account_id, config)
+        amount = normalized_amount(amount)
+        reason = normalized_reason(reason)
+        config[:mode] == MODE_CREDIT ? consume_credit(account_id, reference, amount, reason) : consume_cycle(account_id, config)
       rescue StandardError => e
         Rails.logger.warn("[N8n::AiQuota] consume failed: #{e.class}: #{e.message}")
         { ok: false, mode: config&.[](:mode) || MODE_CYCLE, remaining: 0 }
@@ -226,7 +228,7 @@ module N8n
           remaining: limit ? [limit - used, 0].max : nil, unlimited: limit.nil? }
       end
 
-      def consume_credit(account_id, reference)
+      def consume_credit(account_id, reference, amount, reason)
         expire_account!(account_id)
         reference_type, reference_id = reference_values(reference)
         existing = existing_credit_usage(account_id, reference_type, reference_id)
@@ -234,14 +236,44 @@ module N8n
 
         result = { ok: false, mode: MODE_CREDIT, remaining: balance_for(account_id) }
         ActiveRecord::Base.transaction do
-          lot = claimable_lot(account_id)
           account = N8nAiCreditAccount.lock.find_by(account_id: account_id)
-          next if lot.nil? || account.nil? || account.balance <= 0
+          next if account.nil? || account.balance < amount
 
-          result = record_credit_usage!(account, lot, account_id, reference_type, reference_id)
+          result = deduct_credit_lots!(account, account_id, amount, [reference_type, reference_id], reason) || result
         end
         broadcast(account_id) if result[:ok]
         result
+      end
+
+      def deduct_credit_lots!(account, account_id, amount, reference, reason)
+        reference_type, reference_id = reference
+        lots = claimable_lots(account_id)
+        return nil if lots.sum(&:remaining) < amount
+
+        deduct_lots!(lots, amount)
+        account.update!(balance: account.balance - amount)
+        N8nAiCreditTransaction.create!(account_id: account_id, delta: -amount, balance_after: account.balance,
+                                       reason: reason.to_s, lot_id: lots.last&.id,
+                                       reference_type: reference_type, reference_id: reference_id)
+        { ok: true, mode: MODE_CREDIT, remaining: account.balance }
+      end
+
+      def deduct_lots!(lots, amount)
+        remaining = amount
+        lots.each do |lot|
+          take = [lot.remaining, remaining].min
+          lot.update!(remaining: lot.remaining - take)
+          remaining -= take
+          break if remaining.zero?
+        end
+      end
+
+      def normalized_amount(value)
+        positive_integer(value) || 1
+      end
+
+      def normalized_reason(value)
+        value.to_s.presence || 'usage'
       end
 
       def existing_credit_usage(account_id, reference_type, reference_id)
@@ -252,20 +284,11 @@ module N8n
         { ok: true, mode: MODE_CREDIT, remaining: balance_for(account_id), idempotent: true }
       end
 
-      def record_credit_usage!(account, lot, account_id, reference_type, reference_id)
-        lot.update!(remaining: lot.remaining - 1)
-        account.update!(balance: account.balance - 1)
-        N8nAiCreditTransaction.create!(account_id: account_id, delta: -1, balance_after: account.balance,
-                                       reason: 'usage', lot_id: lot.id,
-                                       reference_type: reference_type, reference_id: reference_id)
-        { ok: true, mode: MODE_CREDIT, remaining: account.balance }
-      end
-
-      def claimable_lot(account_id)
+      def claimable_lots(account_id)
         N8nAiCreditLot.where(account_id: account_id).where('remaining > 0')
                       .where('expires_at IS NULL OR expires_at > ?', Time.current)
                       .order(Arel.sql('expires_at ASC NULLS LAST'), :created_at)
-                      .lock('FOR UPDATE SKIP LOCKED').first
+                      .lock('FOR UPDATE SKIP LOCKED').to_a
       end
 
       def reference_values(reference)

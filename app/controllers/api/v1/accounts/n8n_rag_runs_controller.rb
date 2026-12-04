@@ -11,15 +11,16 @@ class Api::V1::Accounts::N8nRagRunsController < Api::V1::Accounts::BaseControlle
     running = runs.any? { |run| run.status == 'running' }
     render json: {
       runs: serialize_runs(runs), stats: stats, engine: engine, running: running,
-      busy: running, busy_by_other: false
+      busy: running, busy_by_other: false,
+      reindex_quota: N8n::RagReindexQuota.status(Current.account.id)
     }
   end
 
   def create
     run = N8n::RagIndexer.new(Current.account, Current.user).start!
     render json: serialize_run(run, nil), status: :accepted
-  rescue N8n::RagIndexer::Error => e
-    render json: { error: e.message }, status: e.status
+  rescue N8n::RagIndexer::Error, N8n::Limits::LimitError => e
+    render json: { error: e.message }, status: e.respond_to?(:status) ? e.status : :unprocessable_entity
   end
 
   private

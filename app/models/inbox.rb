@@ -170,7 +170,7 @@ class Inbox < ApplicationRecord
   end
 
   def ai_reply_keyword_match?(content)
-    keyword = ai_reply_settings_hash['keyword'].to_s.strip
+    keyword = ai_reply_settings_hash['keyword'].to_s.strip.delete_prefix('@')
     return true if keyword.blank?
 
     content.to_s.scan(/[A-Za-z0-9_@]+/).any? do |token|
@@ -180,6 +180,14 @@ class Inbox < ApplicationRecord
 
   def ai_reply_quote?
     ActiveModel::Type::Boolean.new.cast(ai_reply_settings_hash['reply_to_customer']) == true
+  end
+
+  def ai_reply_to_self?
+    ActiveModel::Type::Boolean.new.cast(ai_reply_settings_hash['reply_to_self']) == true
+  end
+
+  def ai_reply_followup_after_keyword?
+    ActiveModel::Type::Boolean.new.cast(ai_reply_settings_hash['followup_after_keyword']) == true
   end
 
   def personal_whatsapp?

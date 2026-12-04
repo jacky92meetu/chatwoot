@@ -7,7 +7,7 @@ RSpec.describe Ai::HubRouter do
 
   let(:router) do
     described_class.new(account_id: 1, conversation_id: 1, inbox_id: 1, question: 'hi').tap do |instance|
-      instance.instance_variable_set(:@cfg, { ai_show_name: 'Melorita', settings: {}, messages: {}, n8n_rag: {} })
+      instance.instance_variable_set(:@cfg, { ai_show_name: 'Melorita', settings: {}, messages: {}, n8n_rag: {}, instructions: {} })
       instance.instance_variable_set(:@chatwoot, chatwoot)
       instance.instance_variable_set(:@intent, 'greeting')
       instance.instance_variable_set(:@route, 'direct')
@@ -82,6 +82,65 @@ RSpec.describe Ai::HubRouter do
       router.send(:finish, result)
 
       expect(chatwoot).to have_received(:send_message).with(1, 1, "Melorita\nHello there", private: false, in_reply_to: 99)
+    end
+
+    it 'records an unanswered fallback reply' do
+      allow(Ai::UnansweredQueryLogger).to receive(:log!)
+      router.instance_variable_set(:@question, 'hi')
+      router.instance_variable_set(:@unanswered, {
+                                     reason: 'model_no_answer', attempts: 1,
+                                     context_count: 0, rag_sources: [], handoff_requested: true
+                                   })
+
+      router.send(:finish, result.merge(source: 'n8n-rag'))
+
+      expect(Ai::UnansweredQueryLogger).to have_received(:log!)
+        .with(hash_including(reason: 'model_no_answer', outcome: 'fallback_reply', question: 'hi'))
+    end
+
+    it 'does not record a knowledge gap during a dry run' do
+      allow(Ai::UnansweredQueryLogger).to receive(:log!)
+      router.instance_variable_set(:@dry_run, true)
+      router.instance_variable_set(:@unanswered, { reason: 'no_context', attempts: 1 })
+
+      router.send(:finish, result)
+
+      expect(Ai::UnansweredQueryLogger).not_to have_received(:log!)
+    end
+
+    it 'records a knowledge gap blocked by quota' do
+      allow(Ai::UnansweredQueryLogger).to receive(:log!)
+      allow(N8n::AiQuota).to receive(:consume!).and_return({ ok: false, mode: 'credit', remaining: 0 })
+      router.instance_variable_set(:@unanswered, { reason: 'no_docs', attempts: 1 })
+
+      router.send(:finish, result)
+
+      expect(Ai::UnansweredQueryLogger).to have_received(:log!)
+        .with(hash_including(reason: 'no_docs', outcome: 'quota_blocked'))
+    end
+  end
+
+  describe '#normalize_rag_reply' do
+    it 'tracks a model NO_ANSWER as a knowledge gap' do
+      router.send(:normalize_rag_reply, 'NO_ANSWER', 0)
+
+      expect(router.instance_variable_get(:@unanswered))
+        .to include(reason: 'no_context', attempts: 1, handoff_requested: true)
+    end
+
+    it 'tracks an empty answer as a knowledge gap' do
+      router.send(:normalize_rag_reply, '   ', 2)
+
+      expect(router.instance_variable_get(:@unanswered))
+        .to include(reason: 'empty_response', attempts: 3)
+    end
+  end
+
+  describe '#build_rag_prompt' do
+    it 'disables reasoning output for the RAG answer model' do
+      prompt = router.send(:build_rag_prompt, 'context')
+
+      expect(prompt[:reasoning]).to eq(enabled: false)
     end
   end
 end

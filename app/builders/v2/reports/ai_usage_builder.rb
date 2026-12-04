@@ -82,7 +82,7 @@ class V2::Reports::AiUsageBuilder
     @credit_rows = connection.select_all(
       sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time, offset_minutes: timezone_offset_minutes)
         SELECT to_char(date_trunc('#{group_by}', created_at + make_interval(mins => :offset_minutes)), 'YYYY-MM-DD') AS bucket,
-               COALESCE(SUM(CASE WHEN reason = 'usage' THEN -delta ELSE 0 END), 0) AS used,
+               COALESCE(SUM(CASE WHEN reason IN ('usage', 'rag_reindex') THEN -delta ELSE 0 END), 0) AS used,
                COALESCE(SUM(CASE WHEN reason = 'grant' THEN delta ELSE 0 END), 0) AS granted,
                COALESCE(SUM(CASE WHEN reason = 'expiry' THEN -delta ELSE 0 END), 0) AS expired
         FROM n8n_ai_credit_transactions

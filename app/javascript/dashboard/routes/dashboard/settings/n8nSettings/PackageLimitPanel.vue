@@ -16,6 +16,7 @@ const LIMIT_KEYS = [
   'spoke_imports',
   'rag_sources',
   'rag_pages',
+  'rag_reindex_attempts',
   'ai_replies_month',
 ];
 const form = reactive({ ai_quota_mode: 'cycle', credit_expiry_days: '' });
@@ -129,7 +130,6 @@ const topUp = async () => {
 onMounted(load);
 </script>
 
-
 <template>
   <div class="p-4 mb-4 border rounded-xl border-n-weak">
     <div class="flex flex-wrap items-start justify-between gap-3">
@@ -190,19 +190,26 @@ onMounted(load);
           type="number"
           min="0"
           class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-          placeholder="0"
+          :placeholder="t('N8N_SETTINGS.LIMITS.PLACEHOLDER_ZERO')"
         />
       </label>
     </div>
     <p class="mt-2 mb-0 text-xs text-n-slate-11">
       {{ t('N8N_SETTINGS.LIMITS.UNLIMITED_HINT') }}
     </p>
+    <p class="mt-1 mb-0 text-xs text-n-slate-11">
+      {{ t('N8N_SETTINGS.LIMITS.REINDEX_HINT') }}
+    </p>
     <div
       v-if="form.ai_quota_mode === 'credit'"
       class="p-3 mt-3 border rounded-lg border-n-weak bg-n-alpha-black1"
     >
       <p class="mb-2 text-sm font-medium text-n-slate-12">
-        {{ t('N8N_SETTINGS.LIMITS.CREDIT_BALANCE', { count: quota.remaining || 0 }) }}
+        {{
+          t('N8N_SETTINGS.LIMITS.CREDIT_BALANCE', {
+            count: quota.remaining || 0,
+          })
+        }}
       </p>
       <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
         <label class="flex flex-col gap-1 text-xs text-n-slate-11">
@@ -212,7 +219,7 @@ onMounted(load);
             type="number"
             min="1"
             class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-            placeholder="100"
+            :placeholder="t('N8N_SETTINGS.LIMITS.TOPUP_AMOUNT_PLACEHOLDER')"
           />
         </label>
         <label class="flex flex-col gap-1 text-xs text-n-slate-11">

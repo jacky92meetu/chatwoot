@@ -49,12 +49,33 @@ describe AiReplyListener do
     listener.message_created(event)
   end
 
-  it 'allows AI replies in an allowlisted group' do
+  it 'allows AI replies in an allowlisted group only when a keyword is configured and present' do
     message.sender.update!(custom_attributes: { whatsapp_chat_id: '120363000000000000@g.us' })
-    inbox.update!(ai_reply_settings: { reply_in_groups: true, group_ids: ['120363000000000000@g.us'] })
+    message.update!(content: '@bot help')
+    inbox.update!(
+      ai_reply_settings: {
+        reply_in_groups: true,
+        group_ids: ['120363000000000000@g.us'],
+        keyword: '@bot'
+      }
+    )
     allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
 
     expect(Ai::HubReplyJob).to receive(:perform_later)
+    listener.message_created(event)
+  end
+
+  it 'does not reply in an allowlisted group when the required keyword is empty' do
+    message.sender.update!(custom_attributes: { whatsapp_chat_id: '120363000000000000@g.us' })
+    inbox.update!(
+      ai_reply_settings: {
+        reply_in_groups: true,
+        group_ids: ['120363000000000000@g.us'],
+        keyword: ''
+      }
+    )
+
+    expect(Ai::HubReplyJob).not_to receive(:perform_later)
     listener.message_created(event)
   end
 
@@ -73,5 +94,56 @@ describe AiReplyListener do
 
     expect(Ai::HubReplyJob).to receive(:perform_later)
     listener.message_created(event)
+  end
+
+  it 'does not reply in a direct chat when Reply in direct chats is disabled' do
+    inbox.update!(ai_reply_settings: { reply_in_direct: false })
+
+    expect(Ai::HubReplyJob).not_to receive(:perform_later)
+    listener.message_created(event)
+  end
+
+  it 'does not continue direct follow-ups when Continue after keyword is disabled' do
+    message.update!(content: '@bot start', source_id: 'once-start')
+    inbox.update!(ai_reply_settings: { keyword: '@bot', reply_in_direct: true, followup_after_keyword: false })
+    followup = create(
+      :message,
+      message_type: 'incoming',
+      account: account,
+      inbox: inbox,
+      conversation: conversation,
+      content: 'follow-up without keyword',
+      source_id: 'once-next'
+    )
+    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+
+    expect(Ai::HubReplyJob).to receive(:perform_later).once
+    listener.message_created(event)
+    listener.message_created(Events::Base.new('message.created', Time.zone.now, message: followup))
+  end
+
+  it 'continues replying to follow-up messages after keyword activation when enabled' do
+    message.update!(content: '@bot start', source_id: 'followup-start')
+    inbox.update!(
+      ai_reply_settings: {
+        keyword: '@bot',
+        reply_in_direct: true,
+        followup_after_keyword: true
+      }
+    )
+    followup = create(
+      :message,
+      message_type: 'incoming',
+      account: account,
+      inbox: inbox,
+      conversation: conversation,
+      content: 'what should I do next?',
+      source_id: 'followup-next'
+    )
+    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+
+    expect(Ai::HubReplyJob).to receive(:perform_later).twice
+    listener.message_created(event)
+    listener.message_created(Events::Base.new('message.created', Time.zone.now, message: followup))
   end
 end

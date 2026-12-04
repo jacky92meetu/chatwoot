@@ -28,6 +28,7 @@ module Ai
       @pending_spoke_after = @pending_spoke_override
       @source_message_id = source_message_id
       @trace = {}
+      @unanswered = nil
     end
 
     def call
@@ -49,6 +50,9 @@ module Ai
 
       result = apply_agent_gate(result)
       finish(result)
+    rescue StandardError
+      record_llm_error
+      raise
     end
 
     private
@@ -631,7 +635,7 @@ module Ai
 
       if cache_enabled
         embedding = embed_question(@question)
-        return empty_rag_fallback if embedding.nil?
+        return empty_rag_fallback('empty_question') if embedding.nil?
 
         vector = embedding_vector(embedding)
         @cache_key = cache_key(@question, embedding)
@@ -639,7 +643,7 @@ module Ai
         return cached_result(answer) if answer.present?
       end
 
-      return empty_rag_fallback unless rag_docs_exist?
+      return empty_rag_fallback('no_docs') unless rag_docs_exist?
 
       vector ||= embedding_vector(embed_question(@question))
       rag_answer_with_retry(vector)
@@ -661,6 +665,7 @@ module Ai
 
     def ask_rag_llm(vector)
       rows = retrieve_context(vector)
+      @trace[:rag_context_count] = rows.length
       context = rows.map { |r| r['content'] }.reject(&:blank?).join("\n\n---\n\n")
       text = openrouter.chat(build_rag_prompt(context)).dig('choices', 0, 'message', 'content').to_s
       if text.strip.empty?
@@ -694,6 +699,7 @@ module Ai
         model: @cfg[:n8n_rag]['chatModel'],
         temperature: 0,
         max_tokens: settings['maxAnswerTokens'] || 1200,
+        reasoning: { enabled: false },
         messages: [
           { role: 'system', content: system_prompt },
           { role: 'user', content: @question }
@@ -708,20 +714,55 @@ module Ai
       leak = /thinking process|\*\*analy[sz]e|^analysis\b|the user (is asking|asks|wants|wrote)|^(okay|ok|alright|hmm|so)\b[,.]?\s+(the user|let me|i need|i should)|\blet me (check|look|see|think)\b|looking at the (provided )?context|from \[\d+\]:|\bcontext snippets?\b/i
       classifier = /^\s*(user|response|prompt)\s+safety\s*:/im.match?(a) || /^\s*(safe|unsafe)(\s*[\n,].*)?$/i.match?(a)
       max_chars = settings['maxAnswerChars'] || 5000
-      broken = a.empty? || a.length > max_chars || leak.match?(a) || classifier
+      broken = broken_rag_answer?(a, max_chars, leak, classifier)
       result[:retry] = broken && run_index < 2
-
-      wants_handoff = false
-      if broken || a =~ /NO_ANSWER/
-        wants_handoff = true
-      else
-        result[:reply] = a.gsub(/\*\*(.+?)\*\*/, '*\1*').gsub(/^\#{1,6}\s+/, '')
-      end
-      apply_handoff_gate(result, wants_handoff)
+      handoff = answer_handoff?(broken, a)
+      result[:reply] = format_rag_reply(a) unless handoff
+      track_unanswered(reason_for_rag_answer(a, broken, leak, classifier, max_chars), run_index + 1) unless result[:retry]
+      apply_handoff_gate(result, handoff)
     end
 
-    def empty_rag_fallback
-      normalize_rag_reply('NO_ANSWER', 0)
+    def broken_rag_answer?(answer, max_chars, leak, classifier)
+      answer.empty? || answer.length > max_chars || leak.match?(answer) || classifier
+    end
+
+    def answer_handoff?(broken, answer)
+      broken || answer.include?('NO_ANSWER')
+    end
+
+    def format_rag_reply(answer)
+      answer.gsub(/\*\*(.+?)\*\*/, '*\1*').gsub(/^\#{1,6}\s+/, '')
+    end
+
+    def reason_for_rag_answer(answer, broken, leak, classifier, max_chars)
+      return 'empty_response' if answer.empty?
+      return 'answer_too_long' if answer.length > max_chars
+      return 'reasoning_leak' if leak.match?(answer) || classifier
+      return 'model_no_answer' if answer.include?('NO_ANSWER')
+      return nil unless broken
+
+      'empty_response'
+    end
+
+    # Remembers the final failed attempt. Retries overwrite it, so persistence
+    # sees exactly one reason per reply.
+    def track_unanswered(reason, attempts)
+      return unless reason
+
+      reason = 'no_context' if reason == 'model_no_answer' && @trace[:rag_context_count].to_i.zero?
+      @unanswered = {
+        reason: reason,
+        attempts: attempts,
+        context_count: @trace[:rag_context_count].to_i,
+        rag_sources: Array(@trace[:rag_sources]).compact,
+        handoff_requested: true
+      }
+    end
+
+    def empty_rag_fallback(reason = 'no_docs')
+      result = normalize_rag_reply('NO_ANSWER', 0)
+      track_unanswered(reason, 1) if @unanswered
+      result
     end
 
     # All RAG sources are disabled: do not use the index or cache, go straight to
@@ -729,6 +770,7 @@ module Ai
     def disabled_rag_fallback
       result = normalize_rag_reply('NO_ANSWER', 0)
       result[:source] = 'no-rag'
+      track_unanswered('no_rag_sources', 1) if @unanswered
       result
     end
 
@@ -755,7 +797,7 @@ module Ai
       emb = embedding&.dig('data', 0, 'embedding')
       raise 'no embedding returned' unless emb.is_a?(Array) && emb.any?
 
-      emb
+      Ai::EmbeddingNormalizer.normalize(emb)
     end
 
     def vector_literal(vector)
@@ -886,12 +928,16 @@ module Ai
       return result.merge(reply: HubConfig.reply_with_show_name(result[:reply], @cfg)) if @dry_run
 
       quota = N8n::AiQuota.consume!(@account_id, reference: quota_reference)
-      return finish_quota_exceeded(result, quota) unless quota[:ok]
+      unless quota[:ok]
+        log_unanswered('quota_blocked', result)
+        return finish_quota_exceeded(result, quota)
+      end
 
       cache_rag_result(result)
 
       reply = HubConfig.reply_with_show_name(result[:reply], @cfg)
       @chatwoot.send_message(@account_id, @conversation_id, reply, private: false, in_reply_to: quote_reply? ? @source_message_id : nil)
+      log_unanswered(result[:handoff] ? 'handoff' : 'fallback_reply', result)
 
       if result[:set_pending_flag] || result[:clear_pending_flag]
         @chatwoot.set_custom_attributes(@account_id, @conversation_id, 'pending_handoff' => result[:set_pending_flag])
@@ -913,6 +959,47 @@ module Ai
       inbox&.ai_reply_quote? == true
     rescue StandardError
       false
+    end
+
+    def log_unanswered(outcome, result)
+      return if @unanswered.blank?
+
+      Ai::UnansweredQueryLogger.log!(@unanswered.merge(
+                                       account_id: @account_id,
+                                       conversation_id: @conversation_id,
+                                       inbox_id: @inbox_id,
+                                       source_message_id: @source_message_id,
+                                       question: @question,
+                                       outcome: outcome,
+                                       intent: @intent,
+                                       route: @route,
+                                       source: result[:source],
+                                       model: (@cfg[:n8n_rag] || {})['chatModel']
+                                     ))
+    end
+
+    # The job sends its own error handoff. Record the gap first, but only when
+    # the question was already scrubbed so raw PII is never persisted.
+    def record_llm_error
+      return if @dry_run || @question.blank? || @cfg.blank?
+
+      Ai::UnansweredQueryLogger.log!({
+                                       account_id: @account_id,
+                                       conversation_id: @conversation_id,
+                                       inbox_id: @inbox_id,
+                                       source_message_id: @source_message_id,
+                                       question: @question,
+                                       reason: 'llm_error',
+                                       outcome: 'error',
+                                       intent: @intent,
+                                       route: @route,
+                                       source: @trace[:source],
+                                       model: (@cfg[:n8n_rag] || {})['chatModel'],
+                                       context_count: @trace[:rag_context_count].to_i,
+                                       rag_sources: Array(@trace[:rag_sources]).compact
+                                     })
+    rescue StandardError => e
+      Rails.logger.warn("[Ai::HubRouter] could not record llm_error: #{e.class}: #{e.message}")
     end
 
     def quota_reference

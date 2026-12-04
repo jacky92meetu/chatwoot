@@ -17,6 +17,7 @@ const IDLE_POLL_MS = 15000;
 
 const runs = ref([]);
 const stats = ref({ chunks: 0, pages: 0, sites: [] });
+const reindexQuota = ref({});
 const isRunning = ref(false);
 const isBusy = ref(false);
 const busyByOther = ref(false);
@@ -52,6 +53,27 @@ const errorMessage = error =>
   error?.response?.data?.message ||
   t('N8N_SETTINGS.API.ERROR');
 
+const reindexLabel = computed(() => {
+  const quota = reindexQuota.value || {};
+  if (quota.mode === 'credit') {
+    return t('N8N_SETTINGS.RAG.PANEL.REINDEX_CREDIT', {
+      cost: quota.credit_cost || 0,
+      balance: quota.balance || 0,
+    });
+  }
+  if (quota.unlimited) {
+    return t('N8N_SETTINGS.RAG.PANEL.REINDEX_UNLIMITED');
+  }
+  if (quota.limit) {
+    return t('N8N_SETTINGS.RAG.PANEL.REINDEX_CYCLE', {
+      used: quota.used || 0,
+      limit: quota.limit,
+      remaining: quota.remaining || 0,
+    });
+  }
+  return '';
+});
+
 const stopPolling = () => {
   clearTimeout(timer);
   timer = null;
@@ -63,6 +85,7 @@ const load = async () => {
     const { data } = await n8nRagRunsAPI.get();
     runs.value = data.runs;
     stats.value = data.stats;
+    reindexQuota.value = data.reindex_quota || {};
     isRunning.value = data.running;
     isBusy.value = data.busy;
     busyByOther.value = data.busy_by_other;
@@ -135,6 +158,9 @@ onBeforeUnmount(stopPolling);
           </p>
         </div>
       </div>
+      <p v-if="reindexLabel" class="mb-0 text-xs text-n-slate-11">
+        {{ reindexLabel }}
+      </p>
       <div class="flex flex-col items-end gap-1">
         <Button
           icon="i-lucide-refresh-cw"
@@ -238,7 +264,9 @@ onBeforeUnmount(stopPolling);
             >
               {{ t(statusLabel(run.status)) }}
             </span>
-            <span class="text-n-slate-11">{{ formatTime(run.started_at) }}</span>
+            <span class="text-n-slate-11">{{
+              formatTime(run.started_at)
+            }}</span>
             <span v-if="run.status === 'success'" class="text-n-slate-12">
               {{
                 t('N8N_SETTINGS.RAG.PANEL.RESULT', {
@@ -249,7 +277,9 @@ onBeforeUnmount(stopPolling);
               }}
             </span>
             <span v-if="run.added_count" class="text-n-teal-11">
-              {{ t('N8N_SETTINGS.RAG.PANEL.ADDED', { count: run.added_count }) }}
+              {{
+                t('N8N_SETTINGS.RAG.PANEL.ADDED', { count: run.added_count })
+              }}
             </span>
             <span v-if="run.removed_count" class="text-n-ruby-11">
               {{

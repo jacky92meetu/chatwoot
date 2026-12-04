@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Button from 'dashboard/components-next/button/Button.vue';
 import SettingsFieldSection from 'dashboard/components-next/Settings/SettingsFieldSection.vue';
@@ -17,6 +17,7 @@ const isRefreshing = ref(false);
 const connection = ref(null);
 const qr = ref(null);
 const error = ref('');
+let pollTimer = null;
 
 const qrSrc = computed(() => {
   const value = qr.value?.base64;
@@ -61,7 +62,7 @@ const errorMessage = e =>
   e?.message ||
   t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.ERROR');
 
-const loadConnection = async () => {
+async function loadConnection() {
   try {
     const { data } =
       await WhatsappChannelAPI.getLocalWhatsappConnectionForInbox(
@@ -73,8 +74,12 @@ const loadConnection = async () => {
     if (e?.response?.status !== 404) error.value = errorMessage(e);
   } finally {
     isLoading.value = false;
+    clearTimeout(pollTimer);
+    if (connectionStatus.value === 'connecting') {
+      pollTimer = setTimeout(loadConnection, 3000);
+    }
   }
-};
+}
 
 const refreshConnection = async () => {
   if (!connection.value || isRefreshing.value) return;
@@ -116,6 +121,7 @@ const disconnectConnection = async () => {
 };
 
 onMounted(loadConnection);
+onBeforeUnmount(() => clearTimeout(pollTimer));
 </script>
 
 <template>

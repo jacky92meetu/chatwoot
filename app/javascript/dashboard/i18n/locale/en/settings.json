@@ -364,6 +364,7 @@
     "HUB_CONFIGS": "Hub Configs",
     "HUB_GLOBAL_VARS": "Hub Global Vars",
     "AI_PLAYGROUND": "AI Playground",
+    "AI_KNOWLEDGE_GAPS": "AI Knowledge Gaps",
     "SPOKE_CONFIGS": "Hub Spoke/APIs",
     "RAG": "Knowledge Base (RAG)",
     "APPLICATIONS": "Applications",
@@ -470,6 +471,61 @@
       "DESCRIPTION": "Shared values available to API spokes. Values can be plain strings or JSON.",
       "SINGULAR": "global variable"
     },
+    "KNOWLEDGE_GAPS": {
+      "TITLE": "AI Knowledge Gaps",
+      "DESCRIPTION": "Questions the AI could not answer from the knowledge base. Add missing information to RAG sources and mark gaps resolved.",
+      "STATUS_FILTER": "Status",
+      "ALL_STATUSES": "All statuses",
+      "SEARCH_PLACEHOLDER": "Search questions or reasons",
+      "COLUMNS": {
+        "DATE": "When",
+        "QUESTION": "Question",
+        "REASON": "Why it failed",
+        "SOURCES": "Retrieved sources",
+        "REPEATS": "Repeats",
+        "STATUS": "Status",
+        "ACTIONS": "Actions"
+      },
+      "STATUSES": {
+        "open": "Open",
+        "resolved": "Resolved",
+        "ignored": "Ignored"
+      },
+      "REASONS": {
+        "no_rag_sources": "No RAG sources enabled",
+        "no_docs": "No documents indexed",
+        "no_context": "No matching context",
+        "empty_question": "Question could not be embedded",
+        "empty_response": "Model returned an empty answer",
+        "model_no_answer": "Model returned NO_ANSWER",
+        "reasoning_leak": "Model returned reasoning instead of an answer",
+        "safety_classifier": "Safety classifier response",
+        "answer_too_long": "Answer exceeded the configured limit",
+        "llm_error": "AI request failed"
+      },
+      "OUTCOMES": {
+        "fallback_reply": "Fallback reply sent",
+        "handoff": "Handoff sent",
+        "quota_blocked": "Blocked by AI quota",
+        "error": "AI request failed"
+      },
+      "ACTIONS": {
+        "RESOLVE": "Mark resolved",
+        "IGNORE": "Ignore",
+        "REOPEN": "Reopen",
+        "DELETE": "Delete"
+      },
+      "NO_SOURCES": "No sources retrieved",
+      "OPEN_COUNT": "{count} open",
+      "LOAD_MORE": "Load more",
+      "UPDATE_ERROR": "Could not update this gap.",
+      "DELETE_CONFIRM": {
+        "TITLE": "Delete this knowledge gap?",
+        "MESSAGE": "This removes the record only; it does not change the AI answer.",
+        "YES": "Delete",
+        "NO": "Cancel"
+      }
+    },
     "PLAYGROUND": {
       "TITLE": "AI Hub Playground",
       "DESCRIPTION": "Chat with the AI hub to test intents, API spokes and Knowledge Base. Nothing is saved.",
@@ -548,13 +604,17 @@
       "EXPIRY_PLACEHOLDER": "Blank = never expires",
       "TOPUP_EXPIRY_PLACEHOLDER": "Blank = account default",
       "UNLIMITED_HINT": "Leave a field blank or set it to 0 for unlimited. Only positive values are enforced.",
+      "PLACEHOLDER_ZERO": "0",
+      "TOPUP_AMOUNT_PLACEHOLDER": "100",
       "KEYS": {
         "spokes": "API spokes",
         "spoke_imports": "OpenAPI/Swagger import URLs",
         "rag_sources": "Knowledge base sources",
         "rag_pages": "Indexed pages",
+        "rag_reindex_attempts": "RAG re-index attempts / cycle",
         "ai_replies_month": "AI replies per month"
-      }
+      },
+      "REINDEX_HINT": "Cycle mode: total RAG re-index attempts per billing cycle across all sources. Credit mode: credits deducted per source re-index. Blank means no configured limit."
     },
     "RAG": {
       "TITLE": "Knowledge Base (RAG)",
@@ -599,6 +659,9 @@
         "EMBEDDED": "{count} chunks embedded",
         "REUSED": "{count} chunks reused",
         "CURRENT_PAGE": "Current: {page}",
+        "REINDEX_CYCLE": "RAG re-index attempts: {used} / {limit} used · {remaining} remaining",
+        "REINDEX_UNLIMITED": "RAG re-index attempts: unlimited",
+        "REINDEX_CREDIT": "RAG re-index: {cost} credits per source · {balance} credits available",
         "STAGE_CRAWLING": "Crawling pages",
         "STAGE_EMBEDDING": "Embedding changed pages",
         "STAGE_SWAPPING": "Updating index",

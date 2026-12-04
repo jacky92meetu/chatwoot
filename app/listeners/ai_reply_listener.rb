@@ -3,23 +3,34 @@
 class AiReplyListener < BaseListener
   def message_created(event)
     message = extract_message_and_account(event)[0]
-    return unless message&.incoming?
+    guard = Ai::SelfChatGuard.new(message)
+    self_chat = guard.eligible?
+    return unless message&.incoming? || self_chat
     return if message.private?
+    return if message.content_attributes.to_h['ai_generated'].present?
 
     conversation = message.conversation
-    return unless conversation&.status == 'pending'
+    return unless conversation
+    return if self_chat && conversation.assignee_id.present?
+    return unless self_chat ? %w[pending open].include?(conversation.status) : conversation.status == 'pending'
 
     sender = message.sender
-    return if sender&.identifier == 'whatsapp.integration'
+    return if sender.respond_to?(:identifier) && sender.identifier == 'whatsapp.integration'
 
-    chat_id = sender&.custom_attributes&.values_at('whatsapp_chat_id', 'evolution_whatsapp_chat_id')&.compact&.first.to_s
+    chat_id = if sender.respond_to?(:custom_attributes)
+                sender.custom_attributes&.values_at('whatsapp_chat_id', 'evolution_whatsapp_chat_id')&.compact&.first.to_s
+              else
+                ''
+              end
+    chat_id = conversation.contact&.identifier.to_s if chat_id.blank?
     return if chat_id == 'whatsapp.integration'
 
     inbox = conversation.inbox
-    return unless ai_reply_allowed?(inbox, chat_id, message.content)
+    return unless ai_reply_allowed?(inbox, chat_id, message.content, conversation)
 
     account_id = message.account_id
     return unless N8nTenantRoute.exists?(account_id: account_id, is_active: true)
+    return if self_chat && !guard.claim!
 
     if N8n::AiQuota.available?(account_id)
       Ai::HubReplyJob.perform_later(account_id, conversation.display_id, conversation.inbox_id,
@@ -31,14 +42,30 @@ class AiReplyListener < BaseListener
 
   private
 
-  def ai_reply_allowed?(inbox, chat_id, content)
+  def ai_reply_allowed?(inbox, chat_id, content, conversation)
     if chat_id.end_with?('@g.us')
       return false unless inbox.ai_reply_group_allowed?(chat_id)
-    elsif inbox.ai_reply_in_direct? == false
-      return false
+      return false if inbox.ai_reply_settings_hash['keyword'].blank?
+
+      return inbox.ai_reply_keyword_match?(content)
     end
 
-    inbox.ai_reply_keyword_match?(content)
+    return false if inbox.ai_reply_in_direct? == false
+
+    keyword_matched = inbox.ai_reply_keyword_match?(content)
+    if keyword_matched
+      activate_followup_session(inbox, conversation)
+      return true
+    end
+
+    inbox.ai_reply_followup_after_keyword? && Ai::ReplySession.new(conversation).active?
+  end
+
+  def activate_followup_session(inbox, conversation)
+    return unless inbox.ai_reply_followup_after_keyword?
+    return if inbox.ai_reply_settings_hash['keyword'].blank?
+
+    Ai::ReplySession.new(conversation).activate!
   end
 
   def send_quota_handoff(account_id, conversation, question, source_message_id = nil, quote_reply: false)

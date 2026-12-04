@@ -46,6 +46,7 @@ class Whatsapp::EvolutionProvisioner
 
   def connection_data(connection_id)
     record = find(connection_id)
+    sync_inbox_webhook(record)
     qr = client.connect_instance(record.external_id)
     info = client.instance_info(record.external_id)
     status = info[:status] || record.status
@@ -120,6 +121,7 @@ class Whatsapp::EvolutionProvisioner
     return unless record
 
     record.update!(inbox_name: inbox.name, inbox_identifier: inbox.channel.identifier)
+    sync_inbox_webhook(record)
     client.set_chatwoot(record.external_id, chatwoot_payload(inbox.name))
   rescue Whatsapp::EvolutionClient::Error => e
     Rails.logger.warn("Evolution inbox sync failed for inbox #{inbox.id}: #{e.message}")
@@ -167,6 +169,14 @@ class Whatsapp::EvolutionProvisioner
   end
 
   private
+
+  def sync_inbox_webhook(record)
+    inbox = @account.inboxes.find_by(id: record.inbox_id)
+    return unless inbox&.api?
+
+    expected = Whatsapp::InboxProvisioner.webhook_url_for(record.external_id)
+    inbox.channel.update!(webhook_url: expected) if inbox.channel.webhook_url != expected
+  end
 
   def records
     WhatsappConnection.where(account_id: @account.id).order(:id)

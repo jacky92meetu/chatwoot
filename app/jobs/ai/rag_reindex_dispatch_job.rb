@@ -29,7 +29,7 @@ class Ai::RagReindexDispatchJob < ApplicationJob
 
       N8n::RagIndexer.new(account, nil).start!
       Rails.logger.info("[Ai::RagReindexDispatch] account=#{account.id} cron=#{cron} enqueued")
-    rescue N8n::RagIndexer::Error => e
+    rescue N8n::RagIndexer::Error, N8n::Limits::LimitError => e
       Rails.logger.info("[Ai::RagReindexDispatch] account=#{config.account_id} cron=#{cron} skipped: #{e.message}")
     rescue StandardError => e
       Rails.logger.error("[Ai::RagReindexDispatch] account=#{config.account_id} cron=#{cron} failed: #{e.class}: #{e.message}")

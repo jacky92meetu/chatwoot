@@ -38,6 +38,11 @@ class Whatsapp::InboxProvisioner
     inbox
   end
 
+  def self.webhook_url_for(instance_name)
+    base = ENV.fetch('WHATSAPP_EVOLUTION_WEBHOOK_BASE', 'http://evolution-api:8080').chomp('/')
+    "#{base}/chatwoot/webhook/#{ERB::Util.url_encode(instance_name)}"
+  end
+
   private
 
   def template_account
@@ -67,8 +72,7 @@ class Whatsapp::InboxProvisioner
   end
 
   def webhook_url
-    base = ENV.fetch('WHATSAPP_EVOLUTION_WEBHOOK_BASE', 'http://evolution-api:8080').chomp('/')
-    "#{base}/chatwoot/webhook/#{ERB::Util.url_encode(@instance_name)}"
+    self.class.webhook_url_for(@instance_name)
   end
 
   def unique_name(template)

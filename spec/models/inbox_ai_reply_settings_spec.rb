@@ -24,5 +24,18 @@ RSpec.describe Inbox do
     expect(inbox.ai_reply_keyword_match?('Hello @Bot')).to be(true)
     expect(inbox.ai_reply_keyword_match?('hello bot')).to be(true)
     expect(inbox.ai_reply_keyword_match?('robot')).to be(false)
+
+    inbox.update!(ai_reply_settings: { keyword: '@bot' })
+
+    expect(inbox.ai_reply_keyword_match?('Hello @bot')).to be(true)
+    expect(inbox.ai_reply_keyword_match?('hello bot')).to be(true)
+  end
+
+  it 'exposes the follow-up session setting' do
+    expect(inbox.ai_reply_followup_after_keyword?).to be(false)
+
+    inbox.update!(ai_reply_settings: { followup_after_keyword: true })
+
+    expect(inbox.ai_reply_followup_after_keyword?).to be(true)
   end
 end

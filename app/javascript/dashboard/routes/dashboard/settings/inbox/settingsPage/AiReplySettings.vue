@@ -23,21 +23,37 @@ const form = reactive({
   reply_in_direct: true,
   reply_in_groups: false,
   reply_to_customer: false,
+  reply_to_self: false,
+  followup_after_keyword: false,
   keyword: '',
   group_ids: [],
 });
 
 const groupOptions = computed(() =>
-  groups.value.map(group => ({ value: String(group.id), label: group.name || group.id }))
+  groups.value.map(group => ({
+    value: String(group.id),
+    label: group.name || group.id,
+  }))
 );
 
 const resetForm = () => {
   const settings = props.inbox.ai_reply_settings || {};
-  form.reply_in_direct = settings.reply_in_direct !== false && settings.reply_in_direct !== 'false';
-  form.reply_in_groups = settings.reply_in_groups === true || settings.reply_in_groups === 'true';
-  form.reply_to_customer = settings.reply_to_customer === true || settings.reply_to_customer === 'true';
+  form.reply_in_direct =
+    settings.reply_in_direct !== false && settings.reply_in_direct !== 'false';
+  form.reply_in_groups =
+    settings.reply_in_groups === true || settings.reply_in_groups === 'true';
+  form.reply_to_customer =
+    settings.reply_to_customer === true ||
+    settings.reply_to_customer === 'true';
+  form.reply_to_self =
+    settings.reply_to_self === true || settings.reply_to_self === 'true';
+  form.followup_after_keyword =
+    settings.followup_after_keyword === true ||
+    settings.followup_after_keyword === 'true';
   form.keyword = settings.keyword || '';
-  form.group_ids = Array(settings.group_ids || []).map(String);
+  form.group_ids = Array(settings.group_ids || [])
+    .map(String)
+    .filter(Boolean);
 };
 
 const loadGroups = async () => {
@@ -62,8 +78,10 @@ const save = async () => {
         reply_in_direct: form.reply_in_direct,
         reply_in_groups: form.reply_in_groups,
         reply_to_customer: form.reply_to_customer,
+        reply_to_self: form.reply_to_self,
+        followup_after_keyword: form.followup_after_keyword,
         keyword: form.keyword.trim(),
-        group_ids: form.group_ids,
+        group_ids: form.group_ids.filter(Boolean),
       },
     });
     useAlert(t('INBOX_MGMT.AI_REPLY_SETTINGS.SAVED'));
@@ -133,6 +151,18 @@ onMounted(() => {
         v-model="form.reply_to_customer"
         :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.QUOTE.TITLE')"
         :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.QUOTE.DESCRIPTION')"
+      />
+
+      <SettingsToggleSection
+        v-model="form.followup_after_keyword"
+        :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.FOLLOWUP.TITLE')"
+        :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.FOLLOWUP.DESCRIPTION')"
+      />
+
+      <SettingsToggleSection
+        v-model="form.reply_to_self"
+        :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.SELF_CHAT.TITLE')"
+        :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.SELF_CHAT.DESCRIPTION')"
       />
 
       <div class="flex justify-end">
