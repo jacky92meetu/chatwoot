@@ -3,7 +3,7 @@ module N8n
   # rendered in-page only; this service deliberately does not send email.
   class PackageMonitor
     ALERT_PRECEDENCE = %i[
-      suspended package_expired credit_exhausted ai_limit_reached rag_limit_reached
+      suspended package_expired credit_exhausted ai_limit_reached rag_paused
       credit_low expiring_soon not_configured
     ].freeze
     ALERT_LABELS = {
@@ -11,7 +11,7 @@ module N8n
       package_expired: 'Credits expired',
       credit_exhausted: 'No credits remaining',
       ai_limit_reached: 'AI reply limit reached',
-      rag_limit_reached: 'RAG re-index limit reached',
+      rag_paused: 'RAG re-index paused',
       credit_low: 'Credits running low',
       expiring_soon: 'Expires or resets soon',
       not_configured: 'Package not configured'
@@ -19,7 +19,7 @@ module N8n
 
     Row = Struct.new(
       :account, :mode, :ai_quota, :rag_quota, :limits, :alert_codes, :last_renewal,
-      :expires_at, :package_snapshot, :credit_top_up_amount, keyword_init: true
+      :expires_at, :package_snapshot, :credit_top_up_amount, :credit_manual_target, keyword_init: true
     ) do
       def alerts
         alert_codes.map { |code| ALERT_LABELS.fetch(code, code.to_s) }
@@ -38,13 +38,21 @@ module N8n
       end
 
       def credit_renewal_balance
+        return credit_manual_target.to_i if credit_manual_target
+
         ai_quota[:remaining].to_i + credit_top_up_amount.to_i
       end
 
-      def renewable?
-        return ai_quota[:period_start].present? if cycle_mode?
+      def credit_renewal_mode
+        credit_manual_target ? 'set' : 'add'
+      end
 
-        credit_top_up_amount.to_i.positive?
+      def renewable?
+        if cycle_mode?
+          ai_quota[:period_start].present?
+        else
+          credit_manual_target ? credit_manual_target.to_i.positive? : credit_top_up_amount.to_i.positive?
+        end
       end
 
       def as_json(*)
@@ -57,9 +65,11 @@ module N8n
           rag_quota: rag_quota,
           alerts: alert_codes,
           expires_at: expires_at,
-          last_renewal: last_renewal&.as_json(only: %i[id mode ai_used_before rag_used_before credits_before
+          last_renewal: last_renewal&.as_json(only: %i[id mode reason ai_used_before rag_used_before credits_before
                                                        top_up_amount credits_after renewed_at]),
           credit_top_up_amount: credit_top_up_amount,
+          credit_manual_target: credit_manual_target,
+          credit_renewal_mode: credit_renewal_mode,
           credit_renewal_balance: credit_renewal_balance
         }
       end
@@ -80,7 +90,7 @@ module N8n
         accounts: rows.size,
         suspended: count_alert(:suspended),
         ai_limit_reached: count_alert(:ai_limit_reached),
-        rag_limit_reached: count_alert(:rag_limit_reached),
+        rag_paused: count_alert(:rag_paused),
         credit_low: count_alert(:credit_low),
         expiring_soon: count_alert(:expiring_soon),
         renewals: N8nAiPackageRenewal.where(account_id: accounts.select(:id)).count
@@ -109,19 +119,32 @@ module N8n
         last_renewal: N8nAiPackageRenewal.latest_for(account.id),
         expires_at: expires_at,
         package_snapshot: N8n::Limits.setting_values(account.id),
-        credit_top_up_amount: credit_top_up_amount(account.id)
+        credit_top_up_amount: credit_top_up_amount(account.id),
+        credit_manual_target: credit_manual_target(account.id)
       )
     end
 
-    def credit_top_up_amount(account_id)
-      transaction = N8nAiCreditTransaction.where(account_id: account_id, reason: 'grant')
-                                          .where('delta > 0')
-                                          .order(created_at: :desc, id: :desc)
-                                          .first
-      return transaction.delta.to_i if transaction
+    def last_credit_source(account_id)
+      manual_set = N8nAiCreditTransaction.where(account_id: account_id, reason: 'manual_set')
+                                         .order(created_at: :desc, id: :desc).first
+      grant = N8nAiCreditTransaction.where(account_id: account_id, reason: 'grant')
+                                    .where('delta > 0')
+                                    .order(created_at: :desc, id: :desc).first
+      return manual_set if manual_set && (!grant || manual_set.created_at >= grant.created_at)
 
-      N8nAiCreditLot.where(account_id: account_id).where('amount > 0')
-                    .order(created_at: :desc, id: :desc).pick(:amount).to_i
+      grant
+    end
+
+    def credit_top_up_amount(account_id)
+      source = last_credit_source(account_id)
+      return 0 unless source
+
+      source.reason == 'manual_set' ? source.target_balance.to_i : source.delta.to_i
+    end
+
+    def credit_manual_target(account_id)
+      source = last_credit_source(account_id)
+      source&.reason == 'manual_set' ? source.target_balance.to_i : nil
     end
 
     def alert_codes(account, ai_quota, rag_quota, expires_at)
@@ -142,7 +165,7 @@ module N8n
       codes = []
       codes << :credit_exhausted if credit_exhausted?(ai_quota)
       codes << :ai_limit_reached if cycle_limit_reached?(ai_quota)
-      codes << :rag_limit_reached if rag_limit_reached?(rag_quota)
+      codes << :rag_paused if rag_paused?(rag_quota)
       codes << :credit_low if low_credit?(ai_quota)
       codes
     end
@@ -166,10 +189,8 @@ module N8n
       expiry.present? && expiry <= Time.current
     end
 
-    def rag_limit_reached?(quota)
-      return false if quota[:unlimited]
-
-      quota[:remaining].to_i <= 0
+    def rag_paused?(quota)
+      quota[:paused].present?
     end
 
     def low_credit?(quota)

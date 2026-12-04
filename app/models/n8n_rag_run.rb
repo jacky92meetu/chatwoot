@@ -6,8 +6,11 @@
 #  chunks                                                    :integer
 #  chunks_embedded                                           :integer
 #  chunks_reused                                             :integer
+#  crawl_summary                                             :jsonb            not null
 #  current_page                                              :text
 #  current_site                                              :text
+#  embedding_credits_charged                                 :integer          default(0), not null
+#  embedding_tokens                                          :bigint           default(0), not null
 #  error                                                     :text
 #  finished_at                                               :timestamptz
 #  page_list                                                 :jsonb
@@ -16,8 +19,13 @@
 #  pages_done                                                :integer
 #  pages_reused                                              :integer
 #  pages_total                                               :integer
+#  pause_reason                                              :text
+#  paused_at                                                 :timestamptz
+#  pending_chunks                                            :integer          default(0), not null
+#  pending_pages                                             :integer          default(0), not null
 #  per_site                                                  :jsonb
 #  progress_at                                               :datetime
+#  removed_urls                                              :jsonb            not null
 #  requested_by                                              :bigint
 #  stage                                                     :string
 #  started_at                                                :timestamptz      not null
@@ -28,6 +36,7 @@
 # Indexes
 #
 #  n8n_rag_index_runs_account_idx      (account_id,id DESC)
+#  n8n_rag_index_runs_one_paused_idx   (account_id) UNIQUE WHERE (status = 'paused'::text)
 #  n8n_rag_index_runs_one_running_idx  (account_id) UNIQUE WHERE (status = 'running'::text)
 #
 # Foreign Keys
@@ -37,22 +46,33 @@
 class N8nRagRun < ApplicationRecord
   self.table_name = 'n8n_rag_index_runs'
 
-  STATUSES = %w[running success failed].freeze
+  STATUSES = %w[running paused success failed].freeze
   STALE_AFTER = 2.hours
   STALE_AFTER_BATCH = 26.hours
+  PAUSED_STALE_AFTER = 30.days
   MIN_INTERVAL = 5.minutes
 
   belongs_to :account
+  has_many :reindex_pages, class_name: 'N8nRagReindexPage', foreign_key: :run_id, dependent: :delete_all, inverse_of: :run
 
   scope :running, -> { where(status: 'running') }
+  scope :paused, -> { where(status: 'paused') }
   scope :latest_first, -> { order(id: :desc) }
 
   # A run that never reported back (n8n restarted, webhook lost) must not block new runs forever.
+  # A paused run is intentionally kept so a top-up can resume it; only expire it after a long idle period.
   def self.expire_stale!(account_id, batch: false)
     limit = batch ? STALE_AFTER_BATCH : STALE_AFTER
     running.where(account_id: account_id).where(started_at: ...limit.ago).update_all(
       status: 'failed', finished_at: Time.current, error: 'The run did not finish in time and was marked as failed.'
     )
+    paused.where(account_id: account_id).where(paused_at: ...PAUSED_STALE_AFTER.ago).update_all(
+      status: 'failed', finished_at: Time.current, error: 'The paused run expired before credits were added.'
+    )
+  end
+
+  def paused?
+    status == 'paused'
   end
 
   def duration_seconds

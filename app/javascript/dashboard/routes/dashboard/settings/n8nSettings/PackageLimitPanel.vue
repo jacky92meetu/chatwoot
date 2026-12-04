@@ -16,7 +16,7 @@ const LIMIT_KEYS = [
   'spoke_imports',
   'rag_sources',
   'rag_pages',
-  'rag_reindex_attempts',
+  'rag_reindex_tokens_per_credit',
   'ai_replies_month',
 ];
 const form = reactive({ ai_quota_mode: 'cycle', credit_expiry_days: '' });
@@ -24,9 +24,11 @@ const rows = ref([]);
 const quota = ref({});
 const topUpAmount = ref('');
 const topUpExpiryDays = ref('');
+const setCreditsTarget = ref('');
 const isLoading = ref(false);
 const isSaving = ref(false);
 const isToppingUp = ref(false);
+const isSettingCredits = ref(false);
 
 const findRow = () =>
   rows.value.find(row => row.name === SETTING && row.config_type === 'setting');
@@ -57,6 +59,9 @@ const load = async () => {
     form.ai_quota_mode = values.ai_quota_mode || 'cycle';
     form.credit_expiry_days = values.credit_expiry_days || '';
     await loadQuota();
+    if (setCreditsTarget.value === '') {
+      setCreditsTarget.value = String(quota.value.remaining ?? 0);
+    }
   } catch {
     rows.value = [];
   } finally {
@@ -72,6 +77,7 @@ const buildValues = () => {
     else delete values[key];
   });
   values.ai_quota_mode = form.ai_quota_mode;
+  delete values.rag_reindex_attempts;
   const expiry = Number(form.credit_expiry_days);
   if (Number.isFinite(expiry) && expiry > 0) values.credit_expiry_days = expiry;
   else delete values.credit_expiry_days;
@@ -124,6 +130,29 @@ const topUp = async () => {
     useAlert(error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR'));
   } finally {
     isToppingUp.value = false;
+  }
+};
+
+const setCredits = async () => {
+  if (setCreditsTarget.value === '') return;
+
+  const target = Number(setCreditsTarget.value);
+  if (!Number.isFinite(target)) return;
+
+  isSettingCredits.value = true;
+  try {
+    await aiCreditsAPI.set({
+      ai_credit_set: {
+        target_balance: target,
+        note: 'Superadmin set credits',
+      },
+    });
+    await load();
+    useAlert(t('N8N_SETTINGS.LIMITS.SET_CREDITS_SAVED'));
+  } catch (error) {
+    useAlert(error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR'));
+  } finally {
+    isSettingCredits.value = false;
   }
 };
 
@@ -188,9 +217,10 @@ onMounted(load);
         <input
           v-model="form[key]"
           type="number"
-          min="0"
+          :min="key === 'rag_reindex_tokens_per_credit' ? 1 : 0"
+          step="1"
           class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-          :placeholder="t('N8N_SETTINGS.LIMITS.PLACEHOLDER_ZERO')"
+          :placeholder="key === 'rag_reindex_tokens_per_credit' ? '100000' : t('N8N_SETTINGS.LIMITS.PLACEHOLDER_ZERO')"
         />
       </label>
     </div>
@@ -240,6 +270,35 @@ onMounted(load);
             :disabled="isToppingUp"
             @click="topUp"
           />
+        </div>
+      </div>
+      <div class="pt-3 mt-3 border-t border-n-weak">
+        <p class="mb-1 text-sm font-medium text-n-slate-12">
+          {{ t('N8N_SETTINGS.LIMITS.SET_CREDITS_TITLE') }}
+        </p>
+        <p class="mb-2 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.LIMITS.SET_CREDITS_HINT') }}
+        </p>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <label class="flex flex-col gap-1 text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.LIMITS.SET_CREDITS_AMOUNT') }}
+            <input
+              v-model="setCreditsTarget"
+              type="number"
+              step="1"
+              class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+              :placeholder="t('N8N_SETTINGS.LIMITS.SET_CREDITS_PLACEHOLDER')"
+            />
+          </label>
+          <div class="flex items-end">
+            <Button
+              size="sm"
+              :label="t('N8N_SETTINGS.LIMITS.SET_CREDITS_BUTTON')"
+              :is-loading="isSettingCredits"
+              :disabled="isSettingCredits"
+              @click="setCredits"
+            />
+          </div>
         </div>
       </div>
     </div>

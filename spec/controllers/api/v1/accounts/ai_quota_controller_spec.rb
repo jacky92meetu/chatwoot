@@ -43,6 +43,17 @@ RSpec.describe 'AI quota APIs', type: :request do
     expect(response.parsed_body.dig('ai_quota', 'remaining')).to eq(5)
   end
 
+  it 'allows a super admin to set an exact credit balance' do
+    post "/api/v1/accounts/#{account.id}/ai_credits_set",
+         params: { ai_credit_set: { target_balance: 12, note: 'Manual set' } },
+         headers: super_admin_headers, as: :json
+
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body['balance']).to eq(12)
+    expect(response.parsed_body.dig('ai_quota', 'remaining')).to eq(12)
+    expect(N8nAiCreditTransaction.last).to have_attributes(reason: 'manual_set', target_balance: 12)
+  end
+
   it 'rejects top-ups from non-super-admins' do
     post "/api/v1/accounts/#{account.id}/ai_credits",
          params: { ai_credit: { amount: 5 } },

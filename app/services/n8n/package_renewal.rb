@@ -56,13 +56,14 @@ module N8n
     def cycle_usage(period_start)
       {
         ai: N8nAiUsagePeriod.find_by(account_id: @account.id, period_start: period_start)&.used.to_i,
-        rag: N8n::RagReindexQuota.status(@account.id)[:used].to_i
+        rag: N8n::RagReindexQuota.status(@account.id)[:tokens_used].to_i
       }
     end
 
     def reset_cycle_usage(period_start)
       period = N8nAiUsagePeriod.find_by(account_id: @account.id, period_start: period_start)
       period&.update!(used: 0)
+      N8n::RagReindexQuota.reset_cycle!(@account.id)
     end
 
     def create_cycle_renewal(period_start, period_end, renewal_time, usage_before)
@@ -88,26 +89,31 @@ module N8n
       raise Error, 'No previous credit top-up is available to renew from.' unless amount.positive?
 
       renewal_time = Time.current
+      reason = source.reason == 'manual_set' ? 'reset_to_manual_target' : 'early_renewal_topup'
       renewal = ActiveRecord::Base.transaction do
-        credits_after = N8n::AiQuota.add_credits!(
-          @account.id,
-          amount: amount,
-          actor_id: @actor&.id,
-          expires_in_days: credit_expiry_days,
-          note: 'Early renewal top-up'
-        )
-        create_credit_renewal(source, amount, credits_before, credits_after, renewal_time)
+        credits_after = if source.reason == 'manual_set'
+                          N8n::AiQuota.set_credits!(
+                            @account.id, target: amount, actor_id: @actor&.id,
+                                         note: 'Renewal reset to manual target'
+                          )
+                        else
+                          N8n::AiQuota.add_credits!(
+                            @account.id, amount: amount, actor_id: @actor&.id,
+                                         expires_in_days: credit_expiry_days, note: 'Early renewal top-up'
+                          )
+                        end
+        create_credit_renewal(source, amount, credits_before, credits_after, renewal_time, reason)
       end
       N8n::AiQuota.notify_status(@account.id, force: true)
       renewal
     end
 
-    def create_credit_renewal(source, amount, credits_before, credits_after, renewal_time)
+    def create_credit_renewal(source, amount, credits_before, credits_after, renewal_time, reason)
       N8nAiPackageRenewal.create!(
         account: @account,
         actor_id: @actor&.id,
         mode: N8n::AiQuota::MODE_CREDIT,
-        reason: 'early_renewal_topup',
+        reason: reason,
         credits_before: credits_before,
         top_up_amount: amount,
         credits_after: credits_after,
@@ -119,19 +125,20 @@ module N8n
     end
 
     def last_top_up
-      transaction = N8nAiCreditTransaction.where(account_id: @account.id, reason: 'grant')
-                                          .where('delta > 0')
-                                          .order(created_at: :desc, id: :desc)
-                                          .first
-      return transaction if transaction
+      manual_set = N8nAiCreditTransaction.where(account_id: @account.id, reason: 'manual_set')
+                                         .order(created_at: :desc, id: :desc).first
+      grant = N8nAiCreditTransaction.where(account_id: @account.id, reason: 'grant')
+                                    .where('delta > 0')
+                                    .order(created_at: :desc, id: :desc).first
+      return manual_set if manual_set && (!grant || manual_set.created_at >= grant.created_at)
 
-      N8nAiCreditLot.where(account_id: @account.id).where('amount > 0').order(created_at: :desc, id: :desc).first
+      grant
     end
 
     def source_amount(source)
       return 0 unless source
 
-      source.is_a?(N8nAiCreditTransaction) ? source.delta.to_i : source.amount.to_i
+      source.reason == 'manual_set' ? source.target_balance.to_i : source.delta.to_i
     end
 
     def credit_expiry_days

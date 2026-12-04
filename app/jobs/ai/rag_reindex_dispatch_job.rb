@@ -23,6 +23,13 @@ class Ai::RagReindexDispatchJob < ApplicationJob
       next unless enabled_sources?(account.id)
 
       N8nRagRun.expire_stale!(account.id, batch: false)
+      paused = N8nRagRun.paused.where(account_id: account.id).latest_first.first
+      if paused
+        next unless N8n::RagReindexQuota.available?(account.id)
+
+        Ai::RagIndexJob.perform_later(account.id, paused.id)
+        next
+      end
       next if N8nRagRun.running.exists?(account_id: account.id)
 
       last = N8nRagRun.where(account_id: account.id).latest_first.first

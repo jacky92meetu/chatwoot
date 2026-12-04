@@ -18,6 +18,18 @@ class N8n::RagIndexer
     raise Error.new('Account is suspended.', status: :forbidden) if @account.suspended?
 
     N8nRagRun.expire_stale!(@account.id, batch: batch_embeddings?)
+    paused = N8nRagRun.paused.where(account_id: @account.id).latest_first.first
+    if paused
+      unless N8n::RagReindexQuota.available?(@account.id)
+        raise Error.new('A RAG re-index is paused. Top up AI credits to resume it.', status: :too_many_requests)
+      end
+
+      paused.update!(status: 'running', paused_at: nil, pause_reason: nil,
+                     pending_pages: 0, pending_chunks: 0)
+      Ai::RagIndexJob.perform_later(@account.id, paused.id)
+      return paused
+    end
+
     ensure_ready!
     N8n::RagReindexQuota.check_for_run!(@account.id, crawlable_sources)
     run = create_run!

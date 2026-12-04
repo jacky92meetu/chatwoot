@@ -46,6 +46,14 @@ RSpec.describe N8n::AiQuota do
       expect(described_class.status(account.id)).to include(used: 2, remaining: 0, exhausted: true)
     end
 
+    it 'consumes multiple AI reply units atomically in cycle mode' do
+      create_limits('ai_replies_month' => 5)
+
+      expect(described_class.consume!(account.id, amount: 3)).to include(ok: true, used: 3, remaining: 2)
+      expect(described_class.consume!(account.id, amount: 3)).to include(ok: false)
+      expect(described_class.status(account.id)).to include(used: 3, remaining: 2)
+    end
+
     it 'uses the configured billing cycle day and timezone' do
       create_limits('ai_replies_month' => 10, 'billing_cycle_day' => 20, 'billing_timezone' => 'UTC')
 
@@ -123,6 +131,39 @@ RSpec.describe N8n::AiQuota do
       )
 
       expect(described_class.exhausted_message(account.id, 'hello')).to eq('No credits left, please contact the team.')
+    end
+  end
+
+  describe 'manual credit adjustments' do
+    before { create_limits('ai_quota_mode' => 'credit') }
+
+    it 'allows a negative balance and offsets debt before creating a new lot' do
+      described_class.add_credits!(account.id, amount: 10)
+      described_class.set_credits!(account.id, target: -5)
+
+      expect(described_class.status(account.id)).to include(remaining: -5, debt: 5, exhausted: true)
+      expect(N8nAiCreditLot.where(account_id: account.id).sum(:remaining)).to eq(0)
+
+      described_class.add_credits!(account.id, amount: 12)
+
+      expect(described_class.status(account.id)[:remaining]).to eq(7)
+      expect(N8nAiCreditLot.where(account_id: account.id).sum(:remaining)).to eq(7)
+      expect(N8nAiCreditTransaction.where(account_id: account.id, reason: 'manual_set').last.target_balance).to eq(-5)
+    end
+
+    it 'sets an exact balance and records a target even when unchanged' do
+      described_class.set_credits!(account.id, target: 25)
+      expect(described_class.status(account.id)[:remaining]).to eq(25)
+
+      described_class.set_credits!(account.id, target: 25)
+      expect(N8nAiCreditTransaction.where(account_id: account.id, reason: 'manual_set').last)
+        .to have_attributes(delta: 0, balance_after: 25, target_balance: 25)
+    end
+
+    it 'does not erase negative debt when expiring lots' do
+      described_class.set_credits!(account.id, target: -3)
+      expect(described_class.expire_account!(account.id)).to eq(0)
+      expect(described_class.status(account.id)[:remaining]).to eq(-3)
     end
   end
 

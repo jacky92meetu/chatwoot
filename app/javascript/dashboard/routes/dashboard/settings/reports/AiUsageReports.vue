@@ -51,102 +51,125 @@ const currentLimitLabel = computed(() => {
   );
 });
 
-const ragLimitLabel = computed(() => {
-  if (summary.value.rag_reindex_unlimited) {
-    return t('AI_USAGE_REPORTS.CARDS.UNLIMITED');
+const ragValueLabel = computed(() => {
+  if (summary.value.rag_reindex_paused) {
+    return t('AI_USAGE_REPORTS.CARDS.RAG_PAUSED', {
+      count: formatNumber(summary.value.rag_reindex_pending_pages),
+    });
   }
-  if (
-    summary.value.rag_reindex_limit === null ||
-    summary.value.rag_reindex_limit === undefined
-  ) {
-    return t('AI_USAGE_REPORTS.EMPTY_VALUE');
+  if (isCreditMode.value) {
+    return t('AI_USAGE_REPORTS.CARDS.RAG_TOKENS_VALUE', {
+      tokens: formatNumber(summary.value.rag_reindex_tokens_used),
+      credits: formatNumber(summary.value.rag_reindex_credits_used),
+    });
   }
-  return `${formatNumber(summary.value.rag_reindex_remaining)} / ${formatNumber(summary.value.rag_reindex_limit)}`;
+  return t('AI_USAGE_REPORTS.CARDS.RAG_TOKENS_VALUE_CYCLE', {
+    tokens: formatNumber(summary.value.rag_reindex_tokens_used),
+  });
 });
 
-const summaryCards = computed(() => [
-  {
-    key: 'replies',
-    label: t('AI_USAGE_REPORTS.CARDS.AI_REPLIES'),
-    value: formatNumber(summary.value.ai_replies),
-  },
-  {
-    key: 'used',
-    label: t('AI_USAGE_REPORTS.CARDS.CREDITS_USED'),
-    value: formatNumber(summary.value.credits_used),
-  },
-  {
-    key: 'granted',
-    label: t('AI_USAGE_REPORTS.CARDS.CREDITS_GRANTED'),
-    value: formatNumber(summary.value.credits_granted),
-  },
-  {
-    key: 'expired',
-    label: t('AI_USAGE_REPORTS.CARDS.CREDITS_EXPIRED'),
-    value: formatNumber(summary.value.credits_expired),
-  },
-  {
-    key: 'balance',
-    label: isCreditMode.value
-      ? t('AI_USAGE_REPORTS.CARDS.CREDIT_BALANCE')
-      : t('AI_USAGE_REPORTS.CARDS.CYCLE_REMAINING'),
-    value: isCreditMode.value
-      ? formatNumber(summary.value.credit_balance)
-      : currentLimitLabel.value,
-  },
-  {
-    key: 'rag',
-    label: isCreditMode.value
-      ? t('AI_USAGE_REPORTS.CARDS.RAG_CREDITS_USED')
-      : t('AI_USAGE_REPORTS.CARDS.RAG_REINDEX'),
-    value: isCreditMode.value
-      ? formatNumber(summary.value.rag_reindex_credits_used)
-      : ragLimitLabel.value,
-  },
-  {
-    key: 'reset',
-    label: isCreditMode.value
-      ? t('AI_USAGE_REPORTS.CARDS.NEXT_EXPIRY')
-      : t('AI_USAGE_REPORTS.CARDS.NEXT_RESET'),
-    value: formatDate(
-      isCreditMode.value ? summary.value.expires_at : summary.value.reset_at
-    ),
-  },
-]);
+const summaryCards = computed(() => {
+  const cards = [
+    {
+      key: 'replies',
+      label: t('AI_USAGE_REPORTS.CARDS.AI_REPLIES'),
+      value: formatNumber(summary.value.ai_replies),
+    },
+  ];
 
-const chartData = computed(() => ({
-  categories: series.value.map(item => item.date),
-  series: [
+  if (isCreditMode.value) {
+    cards.push(
+      {
+        key: 'used',
+        label: t('AI_USAGE_REPORTS.CARDS.CREDITS_USED'),
+        value: formatNumber(summary.value.credits_used),
+      },
+      {
+        key: 'granted',
+        label: t('AI_USAGE_REPORTS.CARDS.CREDITS_GRANTED'),
+        value: formatNumber(summary.value.credits_granted),
+      },
+      {
+        key: 'expired',
+        label: t('AI_USAGE_REPORTS.CARDS.CREDITS_EXPIRED'),
+        value: formatNumber(summary.value.credits_expired),
+      },
+      {
+        key: 'balance',
+        label: t('AI_USAGE_REPORTS.CARDS.CREDIT_BALANCE'),
+        value: formatNumber(summary.value.credit_balance),
+      }
+    );
+  } else {
+    cards.push({
+      key: 'balance',
+      label: t('AI_USAGE_REPORTS.CARDS.CYCLE_REMAINING'),
+      value: currentLimitLabel.value,
+    });
+  }
+
+  cards.push(
+    {
+      key: 'rag',
+      label: t('AI_USAGE_REPORTS.CARDS.RAG_TOKENS'),
+      value: ragValueLabel.value,
+    },
+    {
+      key: 'reset',
+      label: isCreditMode.value
+        ? t('AI_USAGE_REPORTS.CARDS.NEXT_EXPIRY')
+        : t('AI_USAGE_REPORTS.CARDS.NEXT_RESET'),
+      value: formatDate(
+        isCreditMode.value ? summary.value.expires_at : summary.value.reset_at
+      ),
+    }
+  );
+
+  return cards;
+});
+
+const chartData = computed(() => {
+  const chartSeries = [
     {
       id: 'replies',
       label: t('AI_USAGE_REPORTS.CHART.REPLIES'),
       color: 'rgb(var(--blue-9))',
       data: series.value.map(item => item.replies),
     },
-    {
+  ];
+
+  if (isCreditMode.value) {
+    chartSeries.push({
       id: 'credits_used',
       label: t('AI_USAGE_REPORTS.CHART.CREDITS_USED'),
       color: 'rgb(var(--amber-9))',
       data: series.value.map(item => item.credits_used),
-    },
-    {
-      id: 'rag_reindex_attempts',
-      label: t('AI_USAGE_REPORTS.CHART.RAG_REINDEX_ATTEMPTS'),
-      color: 'rgb(var(--teal-9))',
-      data: series.value.map(item => item.rag_reindex_attempts || 0),
-    },
-  ],
-}));
+    });
+  }
+
+  chartSeries.push({
+    id: 'rag_reindex_tokens',
+    label: t('AI_USAGE_REPORTS.CHART.RAG_REINDEX_TOKENS'),
+    color: 'rgb(var(--teal-9))',
+    data: series.value.map(item => item.rag_reindex_tokens || 0),
+  });
+
+  return {
+    categories: series.value.map(item => item.date),
+    series: chartSeries,
+  };
+});
 
 const hasChartData = computed(() =>
   series.value.some(
     item =>
       item.replies > 0 ||
-      item.credits_used > 0 ||
-      item.credits_granted > 0 ||
-      item.credits_expired > 0 ||
-      item.rag_reindex_attempts > 0 ||
-      item.rag_reindex_credits_used > 0
+      item.rag_reindex_tokens > 0 ||
+      (isCreditMode.value &&
+        (item.credits_used > 0 ||
+          item.credits_granted > 0 ||
+          item.credits_expired > 0 ||
+          item.rag_reindex_credits_used > 0))
   )
 );
 
@@ -230,7 +253,7 @@ const onFilterChange = ({
       </div>
 
       <div
-        v-if="report.periods.length > 0"
+        v-if="!isCreditMode && report.periods.length > 0"
         class="p-4 border rounded-xl border-n-weak bg-n-solid-1"
       >
         <p class="mb-3 text-sm font-medium text-n-slate-12">
@@ -257,12 +280,6 @@ const onFilterChange = ({
                 </th>
                 <th class="pb-2 font-medium text-right">
                   {{ t('AI_USAGE_REPORTS.PERIODS.RAG_USED') }}
-                </th>
-                <th class="pb-2 font-medium text-right">
-                  {{ t('AI_USAGE_REPORTS.PERIODS.RAG_LIMIT') }}
-                </th>
-                <th class="pb-2 font-medium text-right">
-                  {{ t('AI_USAGE_REPORTS.PERIODS.RAG_REMAINING') }}
                 </th>
               </tr>
             </thead>
@@ -292,20 +309,6 @@ const onFilterChange = ({
                 <td class="py-2 text-right">
                   {{ formatNumber(period.rag_reindex_used) }}
                 </td>
-                <td class="py-2 text-right">
-                  {{
-                    period.rag_reindex_limit
-                      ? formatNumber(period.rag_reindex_limit)
-                      : t('AI_USAGE_REPORTS.CARDS.UNLIMITED')
-                  }}
-                </td>
-                <td class="py-2 text-right">
-                  {{
-                    period.rag_reindex_remaining === null
-                      ? '—'
-                      : formatNumber(period.rag_reindex_remaining)
-                  }}
-                </td>
               </tr>
             </tbody>
           </table>
@@ -313,7 +316,7 @@ const onFilterChange = ({
       </div>
 
       <div
-        v-if="report.transactions.length > 0"
+        v-if="isCreditMode && report.transactions.length > 0"
         class="p-4 border rounded-xl border-n-weak bg-n-solid-1"
       >
         <p class="mb-3 text-sm font-medium text-n-slate-12">
@@ -370,8 +373,9 @@ const onFilterChange = ({
 
       <div
         v-if="
-          report.periods.length === 0 &&
-          report.transactions.length === 0 &&
+          (isCreditMode
+            ? report.transactions.length === 0
+            : report.periods.length === 0) &&
           series.length === 0
         "
         class="py-10 text-center text-n-slate-11"

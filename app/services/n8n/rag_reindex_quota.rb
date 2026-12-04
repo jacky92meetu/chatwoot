@@ -1,109 +1,180 @@
 module N8n
-  # Meters RAG re-index attempts as a total-per-cycle counter or as AI credits
-  # charged per source. A run consumes units before crawling, even when no page
-  # content changes, because the crawler/worker work has already started.
+  # Shared RAG embedding token meter. Website/URL re-indexes and uploaded files
+  # both add tokens to the same account bucket. Every complete 100K tokens
+  # consumes one AI reply/credit from the shared AI quota.
   class RagReindexQuota
-    KEY = 'rag_reindex_attempts'.freeze
-    DEFAULT_CREDIT_COST = 1
+    KEY = 'rag_reindex_tokens_per_credit'.freeze
+    DEFAULT_TOKENS_PER_CREDIT = 100_000
 
     class << self
       def status(account_id)
-        config = config_for(account_id)
-        credit_mode?(account_id) ? credit_status(account_id, config) : cycle_status(account_id, config)
+        bucket = bucket_for(account_id)
+        ai = N8n::AiQuota.status(account_id)
+        paused = paused_run(account_id)
+        per_credit = tokens_per_credit(account_id)
+        {
+          enabled: ai[:enabled], mode: ai[:mode],
+          unit: ai[:mode] == N8n::AiQuota::MODE_CREDIT ? 'credits' : 'ai_replies',
+          tokens_per_credit: per_credit,
+          tokens_used: bucket.tokens_used.to_i,
+          credits_used: bucket.credits_charged.to_i,
+          credits_due: bucket.tokens_used.to_i / per_credit,
+          pending_tokens: bucket.tokens_used.to_i % per_credit,
+          tokens_until_next_credit: per_credit - (bucket.tokens_used.to_i % per_credit),
+          used: bucket.credits_charged.to_i,
+          limit: ai[:limit], remaining: ai[:remaining], unlimited: ai[:unlimited],
+          period_start: bucket.period_start&.iso8601, period_end: ai[:period_end],
+          paused: paused.present?, pause_reason: paused&.pause_reason,
+          pending_pages: paused&.pending_pages.to_i, pending_chunks: paused&.pending_chunks.to_i
+        }
       end
 
-      def check_for_run!(account_id, sources)
-        sources = normalize_sources(sources)
-        return true if sources.empty?
-        return check_credit!(account_id, sources.length) if credit_mode?(account_id)
-
-        check_cycle!(account_id, sources.length)
+      def tokens_per_credit(account_id)
+        value = N8n::Limits.setting_values(account_id)[KEY].to_i
+        value.positive? ? value : DEFAULT_TOKENS_PER_CREDIT
       end
 
-      def consume_for_run!(account_id:, run:, sources:)
-        sources = normalize_sources(sources).reject { |source| usage_exists?(account_id, run, source) }
-        return [] if sources.empty?
+      def available?(account_id)
+        ai = N8n::AiQuota.status(account_id)
+        return false unless ai[:enabled]
 
-        check_for_run!(account_id, sources)
-        mode = mode_for(account_id)
-        period = mode == N8n::AiQuota::MODE_CYCLE ? period_start(account_id) : nil
-        created = []
-        ActiveRecord::Base.transaction do
-          sources.each { |source| created << create_usage!(account_id, run, source, mode, period) }
+        ai[:unlimited] || ai[:remaining].to_i.positive?
+      end
+
+      def check_for_run!(account_id, _sources = nil)
+        if paused_run(account_id)
+          raise N8n::Limits::LimitError,
+                'A RAG re-index is paused while waiting for AI credits. Add credits to resume it.'
         end
-        N8n::AiQuota.notify_status(account_id) if mode == N8n::AiQuota::MODE_CYCLE && created.any?
-        created
+        return true if available?(account_id)
+
+        raise N8n::Limits::LimitError, 'Not enough AI credits for RAG re-indexing. Please top up and try again.'
+      end
+
+      # Creates one usage row per source without charging. Charging is based on
+      # actual embedding tokens after each successful save.
+      def consume_for_run!(account_id:, run:, sources:)
+        ensure_usage_rows!(account_id, run, sources)
+      end
+
+      def ensure_usage_rows!(account_id, run, sources)
+        mode = N8n::AiQuota.mode_for(account_id)
+        period = mode == N8n::AiQuota::MODE_CYCLE ? current_period_start(account_id) : nil
+        normalize_sources(sources).map do |source|
+          N8nRagReindexUsage.find_or_create_by!(
+            account_id: account_id, hub_config_id: source[:hub_config_id], run_id: run.id
+          ) do |usage|
+            usage.source_key = source[:source_key]
+            usage.mode = mode
+            usage.source_type = 'reindex'
+            usage.period_start = period
+          end
+        end
+      end
+
+      def record_tokens!(account_id:, tokens:, usage:, embedding_calls: 1, provider_cost_usd: nil)
+        tokens = tokens.to_i
+        return { ok: true, charged: 0 } unless tokens.positive?
+
+        result = nil
+        ActiveRecord::Base.transaction do
+          bucket = locked_bucket_for(account_id)
+          bucket.update!(tokens_used: bucket.tokens_used.to_i + tokens)
+          usage.update!(
+            input_tokens: usage.input_tokens.to_i + tokens,
+            embedding_calls: usage.embedding_calls.to_i + embedding_calls.to_i,
+            provider_cost_usd: usage.provider_cost_usd.to_d + provider_cost_usd.to_d
+          )
+          result = charge_completed_blocks!(account_id, bucket, usage)
+          result = result.merge(
+            tokens_used: bucket.tokens_used.to_i,
+            credits_due: bucket.tokens_used.to_i / tokens_per_credit(account_id),
+            pending_tokens: bucket.tokens_used.to_i % tokens_per_credit(account_id)
+          )
+        end
+        result
+      end
+
+      def file_usage_for(account_id, hub_config, source_key)
+        mode = N8n::AiQuota.mode_for(account_id)
+        N8nRagReindexUsage.create!(
+          account_id: account_id, hub_config_id: hub_config.id, run_id: nil,
+          source_key: source_key, source_type: 'file', mode: mode,
+          period_start: mode == N8n::AiQuota::MODE_CYCLE ? current_period_start(account_id) : nil
+        )
+      end
+
+      def settle!(account_id)
+        result = nil
+        ActiveRecord::Base.transaction do
+          bucket = locked_bucket_for(account_id)
+          result = charge_completed_blocks!(account_id, bucket, nil)
+        end
+        result
+      end
+
+      def reset_cycle!(account_id)
+        key, period = bucket_key_for(account_id)
+        bucket = N8nRagEmbeddingBucket.find_or_create_by!(account_id: account_id, bucket_key: key) do |row|
+          row.period_start = period
+        end
+        bucket.update!(tokens_used: 0, credits_charged: 0)
+        bucket.charges.delete_all
       end
 
       private
 
-      def config_for(account_id)
-        value = positive_integer(N8n::Limits.setting_values(account_id)[KEY])
-        { limit: value, credit_cost: value || DEFAULT_CREDIT_COST }
-      end
+      def charge_completed_blocks!(account_id, bucket, usage)
+        per_credit = tokens_per_credit(account_id)
+        credits_due = bucket.tokens_used.to_i / per_credit
+        new_credits = credits_due - bucket.credits_charged.to_i
+        return { ok: true, charged: 0, credits_charged: bucket.credits_charged.to_i } unless new_credits.positive?
 
-      def mode_for(account_id)
-        N8n::AiQuota.mode_for(account_id)
-      end
-
-      def credit_mode?(account_id)
-        mode_for(account_id) == N8n::AiQuota::MODE_CREDIT
-      end
-
-      def check_cycle!(account_id, source_count)
-        limit = config_for(account_id)[:limit]
-        return true unless limit
-
-        used = cycle_used(account_id)
-        return true if used + source_count <= limit
-
-        raise N8n::Limits::LimitError,
-              "RAG re-index attempt limit exceeded (#{used + source_count}/#{limit}; this run needs #{source_count})."
-      end
-
-      def check_credit!(account_id, source_count)
-        needed = config_for(account_id)[:credit_cost] * source_count
-        balance = N8n::AiQuota.status(account_id)[:remaining].to_i
-        return true if balance >= needed
-
-        raise N8n::Limits::LimitError,
-              "Not enough AI credits for RAG re-index (#{needed} required, #{balance} available)."
-      end
-
-      def create_usage!(account_id, run, source, mode, period)
-        cost = mode == N8n::AiQuota::MODE_CREDIT ? config_for(account_id)[:credit_cost] : 0
-        usage = N8nRagReindexUsage.create!(
-          account_id: account_id,
-          hub_config_id: source[:hub_config_id],
-          source_key: source[:source_key],
-          run_id: run.id,
-          mode: mode,
-          credits_charged: cost,
-          period_start: period
-        )
-        charge_credits!(account_id, usage, cost) if mode == N8n::AiQuota::MODE_CREDIT
-        usage
-      end
-
-      def charge_credits!(account_id, usage, cost)
+        charge = N8nRagEmbeddingCharge.find_or_create_by!(bucket_id: bucket.id, block_number: credits_due) do |row|
+          row.account_id = account_id
+          row.credits = 0
+        end
         result = N8n::AiQuota.consume!(
-          account_id,
-          reference: { type: 'rag_reindex_usage', id: usage.id },
-          amount: cost,
-          reason: 'rag_reindex'
+          account_id, amount: new_credits, reason: 'rag_reindex',
+                      reference: { type: 'rag_embedding_charge', id: charge.id }
         )
-        return if result[:ok]
+        return { ok: false, charged: 0, credits_charged: bucket.credits_charged.to_i } unless result[:ok]
 
-        raise N8n::Limits::LimitError,
-              "Not enough AI credits for RAG re-index (needed #{cost}). Please top up and try again."
+        charge.update!(credits: new_credits)
+        bucket.update!(credits_charged: credits_due)
+        usage&.update!(credits_charged: usage.credits_charged.to_i + new_credits)
+        { ok: true, charged: new_credits, credits_charged: credits_due }
       end
 
-      def usage_exists?(account_id, run, source)
-        N8nRagReindexUsage.exists?(
-          account_id: account_id,
-          hub_config_id: source[:hub_config_id],
-          run_id: run.id
-        )
+      def paused_run(account_id)
+        N8nRagRun.paused.where(account_id: account_id).latest_first.first
+      end
+
+      def bucket_for(account_id)
+        key, period = bucket_key_for(account_id)
+        N8nRagEmbeddingBucket.find_or_create_by!(account_id: account_id, bucket_key: key) do |bucket|
+          bucket.period_start = period
+        end
+      rescue ActiveRecord::RecordNotUnique
+        N8nRagEmbeddingBucket.find_by!(account_id: account_id, bucket_key: key)
+      end
+
+      def locked_bucket_for(account_id)
+        bucket = bucket_for(account_id)
+        N8nRagEmbeddingBucket.lock.find(bucket.id)
+      end
+
+      def bucket_key_for(account_id)
+        ai = N8n::AiQuota.status(account_id)
+        return ['credit', nil] if ai[:mode] == N8n::AiQuota::MODE_CREDIT
+
+        start = ai[:period_start] && Time.zone.parse(ai[:period_start].to_s)
+        ["cycle:#{start&.iso8601 || 'unknown'}", start]
+      end
+
+      def current_period_start(account_id)
+        value = N8n::AiQuota.status(account_id)[:period_start]
+        value && Time.zone.parse(value.to_s)
       end
 
       def normalize_sources(sources)
@@ -115,48 +186,6 @@ module N8n
           { hub_config_id: id, source_key: (data['source_key'].presence || id).to_s }
         end
         normalized.uniq { |source| source[:hub_config_id] }
-      end
-
-      def cycle_used(account_id)
-        period = period_start(account_id)
-        return 0 unless period
-
-        scope = N8nRagReindexUsage.where(account_id: account_id, period_start: period)
-        renewal = N8nAiPackageRenewal.latest_for(account_id, period_start: period)
-        scope = scope.where('created_at > ?', renewal.renewed_at) if renewal
-        scope.count
-      end
-
-      def period_start(account_id)
-        value = N8n::AiQuota.status(account_id)[:period_start]
-        value && Time.zone.parse(value)
-      end
-
-      def cycle_status(account_id, config)
-        quota = N8n::AiQuota.status(account_id)
-        period = quota[:period_start] && Time.zone.parse(quota[:period_start])
-        used = cycle_used(account_id)
-        limit = config[:limit]
-        {
-          enabled: true, mode: N8n::AiQuota::MODE_CYCLE, used: used, limit: limit,
-          remaining: limit ? [limit - used, 0].max : nil, unlimited: limit.nil?,
-          period_start: period&.iso8601, period_end: quota[:period_end]
-        }
-      end
-
-      def credit_status(account_id, config)
-        balance = N8n::AiQuota.status(account_id)[:remaining].to_i
-        cost = config[:credit_cost]
-        {
-          enabled: true, mode: N8n::AiQuota::MODE_CREDIT, used: nil, limit: nil,
-          remaining: balance, balance: balance, credit_cost: cost,
-          available_attempts: balance / cost, unlimited: false
-        }
-      end
-
-      def positive_integer(value)
-        number = value.to_i
-        number.positive? ? number : nil
       end
     end
   end

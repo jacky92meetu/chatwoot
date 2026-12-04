@@ -4,132 +4,104 @@ RSpec.describe N8n::RagReindexQuota do
   let(:account) { create(:account) }
   let!(:source) do
     N8nHubConfig.create!(
-      account: account,
-      config_type: 'rag_site',
-      name: 'main_site',
+      account: account, config_type: 'rag_site', name: 'main_site',
       default_value: { 'type' => 'rag_site', 'url' => 'https://example.com', 'enabled' => true },
       is_active: true
     )
   end
-  let!(:second_source) do
-    N8nHubConfig.create!(
-      account: account,
-      config_type: 'rag_site',
-      name: 'second_site',
-      default_value: { 'type' => 'rag_site', 'url' => 'https://example.org', 'enabled' => true },
-      is_active: true
-    )
-  end
   let(:sources) { [{ hub_config_id: source.id, source_key: 'https://example.com' }] }
+  let(:run) { N8nRagRun.create!(account: account, status: 'running', started_at: Time.current) }
 
   before do
     N8nTenantRoute.create!(
-      account_id: account.id,
-      chatwoot_api_workflow_id: SecureRandom.uuid,
-      bot_api_token: 'bot-token',
-      agent_api_token: 'agent-token',
-      chatwoot_base_url: 'http://chatwoot:3000',
-      is_active: true
+      account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid,
+      bot_api_token: 'bot-token', agent_api_token: 'agent-token',
+      chatwoot_base_url: 'http://chatwoot:3000', is_active: true
     )
     allow(N8n::AiQuota).to receive(:broadcast)
   end
 
   def create_limits(values)
     N8nHubConfig.create!(
-      account_id: account.id,
-      config_type: 'setting',
-      name: 'package_limit',
+      account_id: account.id, config_type: 'setting', name: 'package_limit',
       default_value: { 'name' => 'package_limit', 'type' => 'setting', 'value' => values }
     )
   end
 
-  def create_run
-    N8nRagRun.create!(
-      account: account,
-      status: 'success',
-      started_at: Time.current,
-      finished_at: Time.current
-    )
+  def usage
+    described_class.ensure_usage_rows!(account.id, run, sources).first
   end
 
-  describe 'cycle mode' do
-    it 'limits total attempts across sources, not attempts per source' do
-      create_limits('rag_reindex_attempts' => 2)
-      first_run = create_run
-      second_run = create_run
-
-      described_class.consume_for_run!(account_id: account.id, run: first_run, sources: sources)
-      described_class.consume_for_run!(account_id: account.id, run: second_run, sources: sources)
-
-      expect(described_class.status(account.id)).to include(
-        mode: 'cycle', used: 2, limit: 2, remaining: 0, unlimited: false
-      )
-      expect do
-        described_class.consume_for_run!(account_id: account.id, run: create_run, sources: sources)
-      end.to raise_error(N8n::Limits::LimitError, /attempt limit exceeded/)
-    end
-
-    it 'allows unlimited attempts when the field is empty' do
-      2.times do
-        described_class.consume_for_run!(account_id: account.id, run: create_run, sources: sources)
-      end
-
-      expect(described_class.status(account.id)).to include(
-        mode: 'cycle', unlimited: true, remaining: nil
-      )
-    end
-
-    it 'counts every source in one run against the total' do
-      create_limits('rag_reindex_attempts' => 2)
-      both_sources = [
-        sources.first,
-        { hub_config_id: second_source.id, source_key: 'https://example.org' }
-      ]
-
-      described_class.consume_for_run!(account_id: account.id, run: create_run, sources: both_sources)
-
-      expect(described_class.status(account.id)).to include(used: 2, limit: 2, remaining: 0)
-    end
-  end
-
-  describe 'credit mode' do
+  describe 'shared cycle bucket' do
     before do
-      create_limits('ai_quota_mode' => 'credit', 'rag_reindex_attempts' => 2)
+      create_limits('ai_quota_mode' => 'cycle', 'ai_replies_month' => 10)
+    end
+
+    it 'does not charge until cumulative tokens reach 100K' do
+      expect(described_class.record_tokens!(account_id: account.id, tokens: 99_999, usage: usage))
+        .to include(ok: true, charged: 0)
+      expect(described_class.status(account.id)).to include(
+        tokens_used: 99_999, credits_used: 0, pending_tokens: 99_999, paused: false
+      )
+
+      expect(described_class.record_tokens!(account_id: account.id, tokens: 1, usage: usage))
+        .to include(ok: true, charged: 1)
+      expect(described_class.status(account.id)).to include(
+        tokens_used: 100_000, credits_used: 1, pending_tokens: 0
+      )
+      expect(N8n::AiQuota.status(account.id)[:used]).to eq(1)
+    end
+
+    it 'charges one additional block at 200K and resets only at cycle renewal' do
+      described_class.record_tokens!(account_id: account.id, tokens: 100_000, usage: usage)
+      described_class.record_tokens!(account_id: account.id, tokens: 100_000, usage: usage)
+
+      expect(described_class.status(account.id)).to include(tokens_used: 200_000, credits_used: 2)
+      expect(N8n::AiQuota.status(account.id)[:used]).to eq(2)
+
+      described_class.reset_cycle!(account.id)
+      expect(described_class.status(account.id)).to include(tokens_used: 0, credits_used: 0)
+
+      expect(described_class.record_tokens!(account_id: account.id, tokens: 100_000, usage: usage))
+        .to include(ok: true, charged: 1)
+    end
+  end
+
+  describe 'shared credit bucket' do
+    before do
+      create_limits('ai_quota_mode' => 'credit')
       N8n::AiQuota.add_credits!(account.id, amount: 5)
     end
 
-    it 'deducts the configured credit cost per source attempt' do
-      run = create_run
+    it 'charges one credit per completed 100K block' do
+      described_class.record_tokens!(account_id: account.id, tokens: 100_000, usage: usage)
 
-      described_class.consume_for_run!(account_id: account.id, run: run, sources: sources)
-
-      expect(N8nRagReindexUsage.last).to have_attributes(
-        credits_charged: 2, mode: 'credit', run_id: run.id
-      )
-      expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(3)
-      expect(N8nAiCreditTransaction.where(account_id: account.id, reason: 'rag_reindex').count).to eq(1)
+      expect(described_class.status(account.id)).to include(credits_used: 1, pending_tokens: 0)
+      expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(4)
     end
 
-    it 'does not double-charge when the same run is retried' do
-      run = create_run
+    it 'keeps tokens pending when credits are unavailable and settles later' do
+      N8n::AiQuota.consume!(account.id, amount: 5)
 
-      2.times do
-        described_class.consume_for_run!(account_id: account.id, run: run, sources: sources)
-      end
+      result = described_class.record_tokens!(account_id: account.id, tokens: 100_000, usage: usage)
+      expect(result).to include(ok: false)
+      expect(described_class.status(account.id)).to include(tokens_used: 100_000, paused: false)
 
-      expect(N8nRagReindexUsage.where(account_id: account.id, run_id: run.id).count).to eq(1)
-      expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(3)
+      N8n::AiQuota.add_credits!(account.id, amount: 1)
+      expect(described_class.settle!(account.id)).to include(ok: true, charged: 1)
+      expect(described_class.status(account.id)).to include(credits_used: 1)
     end
+  end
 
-    it 'rejects the run before creating usage when credits are insufficient' do
-      N8nAiCreditAccount.find_by(account_id: account.id).update!(balance: 1)
-      N8nAiCreditLot.where(account_id: account.id).find_each { |lot| lot.update!(remaining: 0) }
+  it 'records uploaded file tokens in the same bucket' do
+    create_limits('ai_quota_mode' => 'credit')
+    N8n::AiQuota.add_credits!(account.id, amount: 1)
+    file_usage = described_class.file_usage_for(account.id, source, 'file://example')
 
-      expect do
-        described_class.consume_for_run!(account_id: account.id, run: create_run, sources: sources)
-      end.to raise_error(N8n::Limits::LimitError, /Not enough AI credits/)
+    described_class.record_tokens!(account_id: account.id, tokens: 100_000, usage: file_usage)
 
-      expect(N8nRagReindexUsage.where(account_id: account.id).count).to eq(0)
-    end
+    expect(file_usage.reload).to have_attributes(input_tokens: 100_000, credits_charged: 1,
+                                                 source_type: 'file')
+    expect(described_class.status(account.id)[:credits_used]).to eq(1)
   end
 end

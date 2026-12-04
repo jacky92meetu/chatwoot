@@ -39,19 +39,24 @@ class V2::Reports::AiUsageBuilder
       period_end: current_status[:period_end],
       reset_at: current_status[:reset_at],
       expires_at: current_status[:expires_at],
-      rag_reindex_used: rag_status[:used].to_i,
-      rag_reindex_limit: rag_status[:limit],
-      rag_reindex_remaining: rag_status[:remaining],
+      rag_reindex_used: rag_status[:credits_used].to_i,
+      rag_reindex_limit: nil,
+      rag_reindex_remaining: nil,
       rag_reindex_unlimited: rag_status[:unlimited],
       rag_reindex_period_start: rag_status[:period_start],
       rag_reindex_period_end: rag_status[:period_end],
-      rag_reindex_credits_used: series.sum { |row| row[:rag_reindex_credits_used].to_i }
+      rag_reindex_credits_used: series.sum { |row| row[:rag_reindex_credits_used].to_i },
+      rag_reindex_tokens_used: series.sum { |row| row[:rag_reindex_tokens].to_i },
+      rag_reindex_paused: rag_status[:paused],
+      rag_reindex_pending_pages: rag_status[:pending_pages].to_i,
+      rag_reindex_pending_chunks: rag_status[:pending_chunks].to_i,
+      rag_tokens_per_credit: rag_status[:tokens_per_credit]
     }
   end
 
   def series
     @series ||= begin
-      buckets = (reply_rows.keys | credit_rows.keys | rag_attempt_rows.keys).sort
+      buckets = (reply_rows.keys | credit_rows.keys | rag_token_rows.keys).sort
       buckets.map do |bucket|
         {
           date: bucket,
@@ -60,7 +65,7 @@ class V2::Reports::AiUsageBuilder
           credits_granted: credit_rows.dig(bucket, :granted).to_i,
           credits_expired: credit_rows.dig(bucket, :expired).to_i,
           rag_reindex_credits_used: credit_rows.dig(bucket, :rag_used).to_i,
-          rag_reindex_attempts: rag_attempt_rows.fetch(bucket, 0)
+          rag_reindex_tokens: rag_token_rows.fetch(bucket, 0)
         }
       end
     end
@@ -115,9 +120,9 @@ class V2::Reports::AiUsageBuilder
 
   def periods
     rag_by_period = N8nRagReindexUsage.where(account_id: account.id)
-                                      .where('period_start >= ? AND period_start < ?', since_time, until_time)
+                                      .where('created_at >= ? AND created_at < ?', since_time, until_time)
                                       .group(:period_start)
-                                      .count
+                                      .sum(:input_tokens)
 
     N8nAiUsagePeriod.where(account_id: account.id)
                     .where('period_end > ? AND period_start < ?', since_time, until_time)
@@ -125,7 +130,6 @@ class V2::Reports::AiUsageBuilder
                     .limit(24)
                     .map do |period|
       rag_used = rag_by_period[period.period_start].to_i
-      rag_limit = rag_status[:limit]
       {
         period_start: period.period_start.iso8601,
         period_end: period.period_end.iso8601,
@@ -133,8 +137,8 @@ class V2::Reports::AiUsageBuilder
         limit: current_status[:limit],
         remaining: current_status[:limit] ? [current_status[:limit] - period.used, 0].max : nil,
         rag_reindex_used: rag_used,
-        rag_reindex_limit: rag_limit,
-        rag_reindex_remaining: rag_limit ? [rag_limit - rag_used, 0].max : nil
+        rag_reindex_limit: nil,
+        rag_reindex_remaining: nil
       }
     end
   end
@@ -158,14 +162,14 @@ class V2::Reports::AiUsageBuilder
     end
   end
 
-  def rag_attempt_rows
-    return @rag_attempt_rows if defined?(@rag_attempt_rows)
+  def rag_token_rows
+    return @rag_token_rows if defined?(@rag_token_rows)
 
-    @rag_attempt_rows = rows_to_hash(
+    @rag_token_rows = rows_to_hash(
       connection.select_all(
         sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time, offset_minutes: timezone_offset_minutes)
           SELECT to_char(date_trunc('#{group_by}', created_at + make_interval(mins => :offset_minutes)), 'YYYY-MM-DD') AS bucket,
-                 count(*) AS count
+                 COALESCE(SUM(input_tokens), 0) AS tokens
           FROM n8n_rag_reindex_usages
           WHERE account_id = :account_id
             AND created_at >= :since
@@ -174,7 +178,7 @@ class V2::Reports::AiUsageBuilder
           ORDER BY 1
         SQL
       )
-    ) { |row| [row['bucket'], row['count'].to_i] }
+    ) { |row| [row['bucket'], row['tokens'].to_i] }
   end
 
   def rag_status

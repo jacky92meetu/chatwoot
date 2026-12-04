@@ -10,7 +10,6 @@ module N8n
       'spoke_imports' => 'OpenAPI/Swagger imports',
       'rag_sources' => 'Knowledge base sources',
       'rag_pages' => 'Indexed pages',
-      'rag_reindex_attempts' => 'RAG re-index attempts / cycle',
       'ai_replies_month' => 'AI replies / month'
     }.freeze
 
@@ -32,7 +31,6 @@ module N8n
       when 'rag_sources' then N8nHubConfig.where(account_id: account_id, config_type: 'rag_site').count
       when 'rag_pages' then rag_pages_used(account_id)
       when 'ai_replies_month' then N8n::AiQuota.cycle_used_for(account_id)
-      when 'rag_reindex_attempts' then rag_reindex_used(account_id)
       else 0
       end
     end
@@ -45,16 +43,11 @@ module N8n
       ).to_i
     end
 
-    def self.rag_reindex_used(account_id)
-      N8n::RagReindexQuota.status(account_id)[:used].to_i
-    end
-
     def self.status(account_id)
       quota = N8n::AiQuota.status(account_id)
       used = KEYS.keys.index_with { |key| key == 'ai_replies_month' ? quota[:used].to_i : usage_for(account_id, key) }
       KEYS.map do |key, label|
         next ai_replies_status(quota) if key == 'ai_replies_month'
-        next rag_reindex_status(account_id) if key == 'rag_reindex_attempts'
 
         limit = limit_for(account_id, key)
         {
@@ -73,23 +66,6 @@ module N8n
         { key: 'ai_replies_month', label: KEYS['ai_replies_month'], used: quota[:used].to_i, limit: quota[:limit],
           remaining: quota[:remaining], unlimited: quota[:unlimited], mode: 'cycle', reset_at: quota[:reset_at] }
       end
-    end
-
-    def self.rag_reindex_status(account_id)
-      quota = N8n::RagReindexQuota.status(account_id)
-      label = quota[:mode] == N8n::AiQuota::MODE_CREDIT ? 'RAG re-index credits' : KEYS['rag_reindex_attempts']
-      {
-        key: 'rag_reindex_attempts',
-        label: label,
-        used: quota[:used],
-        limit: quota[:limit],
-        remaining: quota[:remaining],
-        unlimited: quota[:unlimited],
-        mode: quota[:mode],
-        credit_cost: quota[:credit_cost],
-        available_attempts: quota[:available_attempts],
-        reset_at: quota[:period_end]
-      }
     end
 
     def self.present?(account_id)

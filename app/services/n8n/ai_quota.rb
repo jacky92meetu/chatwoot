@@ -34,7 +34,7 @@ module N8n
 
         amount = normalized_amount(amount)
         reason = normalized_reason(reason)
-        config[:mode] == MODE_CREDIT ? consume_credit(account_id, reference, amount, reason) : consume_cycle(account_id, config)
+        config[:mode] == MODE_CREDIT ? consume_credit(account_id, reference, amount, reason) : consume_cycle(account_id, config, amount)
       rescue StandardError => e
         Rails.logger.warn("[N8n::AiQuota] consume failed: #{e.class}: #{e.message}")
         { ok: false, mode: config&.[](:mode) || MODE_CYCLE, remaining: 0 }
@@ -46,16 +46,59 @@ module N8n
 
         expiry_days = expires_in_days.nil? ? config_for(account_id)[:expiry_days] : positive_integer(expires_in_days)
         balance = nil
+        expire_account!(account_id)
         ActiveRecord::Base.transaction do
           account = locked_credit_account!(account_id)
-          lot = N8nAiCreditLot.create!(account_id: account_id, amount: amount, remaining: amount,
-                                       expires_at: expiry_days ? Time.current + expiry_days.days : nil)
-          account.update!(balance: account.balance + amount)
+          lot = apply_credit_delta!(account, amount, expires_in_days: expiry_days)
           N8nAiCreditTransaction.create!(account_id: account_id, delta: amount, balance_after: account.balance,
-                                         reason: 'grant', lot_id: lot.id, actor_id: actor_id, note: note)
+                                         reason: 'grant', lot_id: lot&.id, actor_id: actor_id, note: note)
           balance = account.balance
         end
         broadcast(account_id, force: true)
+        resume_paused_rag_runs!(account_id) if balance.positive?
+        balance
+      end
+
+      # Manually adjust the balance by a signed delta. Unlike add_credits!, this
+      # can create a negative balance; credit lots themselves never go negative.
+      def adjust_credits!(account_id, delta:, actor_id: nil, note: nil, reason: 'manual_adjustment',
+                          target_balance: nil)
+        delta = delta.to_i
+        balance = nil
+        expire_account!(account_id)
+        ActiveRecord::Base.transaction do
+          account = locked_credit_account!(account_id)
+          apply_credit_delta!(account, delta)
+          N8nAiCreditTransaction.create!(
+            account_id: account_id, delta: delta, balance_after: account.balance,
+            reason: reason, actor_id: actor_id, note: note, target_balance: target_balance
+          )
+          balance = account.balance
+        end
+        broadcast(account_id, force: true)
+        resume_paused_rag_runs!(account_id) if balance.positive?
+        balance
+      end
+
+      # Sets the balance to an exact target, including zero or a negative debt.
+      def set_credits!(account_id, target:, actor_id: nil, note: nil)
+        raise ArgumentError, 'Target balance is required' if target.nil? || target.to_s.strip.empty?
+
+        target = target.to_i
+        balance = nil
+        expire_account!(account_id)
+        ActiveRecord::Base.transaction do
+          account = locked_credit_account!(account_id)
+          delta = target - account.balance
+          apply_credit_delta!(account, delta)
+          N8nAiCreditTransaction.create!(
+            account_id: account_id, delta: delta, balance_after: account.balance,
+            reason: 'manual_set', actor_id: actor_id, note: note, target_balance: target
+          )
+          balance = account.balance
+        end
+        broadcast(account_id, force: true)
+        resume_paused_rag_runs!(account_id) if balance.positive?
         balance
       end
 
@@ -81,8 +124,10 @@ module N8n
             expired += lot.remaining
             lot.update!(remaining: 0)
           end
-          balance = [account.balance - expired, 0].max
+          balance = account.balance.positive? ? [account.balance - expired, 0].max : account.balance
           delta = balance - account.balance
+          next if delta.zero?
+
           account.update!(balance: balance)
           N8nAiCreditTransaction.create!(account_id: account_id, delta: delta, balance_after: balance,
                                          reason: 'expiry', note: "Expired #{expired} credits")
@@ -142,7 +187,8 @@ module N8n
                                     .where.not(expires_at: nil).minimum(:expires_at)
         {
           enabled: true, mode: MODE_CREDIT, unlimited: false, limit: nil, used: nil, remaining: balance,
-          balance: balance, reset_at: nil, expires_at: next_expiry&.iso8601,
+          balance: balance, negative: balance.negative?, debt: [-balance, 0].max,
+          reset_at: nil, expires_at: next_expiry&.iso8601,
           low: balance.positive? && balance <= LOW_CREDIT_THRESHOLD, exhausted: balance <= 0
         }
       end
@@ -212,16 +258,18 @@ module N8n
                                          a: account_id, s: period[0], e: period[1])).to_i
       end
 
-      def consume_cycle(account_id, config)
+      def consume_cycle(account_id, config, amount = 1)
         period = config[:period]
         limit = config[:limit]
+        amount = positive_integer(amount) || 1
         ensure_period_counter!(account_id, period)
-        used = connection.select_value(sanitize(<<~SQL.squish, a: account_id, s: period[0], e: period[1], limit: limit))
+        binds = { a: account_id, s: period[0], e: period[1], limit: limit, amount: amount }
+        used = connection.select_value(sanitize(<<~SQL.squish, binds))
           INSERT INTO n8n_ai_usage_periods (account_id, period_start, period_end, used, created_at, updated_at)
-          VALUES (:a, :s, :e, 1, now(), now())
+          VALUES (:a, :s, :e, :amount, now(), now())
           ON CONFLICT (account_id, period_start) DO UPDATE
-          SET used = n8n_ai_usage_periods.used + 1, updated_at = now()
-          WHERE :limit IS NULL OR n8n_ai_usage_periods.used < :limit
+          SET used = n8n_ai_usage_periods.used + :amount, updated_at = now()
+          WHERE :limit IS NULL OR n8n_ai_usage_periods.used + :amount <= :limit
           RETURNING used
         SQL
         return { ok: false, mode: MODE_CYCLE, remaining: 0, limit: limit } if used.nil?
@@ -270,6 +318,36 @@ module N8n
           remaining -= take
           break if remaining.zero?
         end
+      end
+
+      def apply_credit_delta!(account, delta, expires_in_days: nil)
+        previous_balance = account.balance
+        if delta.negative?
+          lots = claimable_lots(account.account_id)
+          deduct_lots!(lots, -delta)
+        end
+        account.update!(balance: previous_balance + delta)
+        return nil unless delta.positive?
+
+        lot_amount = [account.balance, 0].max - [previous_balance, 0].max
+        return nil unless lot_amount.positive?
+
+        N8nAiCreditLot.create!(
+          account_id: account.account_id,
+          amount: lot_amount,
+          remaining: lot_amount,
+          expires_at: expires_in_days ? Time.current + expires_in_days.days : nil
+        )
+      end
+
+      def resume_paused_rag_runs!(account_id)
+        N8nRagRun.paused.where(account_id: account_id).find_each do |run|
+          next unless available?(account_id)
+
+          Ai::RagIndexJob.perform_later(account_id, run.id)
+        end
+      rescue StandardError => e
+        Rails.logger.warn("[N8n::AiQuota] could not resume paused RAG runs: #{e.class}: #{e.message}")
       end
 
       def normalized_amount(value)

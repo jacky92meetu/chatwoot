@@ -15,6 +15,7 @@ const ragQuota = useMapGetter('aiQuota/getRagReindexQuota');
 const currentAccountId = useMapGetter('getCurrentAccountId');
 
 const formatNumber = value => Number(value || 0).toLocaleString();
+const isCreditMode = computed(() => quota.value.mode === 'credit');
 
 const label = computed(() => {
   if (!quota.value.enabled) return '';
@@ -61,25 +62,37 @@ const tooltip = computed(() => {
       })
     );
   }
-  if (quota.value.resetAt) {
+  if (!isCreditMode.value && quota.value.resetAt) {
     parts.push(
       t('SIDEBAR_ITEMS.AI_QUOTA.RESET', {
         date: formatDate(quota.value.resetAt),
       })
     );
   }
-  if (
-    ragQuota.value &&
-    ragQuota.value.mode === 'cycle' &&
-    !ragQuota.value.unlimited
-  ) {
+  if (ragQuota.value?.paused) {
     parts.push(
-      t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_RAG_REINDEX', {
-        count: formatNumber(ragQuota.value.remaining),
+      t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_RAG_PAUSED', {
+        pages: formatNumber(ragQuota.value.pending_pages),
+      })
+    );
+  } else if (
+    ragQuota.value &&
+    ragQuota.value.tokens_used !== undefined &&
+    ragQuota.value.tokens_used !== null
+  ) {
+    const key =
+      ragQuota.value.mode === 'credit'
+        ? 'SIDEBAR_ITEMS.AI_QUOTA.DETAIL_RAG_TOKENS_CREDIT'
+        : 'SIDEBAR_ITEMS.AI_QUOTA.DETAIL_RAG_TOKENS_CYCLE';
+    parts.push(
+      t(key, {
+        tokens: formatNumber(ragQuota.value.tokens_used),
+        credits: formatNumber(ragQuota.value.credits_used),
+        per: formatNumber(ragQuota.value.tokens_per_credit),
       })
     );
   }
-  if (quota.value.expiresAt) {
+  if (isCreditMode.value && quota.value.expiresAt) {
     parts.push(
       t('SIDEBAR_ITEMS.AI_QUOTA.EXPIRES', {
         date: formatDate(quota.value.expiresAt),

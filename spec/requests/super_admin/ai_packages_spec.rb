@@ -24,7 +24,8 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       default_value: {
         'name' => 'package_limit',
         'type' => 'setting',
-        'value' => { 'ai_quota_mode' => 'cycle', 'ai_replies_month' => 10, 'rag_reindex_attempts' => 5 }
+        'value' => { 'ai_quota_mode' => 'cycle', 'ai_replies_month' => 10,
+                     'rag_reindex_tokens_per_credit' => 100_000 }
       }
     )
   end
@@ -73,6 +74,19 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
     expect(response).to redirect_to(super_admin_ai_packages_path)
     expect(flash[:notice]).to include('usage reset')
+  end
+
+  it 'sets credits exactly through the super admin page' do
+    sign_in(super_admin, scope: :super_admin)
+
+    expect do
+      post "/super_admin/ai_packages/#{account.id}/set_credits", params: { target_balance: -5 }
+    end.to change(N8nAiCreditTransaction, :count).by(1)
+
+    expect(response).to redirect_to(super_admin_ai_packages_path)
+    expect(N8nAiCreditAccount.find_by(account_id: account.id).balance).to eq(-5)
+    expect(N8nAiCreditTransaction.last).to have_attributes(reason: 'manual_set', target_balance: -5,
+                                                           balance_after: -5)
   end
 
   it 'removes orphan Evolution instances through the super admin page' do

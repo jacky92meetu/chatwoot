@@ -55,23 +55,25 @@ const errorMessage = error =>
 
 const reindexLabel = computed(() => {
   const quota = reindexQuota.value || {};
-  if (quota.mode === 'credit') {
-    return t('N8N_SETTINGS.RAG.PANEL.REINDEX_CREDIT', {
-      cost: quota.credit_cost || 0,
-      balance: quota.balance || 0,
+  if (quota.paused) {
+    return t('N8N_SETTINGS.RAG.PANEL.REINDEX_PAUSED', {
+      pages: quota.pending_pages || 0,
+      chunks: quota.pending_chunks || 0,
     });
   }
-  if (quota.unlimited) {
-    return t('N8N_SETTINGS.RAG.PANEL.REINDEX_UNLIMITED');
+  if (quota.tokens_used === undefined || quota.tokens_used === null) {
+    return '';
   }
-  if (quota.limit) {
-    return t('N8N_SETTINGS.RAG.PANEL.REINDEX_CYCLE', {
-      used: quota.used || 0,
-      limit: quota.limit,
-      remaining: quota.remaining || 0,
-    });
-  }
-  return '';
+  const key =
+    quota.mode === 'credit'
+      ? 'N8N_SETTINGS.RAG.PANEL.REINDEX_TOKENS_CREDIT'
+      : 'N8N_SETTINGS.RAG.PANEL.REINDEX_TOKENS_CYCLE';
+  return t(key, {
+    tokens: quota.tokens_used || 0,
+    credits: quota.credits_used || 0,
+    per: quota.tokens_per_credit || 100000,
+    pending: quota.pending_tokens || 0,
+  });
 });
 
 const stopPolling = () => {
@@ -122,6 +124,7 @@ const statusLabel = status =>
     success: 'N8N_SETTINGS.RAG.PANEL.SUCCESS',
     failed: 'N8N_SETTINGS.RAG.PANEL.FAILED',
     running: 'N8N_SETTINGS.RAG.PANEL.RUNNING_STATUS',
+    paused: 'N8N_SETTINGS.RAG.PANEL.PAUSED_STATUS',
   })[status];
 
 const statusClass = status =>
@@ -129,6 +132,7 @@ const statusClass = status =>
     success: 'bg-n-teal-3 text-n-teal-11',
     failed: 'bg-n-ruby-3 text-n-ruby-11',
     running: 'bg-n-amber-3 text-n-amber-11',
+    paused: 'bg-n-amber-3 text-n-amber-11',
   })[status];
 
 const formatTime = value => (value ? new Date(value).toLocaleString() : '—');

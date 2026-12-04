@@ -8,7 +8,7 @@ class Api::V1::Accounts::N8nRagRunsController < Api::V1::Accounts::BaseControlle
     batch = engine_value['embeddingBatchModel'].present?
     N8nRagRun.expire_stale!(Current.account.id, batch: batch)
     runs = N8nRagRun.where(account_id: Current.account.id).latest_first.limit(RUN_LIMIT).to_a
-    running = runs.any? { |run| run.status == 'running' }
+    running = runs.any? { |run| %w[running paused].include?(run.status) }
     render json: {
       runs: serialize_runs(runs), stats: stats, engine: engine, running: running,
       busy: running, busy_by_other: false,
@@ -35,11 +35,12 @@ class Api::V1::Accounts::N8nRagRunsController < Api::V1::Accounts::BaseControlle
   def serialize_run(run, previous)
     added, removed = page_changes(run, previous)
     run.as_json(only: %i[id status started_at finished_at pages chunks per_site error stage pages_total pages_done
-                        pages_changed pages_reused chunks_embedded chunks_reused current_site current_page progress_at]).merge(
-      duration_seconds: run.duration_seconds,
-      added_pages: added.first(PAGE_PREVIEW_LIMIT), added_count: added.size,
-      removed_pages: removed.first(PAGE_PREVIEW_LIMIT), removed_count: removed.size
-    )
+                         pages_changed pages_reused chunks_embedded chunks_reused current_site current_page progress_at
+                         embedding_tokens embedding_credits_charged pending_pages pending_chunks paused_at pause_reason]).merge(
+                           duration_seconds: run.duration_seconds,
+                           added_pages: added.first(PAGE_PREVIEW_LIMIT), added_count: added.size,
+                           removed_pages: removed.first(PAGE_PREVIEW_LIMIT), removed_count: removed.size
+                         )
   end
 
   def page_changes(run, previous)
@@ -52,7 +53,9 @@ class Api::V1::Accounts::N8nRagRunsController < Api::V1::Accounts::BaseControlle
 
   def stats
     account_id = Current.account.id
-    totals = connection.select_one(sanitize('SELECT count(*) AS chunks, count(DISTINCT metadata->>\'source\') AS pages FROM n8n_docs WHERE account_id = ?', account_id))
+    totals = connection.select_one(sanitize(
+                                     'SELECT count(*) AS chunks, count(DISTINCT metadata->>\'source\') AS pages FROM n8n_docs WHERE account_id = ?', account_id
+                                   ))
     sites = connection.select_all(sanitize(<<~SQL.squish, account_id)).to_a
       SELECT metadata->>'site' AS site, count(DISTINCT metadata->>'source') AS pages, count(*) AS chunks
       FROM n8n_docs WHERE account_id = ? GROUP BY 1 ORDER BY 1

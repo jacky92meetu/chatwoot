@@ -5,21 +5,26 @@
 #
 # Table name: n8n_rag_reindex_usages
 #
-#  id              :bigint           not null, primary key
-#  credits_charged :integer          default(0), not null
-#  mode            :string           not null
-#  period_start    :datetime
-#  source_key      :text             not null
-#  created_at      :datetime         not null
-#  updated_at      :datetime         not null
-#  account_id      :bigint           not null
-#  hub_config_id   :uuid             not null
-#  run_id          :bigint           not null
+#  id                :bigint           not null, primary key
+#  credits_charged   :integer          default(0), not null
+#  embedding_calls   :integer          default(0), not null
+#  input_tokens      :bigint           default(0), not null
+#  mode              :string           not null
+#  period_start      :datetime
+#  provider_cost_usd :decimal(12, 8)   default(0.0), not null
+#  source_key        :text             not null
+#  source_type       :string           default("reindex"), not null
+#  created_at        :datetime         not null
+#  updated_at        :datetime         not null
+#  account_id        :bigint           not null
+#  hub_config_id     :uuid             not null
+#  run_id            :bigint
 #
 # Indexes
 #
-#  index_n8n_rag_reindex_usages_on_account_period  (account_id,period_start)
-#  index_n8n_rag_reindex_usages_on_run_source      (account_id,hub_config_id,run_id) UNIQUE
+#  index_n8n_rag_reindex_usages_on_account_created  (account_id,created_at)
+#  index_n8n_rag_reindex_usages_on_account_period   (account_id,period_start)
+#  index_n8n_rag_reindex_usages_on_run_source       (account_id,hub_config_id,run_id) UNIQUE
 #
 # Foreign Keys
 #
@@ -31,11 +36,13 @@ class N8nRagReindexUsage < ApplicationRecord
   self.table_name = 'n8n_rag_reindex_usages'
 
   MODES = %w[cycle credit].freeze
+  SOURCE_TYPES = %w[reindex file].freeze
 
   belongs_to :account
   belongs_to :hub_config, class_name: 'N8nHubConfig'
-  belongs_to :run, class_name: 'N8nRagRun'
+  belongs_to :run, class_name: 'N8nRagRun', optional: true
 
   validates :source_key, :mode, presence: true
   validates :mode, inclusion: { in: MODES }
+  validates :source_type, inclusion: { in: SOURCE_TYPES }
 end

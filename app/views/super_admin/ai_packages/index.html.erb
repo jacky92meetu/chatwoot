@@ -25,8 +25,8 @@
       <div class="text-2xl"><%= @summary[:ai_limit_reached] %></div>
     </div>
     <div class="rounded border border-slate-200 p-3">
-      <div class="text-xs uppercase text-slate-500">RAG limit</div>
-      <div class="text-2xl"><%= @summary[:rag_limit_reached] %></div>
+      <div class="text-xs uppercase text-slate-500">RAG paused</div>
+      <div class="text-2xl"><%= @summary[:rag_paused] %></div>
     </div>
     <div class="rounded border border-slate-200 p-3">
       <div class="text-xs uppercase text-slate-500">Low credits</div>
@@ -94,12 +94,13 @@
               <% end %>
             </td>
             <td>
-              <% if rag[:mode] == N8n::AiQuota::MODE_CREDIT %>
-                <%= rag[:available_attempts].to_i %> attempts
-                <div class="text-xs text-slate-500"><%= rag[:remaining].to_i %> credits</div>
-              <% else %>
-                <%= rag[:used].to_i %> / <%= rag[:limit] || '∞' %>
-                <div class="text-xs text-slate-500"><%= rag[:remaining].nil? ? 'Unlimited' : "#{rag[:remaining]} left" %></div>
+              <%= rag[:tokens_used].to_i %> tokens
+              <div class="text-xs text-slate-500">
+                <%= rag[:credits_used].to_i %> <%= row.credit_mode? ? 'credits' : 'AI replies' %> ·
+                <%= rag[:pending_tokens].to_i %> / <%= rag[:tokens_per_credit].to_i %> toward next
+              </div>
+              <% if rag[:paused] %>
+                <div class="text-xs text-amber-700">Paused: <%= rag[:pending_pages].to_i %> pages pending</div>
               <% end %>
             </td>
             <td><%= row.credit_mode? ? quota[:remaining].to_i : '—' %></td>
@@ -126,19 +127,40 @@
               <% if row.last_renewal %>
                 <%= row.last_renewal.renewed_at.strftime('%Y-%m-%d %H:%M') %>
                 <div class="text-xs text-slate-500">
-                  <%= row.last_renewal.mode == N8n::AiQuota::MODE_CREDIT ? "+#{row.last_renewal.top_up_amount} credits" : 'Usage reset' %>
+                  <% if row.last_renewal.mode == N8n::AiQuota::MODE_CREDIT %>
+                    <%= row.last_renewal.reason == 'reset_to_manual_target' ? "Set to #{row.last_renewal.top_up_amount} credits" : "+#{row.last_renewal.top_up_amount} credits" %>
+                  <% else %>
+                    Usage reset
+                  <% end %>
                 </div>
               <% else %>
                 —
               <% end %>
             </td>
             <td>
+              <% if row.credit_mode? %>
+                <%= form_with url: set_credits_super_admin_ai_package_path(row.account),
+                              method: :post, local: true, class: 'mb-2 flex items-center gap-1' do |form| %>
+                  <%= form.number_field :target_balance, value: quota[:remaining].to_i,
+                                        class: 'w-24 rounded border border-slate-300 px-2 py-1 text-xs',
+                                        aria: { label: "Set credits for #{row.account.name}" } %>
+                  <%= form.submit 'Set Credits', class: 'button button--small' %>
+                <% end %>
+              <% end %>
               <% if row.renewable? %>
                 <%= button_to 'Renew now',
                               renew_super_admin_ai_package_path(row.account),
                               method: :post,
                               class: 'button',
-                              data: { confirm: row.credit_mode? ? "Add the last top-up of #{row.credit_top_up_amount} credits to the available balance of #{quota[:remaining].to_i} credits? New balance: #{row.credit_renewal_balance}." : 'Reset AI and RAG usage for the current cycle?' } %>
+                              data: { confirm: if row.credit_mode?
+                                                 if row.credit_renewal_mode == 'set'
+                                                   "Set credits to #{row.credit_manual_target} (current balance: #{quota[:remaining].to_i})?"
+                                                 else
+                                                   "Add the last top-up of #{row.credit_top_up_amount} credits to the available balance of #{quota[:remaining].to_i} credits? New balance: #{row.credit_renewal_balance}."
+                                                 end
+                                               else
+                                                 'Reset AI and RAG usage for the current cycle?'
+                                               end } %>
               <% else %>
                 <span class="text-xs text-slate-500">No prior top-up</span>
               <% end %>

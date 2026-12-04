@@ -2,6 +2,13 @@ require 'rails_helper'
 
 RSpec.describe Ai::RagIndexer do
   let(:account) { create(:account) }
+  let!(:source) do
+    N8nHubConfig.create!(
+      account: account, config_type: 'rag_site', name: 'main_site',
+      default_value: { 'type' => 'rag_site', 'url' => 'https://example.com', 'enabled' => true },
+      is_active: true
+    )
+  end
   let(:run) do
     N8nRagRun.create!(
       account: account,
@@ -27,20 +34,58 @@ RSpec.describe Ai::RagIndexer do
     allow(indexer).to receive(:post_failure)
   end
 
-  it 'consumes the re-index quota before crawling' do
-    expect(N8n::RagReindexQuota).to receive(:consume_for_run!)
-      .with(account_id: account.id, run: run, sources: [])
-      .ordered
-    expect(indexer).to receive(:crawl_sites).ordered.and_return([])
+  it 'runs a complete changed-page re-index and meters the embedding tokens' do
+    openrouter = instance_double(Ai::OpenRouter)
+    allow(indexer).to receive(:openrouter).and_return(openrouter)
+    vector = [0.1] * 4096
+    allow(openrouter).to receive(:embeddings) do |_model, inputs|
+      { 'data' => inputs.map { { 'embedding' => vector } },
+        'usage' => { 'prompt_tokens' => 100_000 } }
+    end
+    allow(indexer).to receive(:crawl_sites).and_return(
+      [{ site: 'https://example.com', url: 'https://example.com/page', selector: 'main',
+         text: ('hello world ' * 100) }]
+    )
+    allow(indexer).to receive(:build_page_records).and_call_original
 
-    expect { indexer.perform }.to raise_error(RuntimeError, /No page content extracted/)
+    indexer.perform
+
+    expect(run.reload).to have_attributes(status: 'success', embedding_tokens: 100_000,
+                                          embedding_credits_charged: 1)
+    expect(N8nRagReindexPage.find_by!(run_id: run.id)).to have_attributes(status: 'success')
+    expect(N8n::RagReindexQuota.status(account.id)).to include(tokens_used: 100_000,
+                                                               credits_used: 1, pending_tokens: 0)
+  ensure
+    indexer.send(:connection).execute("DROP TABLE IF EXISTS #{indexer.send(:staging_table)}")
   end
 
-  it 'does not crawl when the re-index quota is exhausted' do
-    allow(N8n::RagReindexQuota).to receive(:consume_for_run!)
-      .and_raise(N8n::Limits::LimitError, 'limit reached')
-    expect(indexer).not_to receive(:crawl_sites)
+  it 'saves vectors and records actual embedding tokens after the save' do
+    task = run.reindex_pages.create!(
+      account_id: account.id, hub_config_id: source.id, url: 'https://example.com/page',
+      site: 'https://example.com', content_hash: 'hash', chunk_count: 2,
+      payload: { 'chunks' => %w[one two] }
+    )
+    N8n::RagReindexQuota.ensure_usage_rows!(
+      account.id, run, [{ hub_config_id: source.id, source_key: 'https://example.com' }]
+    )
+    indexer.send(:prepare_staging)
+    data = [{ 'embedding' => [0.1] * 4096 }, { 'embedding' => [0.2] * 4096 }]
+    response = { 'data' => data, 'usage' => { 'prompt_tokens' => 100_000 } }
 
-    expect { indexer.perform }.to raise_error(N8n::Limits::LimitError, 'limit reached')
+    result = indexer.send(:save_embedding_batch, task, %w[one two], data, 0, response)
+
+    expect(result).to include(ok: true, charged: 1)
+    expect(task.reload).to have_attributes(chunks_embedded: 2, input_tokens: 100_000)
+    expect(run.reload.embedding_tokens).to eq(100_000)
+    expect(N8nRagReindexUsage.find_by!(run_id: run.id).input_tokens).to eq(100_000)
+  ensure
+    indexer.send(:connection).execute("DROP TABLE IF EXISTS #{indexer.send(:staging_table)}")
+  end
+
+  it 'does not consume the old attempt quota before crawling' do
+    expect(N8n::RagReindexQuota).not_to receive(:consume_for_run!)
+    expect(indexer).to receive(:crawl_sites).and_return([])
+
+    expect { indexer.perform }.to raise_error(RuntimeError, /No page content extracted/)
   end
 end

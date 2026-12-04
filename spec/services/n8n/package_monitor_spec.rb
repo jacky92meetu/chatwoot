@@ -48,6 +48,18 @@ RSpec.describe N8n::PackageMonitor do
     expect(row.renewable?).to be(true)
   end
 
+  it 'uses a manual set as the renewal target' do
+    configure_package('ai_quota_mode' => 'credit')
+    N8n::AiQuota.set_credits!(account.id, target: 500)
+
+    row = described_class.new(Account.where(id: account.id)).rows.first
+
+    expect(row.credit_manual_target).to eq(500)
+    expect(row.credit_renewal_mode).to eq('set')
+    expect(row.credit_renewal_balance).to eq(500)
+    expect(row.renewable?).to be(true)
+  end
+
   it 'reports suspended accounts' do
     account.update!(status: :suspended)
 

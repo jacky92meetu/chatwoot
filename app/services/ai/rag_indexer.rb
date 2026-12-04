@@ -85,7 +85,7 @@ module Ai
       docs = rec[:chunks].map do |piece|
         { page_content: piece, metadata: { 'source' => key, 'site' => key } }
       end
-      vectors = embed_vectors(docs)
+      vectors, tokens = embed_vectors(docs)
 
       connection.transaction do
         connection.execute(sanitize(
@@ -94,6 +94,10 @@ module Ai
         ))
         vectors.each { |doc, vector| insert_row(doc, vector, 'n8n_docs') }
         update_ledger([rec], [])
+      end
+      if tokens.positive?
+        usage = N8n::RagReindexQuota.file_usage_for(@account_id, hub_config, key)
+        N8n::RagReindexQuota.record_tokens!(account_id: @account_id, tokens: tokens, usage: usage)
       end
       clear_qa_cache
 
@@ -104,11 +108,18 @@ module Ai
     def perform
       return if @account.suspended?
 
-      N8n::RagReindexQuota.consume_for_run!(
-        account_id: @account_id,
-        run: @run,
-        sources: crawlable_sources
-      )
+      @resume = @run.reindex_pages.exists?
+      @resume ? resume_run : start_run
+    rescue StandardError => e
+      raise if @run&.reload&.paused?
+
+      log_failure(e)
+      post_failure(e)
+      raise
+    end
+
+    private
+    def start_run
       update_progress('crawling', pages_total: 0, pages_done: 0, pages_changed: 0, pages_reused: 0,
                                    chunks_embedded: 0, chunks_reused: 0, force: true)
       pages = crawl_sites
@@ -120,58 +131,205 @@ module Ai
       existing = existing_chunk_counts
       seen_urls = records.map { |r| r[:url] }
       file_keys = Array(@cfg[:file_source_keys])
-      new_urls = seen_urls - ledger.keys
-      removed_urls = (ledger.keys - seen_urls) - file_keys
+      @removed_urls = (ledger.keys - seen_urls) - file_keys
       plans = records.map { |r| { record: r, unchanged: unchanged_page?(r, ledger, existing) } }
       changed_pages = plans.count { |p| !p[:unchanged] }
       reused_pages = plans.count { |p| p[:unchanged] }
       reused_chunks = plans.select { |p| p[:unchanged] }.sum { |p| p[:record][:chunks].length }
+      @crawl_summary = @crawl_summary || []
 
+      create_page_tasks!(plans)
+      @run.update!(removed_urls: @removed_urls, crawl_summary: @crawl_summary,
+                   pages_total: records.length, pages_done: records.length,
+                   pages_changed: changed_pages, pages_reused: reused_pages,
+                   chunks_reused: reused_chunks)
       update_progress('crawling', pages_total: records.length, pages_done: records.length,
                                    pages_changed: changed_pages, pages_reused: reused_pages,
                                    chunks_reused: reused_chunks, current_site: nil, current_page: nil,
                                    force: true)
 
-      if changed_pages.zero? && new_urls.empty? && removed_urls.empty?
+      if changed_pages.zero? && @removed_urls.empty?
+        @run.reindex_pages.update_all("status = 'success', chunks_embedded = chunk_count")
         update_progress('done', force: true)
-        Rails.logger.info(
-          "[Ai::RagIndexer] account=#{@account_id} pages=#{records.length} reused_chunks=#{reused_chunks} " \
-          'embedded_chunks=0 changed_pages=0 new_pages=0 removed_pages=0 (no changes)'
-        )
         stats = index_stats
         log_success(stats)
-        # No content changed: skip the report post so hourly schedules do not
-        # spam the report conversation. The run still appears in Settings > RAG.
         return
       end
 
-      update_progress('embedding', pages_changed: changed_pages, pages_reused: reused_pages,
-                                   chunks_reused: reused_chunks, chunks_embedded: 0, force: true)
+      N8n::RagReindexQuota.ensure_usage_rows!(@account_id, @run, crawlable_sources)
       prepare_staging
-      docs, copied_chunks = build_docs(plans)
-      embed_and_insert(docs) if docs.any?
+      process_pages
+    end
 
-      update_progress('swapping', chunks_embedded: docs.length, chunks_reused: copied_chunks, force: true)
+    def resume_run
+      @run.update!(status: 'running', paused_at: nil, pause_reason: nil,
+                   pending_pages: 0, pending_chunks: 0)
+      raise 'The paused RAG staging table is missing; start a new re-index.' unless staging_exists?
+
+      @crawl_summary = Array(@run.crawl_summary).map { |row| row.respond_to?(:symbolize_keys) ? row.symbolize_keys : row }
+      @removed_urls = Array(@run.removed_urls)
+      N8n::RagReindexQuota.ensure_usage_rows!(@account_id, @run, crawlable_sources)
+      process_pages
+    end
+
+    def process_pages
+      tasks = @run.reindex_pages.order(:id).to_a
+      tasks.each_with_index do |task, index|
+        next if task.status == 'success'
+
+        if task.status == 'reused'
+          copy_chunks(task.url)
+          task.update!(status: 'success', chunks_embedded: task.chunk_count)
+          update_progress('embedding', pages_done: index + 1, pages_total: tasks.length,
+                                      chunks_reused: tasks.select { |row| row.status == 'success' }.sum(&:chunk_count))
+          next
+        end
+
+        return false unless process_page(task)
+
+        update_progress('embedding', pages_done: index + 1, pages_total: tasks.length,
+                                     chunks_embedded: tasks.sum(&:chunks_embedded))
+      end
+      finalize_run(tasks)
+    end
+
+    def finalize_run(tasks)
+      update_progress('swapping', chunks_embedded: tasks.sum(&:chunks_embedded), force: true)
       swap
-      update_ledger(records, removed_urls)
+      update_ledger_from_tasks
       clear_qa_cache
-
-      Rails.logger.info(
-        "[Ai::RagIndexer] account=#{@account_id} pages=#{records.length} reused_chunks=#{copied_chunks} " \
-        "embedded_chunks=#{docs.length} changed_pages=#{changed_pages} new_pages=#{new_urls.length} " \
-        "removed_pages=#{removed_urls.length}"
-      )
-
+      update_progress('done', force: true)
       stats = index_stats
       log_success(stats)
       post_report(build_report(stats))
-    rescue StandardError => e
-      log_failure(e)
-      post_failure(e)
-      raise
     end
 
-    private
+    def process_page(task)
+      chunks = task.chunks
+      start = task.chunks_embedded.to_i
+      return complete_page(task) if start >= chunks.length
+      return false unless settle_pending_credits!(task)
+
+      while start < chunks.length
+        unless N8n::RagReindexQuota.available?(@account_id)
+          pause_run!(task)
+          return false
+        end
+
+        batch = chunks[start, EMBED_BATCH]
+        response = openrouter.embeddings(@rag['embeddingModel'], batch)
+        data = response['data']
+        raise "Embedding batch failed (expected #{batch.length}, got #{Array(data).length})" unless data.is_a?(Array) && data.length == batch.length
+
+        result = save_embedding_batch(task, batch, data, start, response)
+        start += batch.length
+        update_progress('embedding', current_page: task.url, chunks_embedded: @run.reindex_pages.sum(&:chunks_embedded))
+        unless result[:ok]
+          pause_run!(task)
+          return false
+        end
+      end
+
+      complete_page(task)
+    end
+
+    def save_embedding_batch(task, batch, data, start, response)
+      usage = usage_for(task)
+      tokens = embedding_tokens(response, batch)
+      result = nil
+      connection.transaction do
+        batch.each_with_index do |content, index|
+          vector = Ai::EmbeddingNormalizer.normalize(data[index]['embedding'])
+          raise "Embedding batch item #{index} failed" unless vector.is_a?(Array) && vector.any?
+
+          doc = { page_content: content, metadata: { 'source' => task.url, 'site' => task.site } }
+          insert_row(doc, vector)
+        end
+        task.update!(chunks_embedded: start + batch.length,
+                     input_tokens: task.input_tokens.to_i + tokens)
+        result = N8n::RagReindexQuota.record_tokens!(
+          account_id: @account_id, tokens: tokens, usage: usage, embedding_calls: 1,
+          provider_cost_usd: response.dig('usage', 'cost')
+        )
+        @run.update!(
+          embedding_tokens: @run.embedding_tokens.to_i + tokens,
+          embedding_credits_charged: @run.embedding_credits_charged.to_i + result[:charged].to_i
+        )
+      end
+      result
+    end
+
+    def complete_page(task)
+      return false unless settle_pending_credits!(task)
+
+      task.update!(status: 'success')
+      true
+    end
+
+    def settle_pending_credits!(task)
+      result = N8n::RagReindexQuota.settle!(@account_id)
+      if result[:ok]
+        @run.update!(embedding_credits_charged: @run.embedding_credits_charged.to_i + result[:charged].to_i) if result[:charged].to_i.positive?
+        return true
+      end
+
+      pause_run!(task)
+      false
+    end
+
+    def pause_run!(task)
+      paused_tasks = @run.reindex_pages.unfinished
+      @run.update!(
+        status: 'paused', paused_at: Time.current, pause_reason: 'out_of_credits',
+        stage: 'paused', progress_at: Time.current, current_page: task&.url,
+        pending_pages: paused_tasks.count,
+        pending_chunks: paused_tasks.sum { |row| [row.chunk_count.to_i - row.chunks_embedded.to_i, 0].max }
+      )
+      Rails.logger.info("[Ai::RagIndexer] account=#{@account_id} paused waiting for credits")
+      false
+    end
+
+    def create_page_tasks!(plans)
+      plans.each do |plan|
+        record = plan[:record]
+        @run.reindex_pages.create!(
+          account_id: @account_id,
+          hub_config_id: hub_config_id_for(record[:site]),
+          url: record[:url], site: record[:site], content_hash: record[:hash],
+          chunk_count: record[:chunks].length,
+          status: plan[:unchanged] ? 'reused' : 'pending',
+          payload: { 'chunks' => record[:chunks] }
+        )
+      end
+    end
+
+    def hub_config_id_for(site)
+      @hub_config_ids ||= crawlable_sources.to_h { |source| [source[:source_key], source[:hub_config_id]] }
+      @hub_config_ids[site]
+    end
+
+    def usage_for(task)
+      N8nRagReindexUsage.find_by!(account_id: @account_id, hub_config_id: task.hub_config_id, run_id: @run.id)
+    end
+
+    def embedding_tokens(response, batch)
+      usage = response['usage'] || {}
+      tokens = (usage['prompt_tokens'] || usage['total_tokens']).to_i
+      return tokens if tokens.positive?
+
+      batch.sum { |content| (content.to_s.length / 4.0).ceil }
+    end
+
+    def update_ledger_from_tasks
+      records = @run.reindex_pages.map do |task|
+        { url: task.url, site: task.site, hash: task.content_hash, chunks: Array.new(task.chunk_count) }
+      end
+      update_ledger(records, Array(@run.removed_urls))
+    end
+
+    def staging_exists?
+      connection.table_exists?(staging_table)
+    end
 
     def connection
       @connection ||= ActiveRecord::Base.connection
@@ -712,6 +870,7 @@ module Ai
     def embed_vectors(docs)
       model = @rag['embeddingModel']
       result = []
+      total_tokens = 0
       docs.each_slice(EMBED_BATCH) do |batch|
         response = openrouter.embeddings(model, batch.map { |d| d[:page_content] })
         data = response['data']
@@ -723,8 +882,9 @@ module Ai
 
           result << [doc, vector]
         end
+        total_tokens += embedding_tokens(response, batch.map { |d| d[:page_content] })
       end
-      result
+      [result, total_tokens]
     end
 
     def insert_row(doc, vector, table = staging_table)

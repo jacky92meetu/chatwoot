@@ -9,8 +9,10 @@ class Ai::RagIndexJob < ApplicationJob
     account = Account.find_by(id: account_id)
     run = N8nRagRun.find_by(id: run_id, account_id: account_id)
     return unless account && run
-    return unless run.status == 'running'
+    return unless %w[running paused].include?(run.status)
 
+    run.update!(status: 'running', paused_at: nil, pause_reason: nil,
+                pending_pages: 0, pending_chunks: 0) if run.status == 'paused'
     Ai::RagIndexer.new(account, run).perform
   end
 end

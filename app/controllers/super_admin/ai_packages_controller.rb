@@ -23,7 +23,8 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     account = Account.find(params[:id])
     renewal = N8n::PackageRenewal.new(account, actor: current_super_admin).perform
     notice = if renewal.mode == N8n::AiQuota::MODE_CREDIT
-               "Renewed #{account.name}: added #{renewal.top_up_amount} credits (balance #{renewal.credits_after})."
+               action = renewal.reason == 'reset_to_manual_target' ? 'set credits to' : 'added'
+               "Renewed #{account.name}: #{action} #{renewal.top_up_amount} credits (balance #{renewal.credits_after})."
              else
                "Renewed #{account.name}: AI and RAG usage reset for the current cycle."
              end
@@ -34,6 +35,22 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     Rails.logger.error("[SuperAdmin::AiPackagesController] renew failed: #{e.class}: #{e.message}")
     # rubocop:disable Rails/I18nLocaleTexts
     redirect_to super_admin_ai_packages_path, alert: 'Could not renew this package.'
+    # rubocop:enable Rails/I18nLocaleTexts
+  end
+
+  def set_credits
+    account = Account.find(params[:id])
+    target = params[:target_balance].to_i
+    balance = N8n::AiQuota.set_credits!(
+      account.id, target: target, actor_id: current_super_admin.id,
+                  note: "Set by superadmin #{current_super_admin.id}"
+    )
+    redirect_to super_admin_ai_packages_path,
+                notice: "Set #{account.name} credits to #{balance}."
+  rescue StandardError => e
+    Rails.logger.error("[SuperAdmin::AiPackagesController] set credits failed: #{e.class}: #{e.message}")
+    # rubocop:disable Rails/I18nLocaleTexts
+    redirect_to super_admin_ai_packages_path, alert: 'Could not set credits for this account.'
     # rubocop:enable Rails/I18nLocaleTexts
   end
 

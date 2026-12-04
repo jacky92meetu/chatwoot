@@ -29,24 +29,24 @@ RSpec.describe N8n::Limits do
       default_value: {
         'name' => 'package_limit',
         'type' => 'setting',
-        'value' => { 'ai_quota_mode' => 'cycle', 'rag_reindex_attempts' => 3 }
+        'value' => { 'ai_quota_mode' => 'cycle', 'rag_pages' => 3 }
       }
     )
   end
 
-  it 'includes RAG re-index cycle usage in the status payload' do
-    period_start = Time.zone.parse(N8n::AiQuota.status(account.id)[:period_start])
+  it 'does not expose a separate RAG attempt limit' do
     N8nRagReindexUsage.create!(
       account_id: account.id,
       hub_config: source,
       source_key: 'https://example.com',
       run: run,
       mode: 'cycle',
-      period_start: period_start
+      period_start: Time.zone.parse(N8n::AiQuota.status(account.id)[:period_start])
     )
 
-    row = described_class.status(account.id).find { |entry| entry[:key] == 'rag_reindex_attempts' }
+    keys = described_class.status(account.id).map { |entry| entry[:key] }
 
-    expect(row).to include(mode: 'cycle', used: 1, limit: 3, remaining: 2, unlimited: false)
+    expect(keys).not_to include('rag_reindex_attempts')
+    expect(keys).to include('ai_replies_month')
   end
 end

@@ -29,7 +29,7 @@ RSpec.describe N8n::PackageRenewal do
   end
 
   describe 'cycle mode' do
-    before { configure_package('ai_quota_mode' => 'cycle', 'ai_replies_month' => 10, 'rag_reindex_attempts' => 5) }
+    before { configure_package('ai_quota_mode' => 'cycle', 'ai_replies_month' => 10) }
 
     it 'rejects a duplicate renewal inside the idempotency window' do
       described_class.new(account, actor: actor).perform
@@ -52,6 +52,10 @@ RSpec.describe N8n::PackageRenewal do
         default_value: { 'type' => 'rag_site', 'url' => 'https://example.com', 'enabled' => true },
         is_active: true
       )
+      N8nRagEmbeddingBucket.create!(
+        account_id: account.id, bucket_key: "cycle:#{period_start.iso8601}",
+        period_start: period_start, tokens_used: 100_000, credits_charged: 1
+      )
       run = N8nRagRun.create!(account: account, status: 'success', started_at: Time.current, finished_at: Time.current)
       N8nRagReindexUsage.create!(
         account_id: account.id,
@@ -68,9 +72,9 @@ RSpec.describe N8n::PackageRenewal do
 
       expect(renewal).to have_attributes(mode: 'cycle', reason: 'cycle_reset')
       expect(renewal.ai_used_before).to eq(7)
-      expect(renewal.rag_used_before).to eq(1)
+      expect(renewal.rag_used_before).to eq(100_000)
       expect(quota_after[:used]).to eq(0)
-      expect(rag_after[:used]).to eq(0)
+      expect(rag_after[:tokens_used]).to eq(0)
       expect(Time.zone.parse(quota_after[:period_start])).to eq(period_start)
       expect(Time.zone.parse(quota_after[:period_end])).to eq(period_end)
     end
@@ -93,6 +97,18 @@ RSpec.describe N8n::PackageRenewal do
       expect(quota_after[:remaining]).to eq(537)
       expect(renewal.source_type).to eq('N8nAiCreditTransaction')
       expect(N8nAiCreditLot.where(account_id: account.id).order(:id).last.expires_at).to be_within(1.minute).of(30.days.from_now)
+    end
+
+    it 'restores the exact balance from the latest manual set' do
+      N8n::AiQuota.set_credits!(account.id, target: 500, actor_id: actor.id)
+      N8n::AiQuota.consume!(account.id, amount: 463)
+
+      renewal = described_class.new(account, actor: actor).perform
+
+      expect(renewal).to have_attributes(mode: 'credit', reason: 'reset_to_manual_target')
+      expect(renewal.top_up_amount).to eq(500)
+      expect(renewal.credits_after).to eq(500)
+      expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(500)
     end
 
     it 'raises when there is no previous top-up' do

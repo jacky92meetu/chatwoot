@@ -8,6 +8,7 @@
 #  note           :text
 #  reason         :string           not null
 #  reference_type :string
+#  target_balance :integer
 #  created_at     :datetime         not null
 #  updated_at     :datetime         not null
 #  account_id     :bigint           not null

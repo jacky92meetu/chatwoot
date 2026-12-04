@@ -361,7 +361,6 @@ onMounted(fetchRecords);
         :keys="[
           'rag_sources',
           'rag_pages',
-          'rag_reindex_attempts',
           'ai_replies_month',
         ]"
       />

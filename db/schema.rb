@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_18_000001) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_18_000003) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1282,7 +1282,6 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_18_000001) do
     t.integer "balance", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
-    t.check_constraint "balance >= 0", name: "n8n_ai_credit_accounts_balance_non_negative"
   end
 
   create_table "n8n_ai_credit_lots", force: :cascade do |t|
@@ -1309,6 +1308,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_18_000001) do
     t.text "note"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "target_balance"
     t.index ["account_id", "created_at"], name: "index_n8n_ai_credit_transactions_on_account_created"
     t.index ["account_id", "reference_type", "reference_id"], name: "index_n8n_ai_credit_transactions_on_reference", unique: true, where: "(reference_id IS NOT NULL)"
   end
@@ -1439,6 +1439,27 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_18_000001) do
     t.unique_constraint ["account_id", "question_hash"], name: "n8n_qa_cache_account_hash_key"
   end
 
+  create_table "n8n_rag_embedding_buckets", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "bucket_key", null: false
+    t.datetime "period_start"
+    t.bigint "tokens_used", default: 0, null: false
+    t.integer "credits_charged", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "bucket_key"], name: "index_n8n_rag_embedding_buckets_on_account_key", unique: true
+  end
+
+  create_table "n8n_rag_embedding_charges", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "bucket_id", null: false
+    t.integer "block_number", null: false
+    t.integer "credits", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["bucket_id", "block_number"], name: "index_n8n_rag_embedding_charges_on_bucket_block", unique: true
+  end
+
   create_table "n8n_rag_files", force: :cascade do |t|
     t.uuid "hub_config_id", null: false
     t.bigint "account_id", null: false
@@ -1474,9 +1495,18 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_18_000001) do
     t.text "current_site"
     t.text "current_page"
     t.datetime "progress_at"
+    t.bigint "embedding_tokens", default: 0, null: false
+    t.integer "embedding_credits_charged", default: 0, null: false
+    t.integer "pending_pages", default: 0, null: false
+    t.integer "pending_chunks", default: 0, null: false
+    t.timestamptz "paused_at"
+    t.text "pause_reason"
+    t.jsonb "removed_urls", default: [], null: false
+    t.jsonb "crawl_summary", default: [], null: false
     t.index ["account_id", "id"], name: "n8n_rag_index_runs_account_idx", order: { id: :desc }
+    t.index ["account_id"], name: "n8n_rag_index_runs_one_paused_idx", unique: true, where: "(status = 'paused'::text)"
     t.index ["account_id"], name: "n8n_rag_index_runs_one_running_idx", unique: true, where: "(status = 'running'::text)"
-    t.check_constraint "status = ANY (ARRAY['running'::text, 'success'::text, 'failed'::text])", name: "n8n_rag_index_runs_status_check"
+    t.check_constraint "status = ANY (ARRAY['running'::text, 'paused'::text, 'success'::text, 'failed'::text])", name: "n8n_rag_index_runs_status_check"
   end
 
   create_table "n8n_rag_pages", force: :cascade do |t|
@@ -1490,16 +1520,40 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_18_000001) do
     t.index ["account_id"], name: "index_n8n_rag_pages_on_account_id"
   end
 
+  create_table "n8n_rag_reindex_pages", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "run_id", null: false
+    t.uuid "hub_config_id", null: false
+    t.text "url", null: false
+    t.text "site"
+    t.string "status", default: "pending", null: false
+    t.text "content_hash"
+    t.integer "chunk_count", default: 0, null: false
+    t.integer "chunks_embedded", default: 0, null: false
+    t.bigint "input_tokens", default: 0, null: false
+    t.integer "credits_charged", default: 0, null: false
+    t.jsonb "payload", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "status"], name: "index_n8n_rag_reindex_pages_on_account_status"
+    t.index ["run_id", "url"], name: "index_n8n_rag_reindex_pages_on_run_url", unique: true
+  end
+
   create_table "n8n_rag_reindex_usages", force: :cascade do |t|
     t.bigint "account_id", null: false
     t.uuid "hub_config_id", null: false
     t.text "source_key", null: false
-    t.bigint "run_id", null: false
+    t.bigint "run_id"
     t.string "mode", null: false
     t.integer "credits_charged", default: 0, null: false
     t.datetime "period_start"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "source_type", default: "reindex", null: false
+    t.bigint "input_tokens", default: 0, null: false
+    t.integer "embedding_calls", default: 0, null: false
+    t.decimal "provider_cost_usd", precision: 12, scale: 8, default: "0.0", null: false
+    t.index ["account_id", "created_at"], name: "index_n8n_rag_reindex_usages_on_account_created"
     t.index ["account_id", "hub_config_id", "run_id"], name: "index_n8n_rag_reindex_usages_on_run_source", unique: true
     t.index ["account_id", "period_start"], name: "index_n8n_rag_reindex_usages_on_account_period"
   end
@@ -1929,10 +1983,16 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_18_000001) do
   add_foreign_key "n8n_hub_configs", "accounts", name: "n8n_hub_configs_account_fk", on_delete: :cascade
   add_foreign_key "n8n_hub_global_vars", "accounts", name: "n8n_hub_global_vars_account_fk", on_delete: :cascade
   add_foreign_key "n8n_qa_cache", "accounts", name: "n8n_qa_cache_account_fk", on_delete: :cascade
+  add_foreign_key "n8n_rag_embedding_buckets", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_rag_embedding_charges", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_rag_embedding_charges", "n8n_rag_embedding_buckets", column: "bucket_id", on_delete: :cascade
   add_foreign_key "n8n_rag_files", "accounts", on_delete: :cascade
   add_foreign_key "n8n_rag_files", "n8n_hub_configs", column: "hub_config_id", on_delete: :cascade
   add_foreign_key "n8n_rag_index_runs", "accounts", name: "n8n_rag_index_runs_account_fk", on_delete: :cascade
   add_foreign_key "n8n_rag_pages", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_rag_reindex_pages", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_rag_reindex_pages", "n8n_hub_configs", column: "hub_config_id", on_delete: :cascade
+  add_foreign_key "n8n_rag_reindex_pages", "n8n_rag_index_runs", column: "run_id", on_delete: :cascade
   add_foreign_key "n8n_rag_reindex_usages", "accounts", on_delete: :cascade
   add_foreign_key "n8n_rag_reindex_usages", "n8n_hub_configs", column: "hub_config_id", on_delete: :cascade
   add_foreign_key "n8n_rag_reindex_usages", "n8n_rag_index_runs", column: "run_id", on_delete: :cascade

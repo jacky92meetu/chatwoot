@@ -340,6 +340,7 @@ Rails.application.routes.draw do
           get :n8n_limits, to: 'n8n_limits#show'
           get :ai_quota, to: 'ai_quota#show'
           post :ai_credits, to: 'ai_credits#create'
+          post :ai_credits_set, to: 'ai_credits#set'
 
           resources :notifications, only: [:index, :update, :destroy] do
             collection do
@@ -780,6 +781,7 @@ Rails.application.routes.draw do
       resources :platform_banners
       resources :ai_packages, only: [:index] do
         post :renew, on: :member
+        post :set_credits, on: :member
         post :cleanup_whatsapp_instances, on: :collection
       end
       resource :instance_status, only: [:show]

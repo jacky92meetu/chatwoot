@@ -34,7 +34,7 @@ RSpec.describe V2::Reports::AiUsageBuilder do
       default_value: {
         'name' => 'package_limit',
         'type' => 'setting',
-        'value' => { 'ai_quota_mode' => 'cycle', 'ai_replies_month' => 10, 'rag_reindex_attempts' => 5 }
+        'value' => { 'ai_quota_mode' => 'cycle', 'ai_replies_month' => 10, 'rag_reindex_tokens_per_credit' => 100_000 }
       }
     )
   end
@@ -43,6 +43,10 @@ RSpec.describe V2::Reports::AiUsageBuilder do
     period_start = Time.zone.parse(N8n::AiQuota.status(account.id)[:period_start])
     period = N8nAiUsagePeriod.find_or_initialize_by(account_id: account.id, period_start: period_start)
     period.update!(period_end: period_start + 1.month, used: 2)
+    N8nRagEmbeddingBucket.create!(
+      account_id: account.id, bucket_key: "cycle:#{period_start.iso8601}",
+      period_start: period_start, tokens_used: 100_000, credits_charged: 1
+    )
     N8nRagReindexUsage.create!(
       account_id: account.id,
       hub_config: source,
@@ -50,6 +54,7 @@ RSpec.describe V2::Reports::AiUsageBuilder do
       run: run,
       mode: 'cycle',
       period_start: period_start,
+      input_tokens: 100_000,
       created_at: since_time + 2.days
     )
 
@@ -57,17 +62,18 @@ RSpec.describe V2::Reports::AiUsageBuilder do
 
     expect(result[:summary]).to include(
       rag_reindex_used: 1,
-      rag_reindex_limit: 5,
-      rag_reindex_remaining: 4,
-      rag_reindex_unlimited: false
+      rag_reindex_tokens_used: 100_000,
+      rag_reindex_limit: nil,
+      rag_reindex_remaining: nil,
+      rag_tokens_per_credit: 100_000
     )
     expect(result[:series]).to include(
-      hash_including(date: '2026-12-03', rag_reindex_attempts: 1)
+      hash_including(date: '2026-12-03', rag_reindex_tokens: 100_000)
     )
     expect(result[:periods].first).to include(
-      rag_reindex_used: 1,
-      rag_reindex_limit: 5,
-      rag_reindex_remaining: 4
+      rag_reindex_used: 100_000,
+      rag_reindex_limit: nil,
+      rag_reindex_remaining: nil
     )
   end
 end
