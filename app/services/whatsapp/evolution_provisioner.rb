@@ -117,6 +117,8 @@ class Whatsapp::EvolutionProvisioner
   end
 
   def sync_inbox(inbox)
+    return if @account.suspended?
+
     record = WhatsappConnection.find_by(inbox_id: inbox.id)
     return unless record
 
@@ -128,12 +130,36 @@ class Whatsapp::EvolutionProvisioner
   end
 
   def sync_account
+    return if @account.suspended?
+
     records.each do |record|
       next if record.inbox_name.blank?
 
       client.set_chatwoot(record.external_id, chatwoot_payload(record.inbox_name))
     rescue Whatsapp::EvolutionClient::Error => e
       Rails.logger.warn("Evolution account sync failed for #{record.external_id}: #{e.message}")
+    end
+  end
+
+  def suspend_account
+    records.each do |record|
+      next if record.external_id.blank?
+
+      client.set_chatwoot(record.external_id, chatwoot_payload(record.inbox_name, enabled: false))
+      record.update!(metadata: record.metadata.to_h.merge('suspended_at' => Time.current.iso8601))
+    rescue Whatsapp::EvolutionClient::Error => e
+      Rails.logger.warn("Evolution suspend failed for #{record.external_id}: #{e.message}")
+    end
+  end
+
+  def resume_account
+    records.each do |record|
+      next if record.external_id.blank?
+
+      client.set_chatwoot(record.external_id, chatwoot_payload(record.inbox_name, enabled: true))
+      record.update!(metadata: record.metadata.to_h.except('suspended_at'))
+    rescue Whatsapp::EvolutionClient::Error => e
+      Rails.logger.warn("Evolution resume failed for #{record.external_id}: #{e.message}")
     end
   end
 
@@ -221,9 +247,9 @@ class Whatsapp::EvolutionProvisioner
     }
   end
 
-  def chatwoot_payload(inbox_name)
+  def chatwoot_payload(inbox_name, enabled: true)
     {
-      enabled: true,
+      enabled: enabled,
       accountId: @account.id.to_s,
       token: Whatsapp::ServiceUser.token(@account),
       url: whatsapp_internal_chatwoot_url,

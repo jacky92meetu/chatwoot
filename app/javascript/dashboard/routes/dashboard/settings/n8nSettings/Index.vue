@@ -40,7 +40,9 @@ const showForm = ref(false);
 const showDeleteConfirmation = ref(false);
 
 const isHubConfigs = computed(() => route.meta.n8nResource === 'hubConfigs');
-const isSpokeConfigs = computed(() => route.meta.n8nResource === 'spokeConfigs');
+const isSpokeConfigs = computed(
+  () => route.meta.n8nResource === 'spokeConfigs'
+);
 const isGlobalVars = computed(() => route.meta.n8nResource === 'globalVars');
 const isRag = computed(() => route.meta.n8nResource === 'rag');
 const canCreate = computed(() => !isHubConfigs.value);
@@ -87,10 +89,7 @@ const filteredRecords = computed(() => {
       return false;
     }
     if (isSpokeConfigs.value) {
-      if (
-        spokeSourceFilter.value === 'manual' &&
-        record.source !== 'manual'
-      ) {
+      if (spokeSourceFilter.value === 'manual' && record.source !== 'manual') {
         return false;
       }
       if (
@@ -208,7 +207,9 @@ const sourceTypeLabel = type =>
     website: 'Website',
     url: 'Cloud document / URL',
     file: 'Local text file',
-  })[type] || type || '—';
+  })[type] ||
+  type ||
+  '—';
 
 const displayValue = (record, column) => {
   if (column.key === 'config_type') return configTypeLabel(record.config_type);
@@ -323,9 +324,15 @@ onMounted(fetchRecords);
             v-model="spokeSourceFilter"
             class="w-full pl-3 py-2 pr-9 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
           >
-            <option value="all">{{ t('N8N_SETTINGS.SPOKE_CONFIGS.ALL_SOURCES') }}</option>
-            <option value="manual">{{ t('N8N_SETTINGS.SPOKE_CONFIGS.MANUAL') }}</option>
-            <option value="imported">{{ t('N8N_SETTINGS.SPOKE_CONFIGS.IMPORTED') }}</option>
+            <option value="all">
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.ALL_SOURCES') }}
+            </option>
+            <option value="manual">
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.MANUAL') }}
+            </option>
+            <option value="imported">
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.IMPORTED') }}
+            </option>
           </select>
         </label>
         <label class="flex flex-col gap-1 text-xs text-n-slate-11">
@@ -334,7 +341,9 @@ onMounted(fetchRecords);
             v-model="spokeImportFilter"
             class="w-full pl-3 py-2 pr-9 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
           >
-            <option value="all">{{ t('N8N_SETTINGS.SPOKE_CONFIGS.ALL_IMPORTS') }}</option>
+            <option value="all">
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.ALL_IMPORTS') }}
+            </option>
             <option
               v-for="option in importOptions"
               :key="option.value"
@@ -346,13 +355,15 @@ onMounted(fetchRecords);
         </label>
       </div>
 
-      <QuotaPanel
-        v-if="isSpokeConfigs"
-        :keys="['spokes', 'spoke_imports']"
-      />
+      <QuotaPanel v-if="isSpokeConfigs" :keys="['spokes', 'spoke_imports']" />
       <QuotaPanel
         v-if="isRag"
-        :keys="['rag_sources', 'rag_pages', 'ai_replies_month']"
+        :keys="[
+          'rag_sources',
+          'rag_pages',
+          'rag_reindex_attempts',
+          'ai_replies_month',
+        ]"
       />
       <PackageLimitPanel v-if="isHubConfigs" />
       <SpokeImportPanel v-if="isSpokeConfigs" @changed="fetchRecords" />

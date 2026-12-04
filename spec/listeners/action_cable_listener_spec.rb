@@ -394,13 +394,14 @@ describe ActionCableListener do
   describe '#ai_quota_updated' do
     it 'broadcasts the current quota to account users' do
       quota = { enabled: true, mode: 'credit', remaining: 4 }
+      rag_quota = { enabled: true, mode: 'cycle', remaining: 2 }
       event = Events::Base.new(Events::Types::AI_QUOTA_UPDATED, Time.zone.now,
-                               account_id: account.id, ai_quota: quota)
+                               account_id: account.id, ai_quota: quota, rag_reindex_quota: rag_quota)
 
       expect(ActionCableBroadcastJob).to receive(:perform_later).with(
         a_collection_containing_exactly(agent.pubsub_token, admin.pubsub_token),
         'ai_quota.updated',
-        { ai_quota: quota, account_id: account.id }
+        { ai_quota: quota, rag_reindex_quota: rag_quota, account_id: account.id }
       )
 
       listener.ai_quota_updated(event)

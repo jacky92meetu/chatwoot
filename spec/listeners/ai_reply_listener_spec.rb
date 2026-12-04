@@ -79,6 +79,15 @@ describe AiReplyListener do
     listener.message_created(event)
   end
 
+  it 'does not reply for a suspended account' do
+    message.update!(content: 'Hello')
+    inbox.account.update_columns(status: :suspended)
+    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+
+    expect(Ai::HubReplyJob).not_to receive(:perform_later)
+    listener.message_created(event)
+  end
+
   it 'requires the configured keyword when one is set' do
     inbox.update!(ai_reply_settings: { keyword: 'Bot' })
     allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)

@@ -396,9 +396,12 @@ class ActionCableConnector extends BaseActionCableConnector {
   };
 
   onAiQuotaUpdated = data => {
-    if (!data?.ai_quota) return;
-
-    this.app.$store.dispatch('aiQuota/set', data.ai_quota);
+    if (data?.ai_quota) {
+      this.app.$store.dispatch('aiQuota/set', data.ai_quota);
+    }
+    if (data?.rag_reindex_quota) {
+      this.app.$store.dispatch('aiQuota/setRagReindex', data.rag_reindex_quota);
+    }
   };
 
   onVoiceCallIncoming = data => {

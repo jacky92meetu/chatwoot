@@ -13,6 +13,7 @@ class HookJob < MutexApplicationJob
 
   def perform(hook, event_name, event_data = {})
     return if hook.disabled?
+    return if skip_if_account_suspended(hook.account, label: 'HookJob')
 
     processor = INTEGRATION_PROCESSORS[hook.app_id]
     send(processor, hook, event_name, event_data) if processor

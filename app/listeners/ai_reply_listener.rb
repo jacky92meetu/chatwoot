@@ -11,6 +11,7 @@ class AiReplyListener < BaseListener
 
     conversation = message.conversation
     return unless conversation
+    return if conversation.account.suspended?
     return if self_chat && conversation.assignee_id.present?
     return unless self_chat ? %w[pending open].include?(conversation.status) : conversation.status == 'pending'
 

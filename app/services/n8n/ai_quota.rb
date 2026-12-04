@@ -111,6 +111,10 @@ module N8n
         config_for(account_id)[:mode]
       end
 
+      def notify_status(account_id, force: false)
+        broadcast(account_id, force: force)
+      end
+
       private
 
       def disabled_status(config)
@@ -313,7 +317,8 @@ module N8n
           Events::Types::AI_QUOTA_UPDATED,
           Time.zone.now,
           account_id: account_id,
-          ai_quota: status(account_id)
+          ai_quota: status(account_id),
+          rag_reindex_quota: N8n::RagReindexQuota.status(account_id)
         )
       rescue StandardError => e
         Rails.logger.warn("[N8n::AiQuota] broadcast failed: #{e.class}: #{e.message}")

@@ -3,6 +3,8 @@ class Account::ConversationsResolutionSchedulerJob < ApplicationJob
 
   def perform
     Account.with_auto_resolve.find_each(batch_size: 100) do |account|
+      next if account.suspended?
+
       Conversations::ResolutionJob.perform_later(account: account)
     end
   end

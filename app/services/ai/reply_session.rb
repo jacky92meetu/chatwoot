@@ -27,9 +27,17 @@ class Ai::ReplySession
     false
   end
 
+  def self.clear_for_account!(account_id)
+    ::Redis::Alfred.scan_each(match: "#{KEY_PREFIX}:#{account_id}:*") do |key|
+      ::Redis::Alfred.delete(key)
+    end
+  rescue StandardError => e
+    Rails.logger.warn("[Ai::ReplySession] could not clear sessions for account #{account_id}: #{e.class}: #{e.message}")
+  end
+
   private
 
   def key
-    "#{KEY_PREFIX}:#{@conversation.id}"
+    "#{KEY_PREFIX}:#{@conversation.account_id}:#{@conversation.id}"
   end
 end

@@ -102,6 +102,8 @@ module Ai
     end
 
     def perform
+      return if @account.suspended?
+
       N8n::RagReindexQuota.consume_for_run!(
         account_id: @account_id,
         run: @run,

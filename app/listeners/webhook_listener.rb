@@ -108,6 +108,7 @@ class WebhookListener < BaseListener
   end
 
   def deliver_account_webhooks(payload, account)
+    return unless account.active?
     return unless account.api_and_webhooks_enabled?
 
     account.webhooks.account_type.each do |webhook|
@@ -121,6 +122,7 @@ class WebhookListener < BaseListener
 
   def deliver_api_inbox_webhooks(payload, inbox)
     return unless inbox.channel_type == 'Channel::Api'
+    return if inbox.account.suspended?
     return if inbox.channel.webhook_url.blank?
 
     WebhookJob.perform_later(inbox.channel.webhook_url, payload, :api_inbox_webhook,

@@ -686,6 +686,8 @@
       "CREDITS_EXPIRED": "Credits expired",
       "CREDIT_BALANCE": "Credit balance",
       "CYCLE_REMAINING": "Cycle remaining",
+      "RAG_REINDEX": "RAG re-index attempts remaining",
+      "RAG_CREDITS_USED": "RAG credits used",
       "NEXT_EXPIRY": "Next credit expiry",
       "NEXT_RESET": "Next cycle reset",
       "UNLIMITED": "Unlimited"
@@ -694,6 +696,7 @@
       "TITLE": "Usage over time",
       "REPLIES": "AI replies",
       "CREDITS_USED": "Credits used",
+      "RAG_REINDEX_ATTEMPTS": "RAG re-index attempts",
       "ARIA": "AI usage chart"
     },
     "PERIODS": {
@@ -702,7 +705,10 @@
       "END": "End",
       "USED": "Used",
       "LIMIT": "Limit",
-      "REMAINING": "Remaining"
+      "REMAINING": "Remaining",
+      "RAG_USED": "RAG used",
+      "RAG_LIMIT": "RAG limit",
+      "RAG_REMAINING": "RAG remaining"
     },
     "LEDGER": {
       "TITLE": "Credit ledger",

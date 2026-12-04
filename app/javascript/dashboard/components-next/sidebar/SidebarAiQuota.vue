@@ -11,6 +11,7 @@ defineProps({
 const { t } = useI18n();
 const store = useStore();
 const quota = useMapGetter('aiQuota/getAiQuota');
+const ragQuota = useMapGetter('aiQuota/getRagReindexQuota');
 const currentAccountId = useMapGetter('getCurrentAccountId');
 
 const formatNumber = value => Number(value || 0).toLocaleString();
@@ -64,6 +65,17 @@ const tooltip = computed(() => {
     parts.push(
       t('SIDEBAR_ITEMS.AI_QUOTA.RESET', {
         date: formatDate(quota.value.resetAt),
+      })
+    );
+  }
+  if (
+    ragQuota.value &&
+    ragQuota.value.mode === 'cycle' &&
+    !ragQuota.value.unlimited
+  ) {
+    parts.push(
+      t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_RAG_REINDEX', {
+        count: formatNumber(ragQuota.value.remaining),
       })
     );
   }

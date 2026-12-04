@@ -31,6 +31,7 @@ module N8n
         ActiveRecord::Base.transaction do
           sources.each { |source| created << create_usage!(account_id, run, source, mode, period) }
         end
+        N8n::AiQuota.notify_status(account_id) if mode == N8n::AiQuota::MODE_CYCLE && created.any?
         created
       end
 

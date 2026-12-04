@@ -263,6 +263,7 @@
       "DETAIL_UNLIMITED": "AI replies are unlimited",
       "DETAIL_REPLIES": "Available AI replies: {count}",
       "DETAIL_CREDITS": "Available AI credits: {count}",
+      "DETAIL_RAG_REINDEX": "RAG re-index attempts remaining: {count}",
       "RESET": "Resets {date}",
       "EXPIRES": "Credits expire {date}",
       "EXHAUSTED": "AI quota exhausted. Contact an administrator."

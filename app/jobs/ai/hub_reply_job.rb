@@ -5,6 +5,8 @@ class Ai::HubReplyJob < ApplicationJob
 
   # rubocop:disable Metrics/ParameterLists
   def perform(account_id, conversation_id, inbox_id, question, custom_attributes = {}, source_message_id = nil)
+    return if skip_if_account_suspended(account_id)
+
     Ai::HubRouter.new(account_id: account_id, conversation_id: conversation_id,
                       inbox_id: inbox_id, question: question,
                       custom_attributes: custom_attributes, source_message_id: source_message_id).call

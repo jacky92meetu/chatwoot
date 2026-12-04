@@ -2,6 +2,7 @@ import { aiQuotaAPI } from 'dashboard/api/n8nSettings';
 
 export const SET_AI_QUOTA = 'SET_AI_QUOTA';
 export const SET_AI_QUOTA_LOADING = 'SET_AI_QUOTA_LOADING';
+export const SET_RAG_REINDEX_QUOTA = 'SET_RAG_REINDEX_QUOTA';
 
 const defaultState = {
   enabled: false,
@@ -15,12 +16,14 @@ const defaultState = {
   low: false,
   exhausted: false,
   loading: false,
+  ragReindex: null,
 };
 
 export const state = { ...defaultState };
 
 export const getters = {
   getAiQuota: $state => $state,
+  getRagReindexQuota: $state => $state.ragReindex,
 };
 
 export const actions = {
@@ -29,6 +32,9 @@ export const actions = {
     try {
       const { data } = await aiQuotaAPI.get();
       commit(SET_AI_QUOTA, data);
+      if (data.rag_reindex_quota) {
+        commit(SET_RAG_REINDEX_QUOTA, data.rag_reindex_quota);
+      }
     } catch {
       // Keep the last known quota when the request fails.
     } finally {
@@ -37,6 +43,9 @@ export const actions = {
   },
   set({ commit }, data) {
     commit(SET_AI_QUOTA, data);
+  },
+  setRagReindex({ commit }, data) {
+    commit(SET_RAG_REINDEX_QUOTA, data);
   },
 };
 
@@ -49,6 +58,9 @@ export const mutations = {
   },
   [SET_AI_QUOTA_LOADING]($state, loading) {
     $state.loading = loading;
+  },
+  [SET_RAG_REINDEX_QUOTA]($state, data = {}) {
+    $state.ragReindex = data;
   },
 };
 

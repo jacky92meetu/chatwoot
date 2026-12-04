@@ -18,6 +18,7 @@ class Ai::RagReindexDispatchJob < ApplicationJob
 
       account = config.account
       next unless account
+      next if account.suspended?
       next unless N8nTenantRoute.exists?(account_id: account.id, is_active: true)
       next unless enabled_sources?(account.id)
 

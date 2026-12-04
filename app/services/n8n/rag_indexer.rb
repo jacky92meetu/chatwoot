@@ -15,6 +15,8 @@ class N8n::RagIndexer
   end
 
   def start!
+    raise Error.new('Account is suspended.', status: :forbidden) if @account.suspended?
+
     N8nRagRun.expire_stale!(@account.id, batch: batch_embeddings?)
     ensure_ready!
     N8n::RagReindexQuota.check_for_run!(@account.id, crawlable_sources)
