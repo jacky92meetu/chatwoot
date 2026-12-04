@@ -1,3 +1,34 @@
+# == Schema Information
+#
+# Table name: n8n_spoke_configs
+#
+#  id                                                    :string(36)       not null, primary key
+#  ai_data_request_instruction                           :text
+#  ai_output_instruction                                 :text
+#  api_template                                          :text             not null
+#  description                                           :text
+#  is_active                                             :boolean          default(TRUE), not null
+#  name                                                  :string(100)      not null
+#  output_template                                       :text
+#  parameters                                            :jsonb            not null
+#  response_template                                     :jsonb
+#  source                                                :string           default("manual"), not null
+#  created_at                                            :datetime
+#  updated_at                                            :datetime
+#  account_id(Chatwoot tenant account owning this spoke) :bigint           not null
+#  import_id                                             :uuid
+#
+# Indexes
+#
+#  index_n8n_spoke_configs_on_import_id  (import_id)
+#  index_n8n_spoke_configs_on_source     (source)
+#  n8n_spoke_configs_account_name_key    (account_id,name) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...                  (import_id => n8n_spoke_imports.id) ON DELETE => cascade
+#  n8n_spoke_configs_account_fk  (account_id => accounts.id) ON DELETE => cascade
+#
 class N8nSpokeConfig < ApplicationRecord
   self.table_name = 'n8n_spoke_configs'
 

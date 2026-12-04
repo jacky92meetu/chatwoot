@@ -121,7 +121,10 @@ module N8n
         period = period_start(account_id)
         return 0 unless period
 
-        N8nRagReindexUsage.where(account_id: account_id, period_start: period).count
+        scope = N8nRagReindexUsage.where(account_id: account_id, period_start: period)
+        renewal = N8nAiPackageRenewal.latest_for(account_id, period_start: period)
+        scope = scope.where('created_at > ?', renewal.renewed_at) if renewal
+        scope.count
       end
 
       def period_start(account_id)
@@ -132,7 +135,7 @@ module N8n
       def cycle_status(account_id, config)
         quota = N8n::AiQuota.status(account_id)
         period = quota[:period_start] && Time.zone.parse(quota[:period_start])
-        used = period ? N8nRagReindexUsage.where(account_id: account_id, period_start: period).count : 0
+        used = cycle_used(account_id)
         limit = config[:limit]
         {
           enabled: true, mode: N8n::AiQuota::MODE_CYCLE, used: used, limit: limit,

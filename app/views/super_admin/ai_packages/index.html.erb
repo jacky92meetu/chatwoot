@@ -1,0 +1,192 @@
+<% content_for(:title) do %>
+  AI Packages
+<% end %>
+
+<header class="main-content__header" role="banner">
+  <h1 class="main-content__page-title"><%= content_for(:title) %></h1>
+</header>
+
+<section class="main-content__body">
+  <p class="pb-4">
+    Per-account AI package health, usage, alerts, and renewals. Alerts on this page are informational only.
+  </p>
+
+  <div class="grid grid-cols-2 gap-3 pb-6 md:grid-cols-6">
+    <div class="rounded border border-slate-200 p-3">
+      <div class="text-xs uppercase text-slate-500">Accounts</div>
+      <div class="text-2xl"><%= @summary[:accounts] %></div>
+    </div>
+    <div class="rounded border border-slate-200 p-3">
+      <div class="text-xs uppercase text-slate-500">Suspended</div>
+      <div class="text-2xl"><%= @summary[:suspended] %></div>
+    </div>
+    <div class="rounded border border-slate-200 p-3">
+      <div class="text-xs uppercase text-slate-500">AI limit</div>
+      <div class="text-2xl"><%= @summary[:ai_limit_reached] %></div>
+    </div>
+    <div class="rounded border border-slate-200 p-3">
+      <div class="text-xs uppercase text-slate-500">RAG limit</div>
+      <div class="text-2xl"><%= @summary[:rag_limit_reached] %></div>
+    </div>
+    <div class="rounded border border-slate-200 p-3">
+      <div class="text-xs uppercase text-slate-500">Low credits</div>
+      <div class="text-2xl"><%= @summary[:credit_low] %></div>
+    </div>
+    <div class="rounded border border-slate-200 p-3">
+      <div class="text-xs uppercase text-slate-500">Expiring soon</div>
+      <div class="text-2xl"><%= @summary[:expiring_soon] %></div>
+    </div>
+  </div>
+
+  <%= form_with url: super_admin_ai_packages_path, method: :get, local: true, class: 'mb-4 flex flex-wrap items-end gap-3' do %>
+    <div>
+      <%= label_tag :q, 'Account', class: 'block text-xs uppercase text-slate-500' %>
+      <%= text_field_tag :q, @filters[:q], placeholder: 'Search account name', class: 'mt-1 rounded border border-slate-300 px-2 py-1' %>
+    </div>
+    <div>
+      <%= label_tag :mode, 'Mode', class: 'block text-xs uppercase text-slate-500' %>
+      <%= select_tag :mode, options_for_select([['All', ''], ['Cycle', 'cycle'], ['Credit', 'credit']], @filters[:mode]),
+                     class: 'mt-1 rounded border border-slate-300 px-2 py-1' %>
+    </div>
+    <div>
+      <%= label_tag :alert, 'Alert', class: 'block text-xs uppercase text-slate-500' %>
+      <%= select_tag :alert,
+                     options_for_select([['All', '']] + N8n::PackageMonitor::ALERT_LABELS.map { |code, label| [label, code.to_s] }, @filters[:alert]),
+                     class: 'mt-1 rounded border border-slate-300 px-2 py-1' %>
+    </div>
+    <%= submit_tag 'Filter', class: 'button' %>
+    <%= link_to 'Clear', super_admin_ai_packages_path, class: 'button' %>
+  <% end %>
+
+  <% if @rows.empty? %>
+    <p>No accounts found.</p>
+  <% else %>
+    <table class="collection-data" aria-labelledby="page-title">
+      <thead>
+        <tr>
+          <th>Account</th>
+          <th>Mode</th>
+          <th>AI usage</th>
+          <th>RAG usage</th>
+          <th>Credits</th>
+          <th>Cycle / expiry</th>
+          <th>Alert</th>
+          <th>Last renewal</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @rows.each do |row| %>
+          <% quota = row.ai_quota %>
+          <% rag = row.rag_quota %>
+          <tr>
+            <td>
+              <%= link_to row.account.name, super_admin_account_path(row.account) %>
+              <div class="text-xs text-slate-500"><%= row.account.id %></div>
+            </td>
+            <td><%= row.credit_mode? ? 'Credit' : 'Cycle' %></td>
+            <td>
+              <% if row.credit_mode? %>
+                Balance: <strong><%= quota[:remaining].to_i %></strong>
+              <% else %>
+                <%= quota[:used].to_i %> / <%= quota[:limit] || '∞' %>
+                <div class="text-xs text-slate-500"><%= quota[:remaining].nil? ? 'Unlimited' : "#{quota[:remaining]} left" %></div>
+              <% end %>
+            </td>
+            <td>
+              <% if rag[:mode] == N8n::AiQuota::MODE_CREDIT %>
+                <%= rag[:available_attempts].to_i %> attempts
+                <div class="text-xs text-slate-500"><%= rag[:remaining].to_i %> credits</div>
+              <% else %>
+                <%= rag[:used].to_i %> / <%= rag[:limit] || '∞' %>
+                <div class="text-xs text-slate-500"><%= rag[:remaining].nil? ? 'Unlimited' : "#{rag[:remaining]} left" %></div>
+              <% end %>
+            </td>
+            <td><%= row.credit_mode? ? quota[:remaining].to_i : '—' %></td>
+            <td>
+              <% if row.expires_at.present? %>
+                <%= Time.zone.parse(row.expires_at).strftime('%Y-%m-%d %H:%M') %>
+                <div class="text-xs text-slate-500"><%= row.credit_mode? ? 'Credits expire' : 'Cycle resets' %></div>
+              <% else %>
+                —
+              <% end %>
+            </td>
+            <td>
+              <% if row.alert_codes.any? %>
+                <% row.alert_codes.each do |code| %>
+                  <span class="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">
+                    <%= N8n::PackageMonitor::ALERT_LABELS[code] || code %>
+                  </span>
+                <% end %>
+              <% else %>
+                <span class="text-xs text-slate-500">OK</span>
+              <% end %>
+            </td>
+            <td>
+              <% if row.last_renewal %>
+                <%= row.last_renewal.renewed_at.strftime('%Y-%m-%d %H:%M') %>
+                <div class="text-xs text-slate-500">
+                  <%= row.last_renewal.mode == N8n::AiQuota::MODE_CREDIT ? "+#{row.last_renewal.top_up_amount} credits" : 'Usage reset' %>
+                </div>
+              <% else %>
+                —
+              <% end %>
+            </td>
+            <td>
+              <% if row.renewable? %>
+                <%= button_to 'Renew now',
+                              renew_super_admin_ai_package_path(row.account),
+                              method: :post,
+                              class: 'button',
+                              data: { confirm: row.credit_mode? ? "Add the last top-up of #{row.credit_top_up_amount} credits to the available balance of #{quota[:remaining].to_i} credits? New balance: #{row.credit_renewal_balance}." : 'Reset AI and RAG usage for the current cycle?' } %>
+              <% else %>
+                <span class="text-xs text-slate-500">No prior top-up</span>
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+
+
+  <hr class="my-8 border-slate-200">
+
+  <h2 class="main-content__page-title">Orphan WhatsApp instances</h2>
+  <p class="pb-3">
+    Evolution sessions with no matching Chatwoot inbox. Linked instances are never removed.
+  </p>
+
+  <% unless Whatsapp::EvolutionClient.configured? %>
+    <p class="pb-3">WhatsApp service is not configured. Set <code>EVOLUTION_API_URL</code> and <code>EVOLUTION_API_KEY</code>.</p>
+  <% else %>
+    <% if @orphan_instances.empty? %>
+      <p class="pb-3">No orphan WhatsApp instances found.</p>
+    <% else %>
+      <table class="collection-data">
+        <thead>
+          <tr>
+            <th>Instance</th>
+            <th>Phone</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @orphan_instances.each do |instance| %>
+            <tr>
+              <td><%= instance[:name] %></td>
+              <td><%= instance[:phone_number].presence || '—' %></td>
+              <td><%= instance[:status].presence || 'unknown' %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+
+      <%= button_to 'Remove all orphan instances',
+                    cleanup_whatsapp_instances_super_admin_ai_packages_path,
+                    method: :post,
+                    class: 'button button--danger mt-3',
+                    data: { confirm: "Remove #{@orphan_instances.length} orphan WhatsApp instance(s)? This cannot be undone." } %>
+    <% end %>
+  <% end %>
+</section>

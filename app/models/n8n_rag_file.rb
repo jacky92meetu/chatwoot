@@ -1,5 +1,29 @@
 # Text document uploaded as a RAG source (local file upload). Images and other
 # binary formats are intentionally rejected: the indexer only supports text.
+# == Schema Information
+#
+# Table name: n8n_rag_files
+#
+#  id            :bigint           not null, primary key
+#  byte_size     :integer          default(0), not null
+#  content       :text             not null
+#  content_type  :string
+#  filename      :string           not null
+#  created_at    :datetime         not null
+#  updated_at    :datetime         not null
+#  account_id    :bigint           not null
+#  hub_config_id :uuid             not null
+#
+# Indexes
+#
+#  index_n8n_rag_files_on_account_id     (account_id)
+#  index_n8n_rag_files_on_hub_config_id  (hub_config_id) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (account_id => accounts.id) ON DELETE => cascade
+#  fk_rails_...  (hub_config_id => n8n_hub_configs.id) ON DELETE => cascade
+#
 class N8nRagFile < ApplicationRecord
   self.table_name = 'n8n_rag_files'
 

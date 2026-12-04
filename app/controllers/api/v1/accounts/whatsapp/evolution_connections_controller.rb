@@ -13,6 +13,8 @@ class Api::V1::Accounts::Whatsapp::EvolutionConnectionsController < Api::V1::Acc
     )
 
     render json: public_payload(data.merge('inbox' => { 'id' => inbox.id, 'name' => inbox.name })), status: :created
+  rescue Whatsapp::NumberRegistry::DuplicateNumberError => e
+    render json: { error: e.message }, status: :unprocessable_entity
   rescue StandardError => e
     Rails.logger.warn("[WhatsApp Local Connection] create failed: #{e.class}: #{e.message}")
     render json: { error: 'Could not create the WhatsApp connection. Please try again.' }, status: :unprocessable_entity
@@ -26,6 +28,8 @@ class Api::V1::Accounts::Whatsapp::EvolutionConnectionsController < Api::V1::Acc
     return head :not_found unless @inbox.personal_whatsapp?
 
     render json: disconnected_payload(@inbox)
+  rescue Whatsapp::NumberRegistry::DuplicateNumberError => e
+    render json: { error: e.message }, status: :unprocessable_entity
   rescue StandardError => e
     Rails.logger.warn("[WhatsApp Local Connection] inbox show failed: #{e.class}: #{e.message}")
     render json: { error: 'Could not load the WhatsApp connection status. Please try again.' }, status: :unprocessable_entity
@@ -36,6 +40,8 @@ class Api::V1::Accounts::Whatsapp::EvolutionConnectionsController < Api::V1::Acc
 
     authorize @inbox, :update?
     render json: public_payload(Whatsapp::TenantSync.new(Current.account).reconnect_inbox(@inbox))
+  rescue Whatsapp::NumberRegistry::DuplicateNumberError => e
+    render json: { error: e.message }, status: :unprocessable_entity
   rescue StandardError => e
     Rails.logger.warn("[WhatsApp Local Connection] inbox reconnect failed: #{e.class}: #{e.message}")
     render json: { error: 'Could not reconnect the WhatsApp session. Please try again.' }, status: :unprocessable_entity
@@ -56,6 +62,8 @@ class Api::V1::Accounts::Whatsapp::EvolutionConnectionsController < Api::V1::Acc
 
   def show
     render json: public_payload(Whatsapp::TenantSync.new(Current.account).connection(@connection.id))
+  rescue Whatsapp::NumberRegistry::DuplicateNumberError => e
+    render json: { error: e.message }, status: :unprocessable_entity
   rescue StandardError => e
     Rails.logger.warn("[WhatsApp Local Connection] show failed: #{e.class}: #{e.message}")
     render json: { error: 'Could not load the WhatsApp connection status. Please try again.' }, status: :unprocessable_entity
@@ -63,6 +71,8 @@ class Api::V1::Accounts::Whatsapp::EvolutionConnectionsController < Api::V1::Acc
 
   def reconnect
     render json: public_payload(Whatsapp::TenantSync.new(Current.account).reconnect(@connection.id))
+  rescue Whatsapp::NumberRegistry::DuplicateNumberError => e
+    render json: { error: e.message }, status: :unprocessable_entity
   rescue StandardError => e
     Rails.logger.warn("[WhatsApp Local Connection] reconnect failed: #{e.class}: #{e.message}")
     render json: { error: 'Could not refresh the WhatsApp connection. Please try again.' }, status: :unprocessable_entity

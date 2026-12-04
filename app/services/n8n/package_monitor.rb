@@ -1,0 +1,193 @@
+module N8n
+  # Read-only aggregation for the Super Admin AI Packages page. Alerts are
+  # rendered in-page only; this service deliberately does not send email.
+  class PackageMonitor
+    ALERT_PRECEDENCE = %i[
+      suspended package_expired credit_exhausted ai_limit_reached rag_limit_reached
+      credit_low expiring_soon not_configured
+    ].freeze
+    ALERT_LABELS = {
+      suspended: 'Account suspended',
+      package_expired: 'Credits expired',
+      credit_exhausted: 'No credits remaining',
+      ai_limit_reached: 'AI reply limit reached',
+      rag_limit_reached: 'RAG re-index limit reached',
+      credit_low: 'Credits running low',
+      expiring_soon: 'Expires or resets soon',
+      not_configured: 'Package not configured'
+    }.freeze
+
+    Row = Struct.new(
+      :account, :mode, :ai_quota, :rag_quota, :limits, :alert_codes, :last_renewal,
+      :expires_at, :package_snapshot, :credit_top_up_amount, keyword_init: true
+    ) do
+      def alerts
+        alert_codes.map { |code| ALERT_LABELS.fetch(code, code.to_s) }
+      end
+
+      def primary_alert
+        alerts.first
+      end
+
+      def credit_mode?
+        mode == N8n::AiQuota::MODE_CREDIT
+      end
+
+      def cycle_mode?
+        mode == N8n::AiQuota::MODE_CYCLE
+      end
+
+      def credit_renewal_balance
+        ai_quota[:remaining].to_i + credit_top_up_amount.to_i
+      end
+
+      def renewable?
+        return ai_quota[:period_start].present? if cycle_mode?
+
+        credit_top_up_amount.to_i.positive?
+      end
+
+      def as_json(*)
+        {
+          account_id: account.id,
+          account_name: account.name,
+          account_status: account.status,
+          mode: mode,
+          ai_quota: ai_quota,
+          rag_quota: rag_quota,
+          alerts: alert_codes,
+          expires_at: expires_at,
+          last_renewal: last_renewal&.as_json(only: %i[id mode ai_used_before rag_used_before credits_before
+                                                       top_up_amount credits_after renewed_at]),
+          credit_top_up_amount: credit_top_up_amount,
+          credit_renewal_balance: credit_renewal_balance
+        }
+      end
+    end
+
+    def initialize(accounts = Account.order(:name, :id))
+      @accounts = accounts
+    end
+
+    attr_reader :accounts
+
+    def rows
+      @rows ||= accounts.map { |account| row_for(account) }
+    end
+
+    def summary
+      {
+        accounts: rows.size,
+        suspended: count_alert(:suspended),
+        ai_limit_reached: count_alert(:ai_limit_reached),
+        rag_limit_reached: count_alert(:rag_limit_reached),
+        credit_low: count_alert(:credit_low),
+        expiring_soon: count_alert(:expiring_soon),
+        renewals: N8nAiPackageRenewal.where(account_id: accounts.select(:id)).count
+      }
+    end
+
+    private
+
+    def count_alert(code)
+      rows.count { |row| row.alert_codes.include?(code) }
+    end
+
+    def row_for(account)
+      ai = N8n::AiQuota.status(account.id)
+      rag = N8n::RagReindexQuota.status(account.id)
+      mode = ai[:mode] || N8n::AiQuota::MODE_CYCLE
+      expires_at = ai[:expires_at].presence || ai[:reset_at].presence || rag[:period_end].presence
+      codes = alert_codes(account, ai, rag, expires_at)
+      Row.new(
+        account: account,
+        mode: mode,
+        ai_quota: ai,
+        rag_quota: rag,
+        limits: N8n::Limits.status(account.id),
+        alert_codes: codes,
+        last_renewal: N8nAiPackageRenewal.latest_for(account.id),
+        expires_at: expires_at,
+        package_snapshot: N8n::Limits.setting_values(account.id),
+        credit_top_up_amount: credit_top_up_amount(account.id)
+      )
+    end
+
+    def credit_top_up_amount(account_id)
+      transaction = N8nAiCreditTransaction.where(account_id: account_id, reason: 'grant')
+                                          .where('delta > 0')
+                                          .order(created_at: :desc, id: :desc)
+                                          .first
+      return transaction.delta.to_i if transaction
+
+      N8nAiCreditLot.where(account_id: account_id).where('amount > 0')
+                    .order(created_at: :desc, id: :desc).pick(:amount).to_i
+    end
+
+    def alert_codes(account, ai_quota, rag_quota, expires_at)
+      codes = base_alerts(account, ai_quota) + quota_alerts(ai_quota, rag_quota)
+      codes << :expiring_soon if expiring_soon?(expires_at)
+      sort_alerts(codes)
+    end
+
+    def base_alerts(account, ai_quota)
+      codes = []
+      codes << :suspended if account.suspended?
+      codes << :not_configured unless ai_quota[:enabled]
+      codes << :package_expired if package_expired?(ai_quota)
+      codes
+    end
+
+    def quota_alerts(ai_quota, rag_quota)
+      codes = []
+      codes << :credit_exhausted if credit_exhausted?(ai_quota)
+      codes << :ai_limit_reached if cycle_limit_reached?(ai_quota)
+      codes << :rag_limit_reached if rag_limit_reached?(rag_quota)
+      codes << :credit_low if low_credit?(ai_quota)
+      codes
+    end
+
+    def credit_exhausted?(quota)
+      quota[:mode] == N8n::AiQuota::MODE_CREDIT && quota[:remaining].to_i <= 0
+    end
+
+    def cycle_limit_reached?(quota)
+      quota[:mode] != N8n::AiQuota::MODE_CREDIT && quota[:limit].present? && quota[:remaining].to_i <= 0
+    end
+
+    def sort_alerts(codes)
+      codes.uniq.sort_by { |code| ALERT_PRECEDENCE.index(code) || ALERT_PRECEDENCE.length }
+    end
+
+    def package_expired?(quota)
+      return false unless quota[:mode] == N8n::AiQuota::MODE_CREDIT
+
+      expiry = parse_time(quota[:expires_at])
+      expiry.present? && expiry <= Time.current
+    end
+
+    def rag_limit_reached?(quota)
+      return false if quota[:unlimited]
+
+      quota[:remaining].to_i <= 0
+    end
+
+    def low_credit?(quota)
+      return false unless quota[:mode] == N8n::AiQuota::MODE_CREDIT
+
+      remaining = quota[:remaining].to_i
+      remaining.positive? && remaining <= N8n::AiQuota::LOW_CREDIT_THRESHOLD
+    end
+
+    def expiring_soon?(value)
+      time = parse_time(value)
+      time.present? && time > Time.current && time <= 7.days.from_now
+    end
+
+    def parse_time(value)
+      value && Time.zone.parse(value.to_s)
+    rescue ArgumentError
+      nil
+    end
+  end
+end

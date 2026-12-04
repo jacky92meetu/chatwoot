@@ -778,6 +778,10 @@ Rails.application.routes.draw do
       end
       resources :platform_apps, only: [:index, :new, :create, :show, :edit, :update, :destroy]
       resources :platform_banners
+      resources :ai_packages, only: [:index] do
+        post :renew, on: :member
+        post :cleanup_whatsapp_instances, on: :collection
+      end
       resource :instance_status, only: [:show]
 
       resource :settings, only: [:show] do

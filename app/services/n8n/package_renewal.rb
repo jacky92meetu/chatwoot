@@ -1,0 +1,178 @@
+module N8n
+  class PackageRenewal
+    class Error < StandardError
+      attr_reader :status
+
+      def initialize(message, status: :unprocessable_entity)
+        super(message)
+        @status = status
+      end
+    end
+
+    LOCK_TTL = 30.seconds.to_i
+    IDEMPOTENCY_TTL = 60.seconds.to_i
+
+    def initialize(account, actor: nil)
+      @account = account
+      @actor = actor
+    end
+
+    def perform
+      lock_key = "n8n-ai-package-renewal:#{@account.id}"
+      idempotency_key = "n8n-ai-package-renewal-idempotency:#{@account.id}"
+      if recently_renewed?(idempotency_key)
+        raise Error.new('This package was renewed recently. Please wait a minute before renewing again.', status: :conflict)
+      end
+      raise Error.new('A renewal is already in progress for this account.', status: :conflict) unless acquire_lock(lock_key)
+
+      begin
+        mode = N8n::AiQuota.mode_for(@account.id)
+        result = mode == N8n::AiQuota::MODE_CREDIT ? renew_credit : renew_cycle
+        mark_renewed(idempotency_key)
+        result
+      ensure
+        release_lock(lock_key)
+      end
+    end
+
+    private
+
+    def renew_cycle
+      quota = N8n::AiQuota.status(@account.id)
+      period_start = parse_time(quota[:period_start])
+      period_end = parse_time(quota[:period_end])
+      raise Error, 'The account does not have an active billing cycle.' unless period_start && period_end
+
+      renewal_time = Time.current
+      usage_before = cycle_usage(period_start)
+      renewal = ActiveRecord::Base.transaction do
+        reset_cycle_usage(period_start)
+        create_cycle_renewal(period_start, period_end, renewal_time, usage_before)
+      end
+      N8n::AiQuota.notify_status(@account.id, force: true)
+      renewal
+    end
+
+    def cycle_usage(period_start)
+      {
+        ai: N8nAiUsagePeriod.find_by(account_id: @account.id, period_start: period_start)&.used.to_i,
+        rag: N8n::RagReindexQuota.status(@account.id)[:used].to_i
+      }
+    end
+
+    def reset_cycle_usage(period_start)
+      period = N8nAiUsagePeriod.find_by(account_id: @account.id, period_start: period_start)
+      period&.update!(used: 0)
+    end
+
+    def create_cycle_renewal(period_start, period_end, renewal_time, usage_before)
+      N8nAiPackageRenewal.create!(
+        account: @account,
+        actor_id: @actor&.id,
+        mode: N8n::AiQuota::MODE_CYCLE,
+        reason: 'cycle_reset',
+        period_start: period_start,
+        period_end: period_end,
+        ai_used_before: usage_before[:ai],
+        rag_used_before: usage_before[:rag],
+        package_snapshot: package_snapshot,
+        renewed_at: renewal_time
+      )
+    end
+
+    def renew_credit
+      N8n::AiQuota.status(@account.id) # expire due lots before measuring the available balance
+      credits_before = N8n::AiQuota.status(@account.id)[:remaining].to_i
+      source = last_top_up
+      amount = source_amount(source)
+      raise Error, 'No previous credit top-up is available to renew from.' unless amount.positive?
+
+      renewal_time = Time.current
+      renewal = ActiveRecord::Base.transaction do
+        credits_after = N8n::AiQuota.add_credits!(
+          @account.id,
+          amount: amount,
+          actor_id: @actor&.id,
+          expires_in_days: credit_expiry_days,
+          note: 'Early renewal top-up'
+        )
+        create_credit_renewal(source, amount, credits_before, credits_after, renewal_time)
+      end
+      N8n::AiQuota.notify_status(@account.id, force: true)
+      renewal
+    end
+
+    def create_credit_renewal(source, amount, credits_before, credits_after, renewal_time)
+      N8nAiPackageRenewal.create!(
+        account: @account,
+        actor_id: @actor&.id,
+        mode: N8n::AiQuota::MODE_CREDIT,
+        reason: 'early_renewal_topup',
+        credits_before: credits_before,
+        top_up_amount: amount,
+        credits_after: credits_after,
+        source_type: source.class.name,
+        source_id: source.id,
+        package_snapshot: package_snapshot,
+        renewed_at: renewal_time
+      )
+    end
+
+    def last_top_up
+      transaction = N8nAiCreditTransaction.where(account_id: @account.id, reason: 'grant')
+                                          .where('delta > 0')
+                                          .order(created_at: :desc, id: :desc)
+                                          .first
+      return transaction if transaction
+
+      N8nAiCreditLot.where(account_id: @account.id).where('amount > 0').order(created_at: :desc, id: :desc).first
+    end
+
+    def source_amount(source)
+      return 0 unless source
+
+      source.is_a?(N8nAiCreditTransaction) ? source.delta.to_i : source.amount.to_i
+    end
+
+    def credit_expiry_days
+      value = N8n::Limits.setting_values(@account.id)['credit_expiry_days'].to_i
+      value.positive? ? value : nil
+    rescue StandardError
+      nil
+    end
+
+    def package_snapshot
+      N8n::Limits.setting_values(@account.id)
+    end
+
+    def parse_time(value)
+      value && Time.zone.parse(value.to_s)
+    rescue ArgumentError
+      nil
+    end
+
+    def acquire_lock(key)
+      !!Redis::Alfred.set(key, 1, nx: true, ex: LOCK_TTL)
+    rescue StandardError
+      false
+    end
+
+    def recently_renewed?(key)
+      Redis::Alfred.get(key).present?
+    rescue StandardError
+      false
+    end
+
+    def mark_renewed(key)
+      Redis::Alfred.set(key, 1, ex: IDEMPOTENCY_TTL)
+    rescue StandardError
+      nil
+    end
+
+    def release_lock(key)
+      Redis::Alfred.delete(key)
+    rescue StandardError
+      nil
+    end
+  end
+end

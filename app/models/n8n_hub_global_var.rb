@@ -1,3 +1,25 @@
+# == Schema Information
+#
+# Table name: n8n_hub_global_vars(Shared JSON values available to all Hub Router spoke API templates)
+#
+#  id                                                                     :uuid             not null, primary key
+#  description                                                            :text
+#  is_active                                                              :boolean          default(TRUE), not null
+#  is_secret                                                              :boolean          default(FALSE), not null
+#  name(Placeholder name used in API templates, for example URL or TOKEN) :string(100)      not null
+#  value(JSON value substituted into spoke API templates)                 :jsonb            not null
+#  created_at                                                             :timestamptz      not null
+#  updated_at                                                             :timestamptz      not null
+#  account_id(Chatwoot tenant account; variables never cross accounts)    :bigint           not null
+#
+# Indexes
+#
+#  n8n_hub_global_vars_account_name_key  (account_id,name) UNIQUE
+#
+# Foreign Keys
+#
+#  n8n_hub_global_vars_account_fk  (account_id => accounts.id) ON DELETE => cascade
+#
 class N8nHubGlobalVar < ApplicationRecord
   self.table_name = 'n8n_hub_global_vars'
 

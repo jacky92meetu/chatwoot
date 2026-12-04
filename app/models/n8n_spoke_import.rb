@@ -1,3 +1,27 @@
+# == Schema Information
+#
+# Table name: n8n_spoke_imports
+#
+#  id             :uuid             not null, primary key
+#  is_active      :boolean          default(TRUE), not null
+#  last_error     :text
+#  last_synced_at :datetime
+#  name           :string           not null
+#  spec_type      :string           default("openapi"), not null
+#  url            :text             not null
+#  created_at     :datetime         not null
+#  updated_at     :datetime         not null
+#  account_id     :bigint           not null
+#
+# Indexes
+#
+#  index_n8n_spoke_imports_on_account_id           (account_id)
+#  index_n8n_spoke_imports_on_account_id_and_name  (account_id,name) UNIQUE
+#
+# Foreign Keys
+#
+#  fk_rails_...  (account_id => accounts.id) ON DELETE => cascade
+#
 class N8nSpokeImport < ApplicationRecord
   self.table_name = 'n8n_spoke_imports'
 

@@ -9,39 +9,22 @@ class Whatsapp::EvolutionProvisioner
 
   def create(label:, phone_number: nil)
     instance_name = Whatsapp::InstanceName.build(@account.id, label)
+    assert_phone_available(phone_number)
     inbox = nil
     record = nil
+    instance_created = false
 
-    inbox = Whatsapp::InboxProvisioner.new(
-      account: @account,
-      label: label,
-      instance_name: instance_name
-    ).perform
-
-    created = client.create_instance(instance_payload(instance_name, inbox))
-    qr = client.extract_qr(created)
-    qr ||= client.connect_instance(instance_name)
-    info = client.instance_info(instance_name)
-    status = info[:status] || 'connecting'
-    detected_phone = info[:phone_number].presence || phone_number.presence
-
-    record = WhatsappConnection.create!(
-      account_id: @account.id,
-      inbox_id: inbox.id,
-      inbox_name: inbox.name,
-      inbox_identifier: inbox.channel.identifier,
-      external_id: instance_name,
-      phone_number: detected_phone,
-      status: status,
-      metadata: {}
-    )
-
-    [inbox, record, qr]
-  rescue StandardError
-    client.delete_instance(instance_name) if instance_name.present?
-    inbox&.destroy!
-    record&.destroy!
-    raise
+    begin
+      inbox = provision_inbox(label, instance_name)
+      _, qr = create_evolution_instance(instance_name, inbox) { instance_created = true }
+      info = client.instance_info(instance_name)
+      assert_phone_available(info[:phone_number].presence || phone_number, except_external_id: instance_name)
+      record = persist_connection(inbox, instance_name, info, phone_number)
+      [inbox, record, qr]
+    rescue StandardError
+      cleanup_failed_create(instance_name, instance_created, inbox, record)
+      raise
+    end
   end
 
   def connection_data(connection_id)
@@ -51,11 +34,12 @@ class Whatsapp::EvolutionProvisioner
     info = client.instance_info(record.external_id)
     status = info[:status] || record.status
     detected_phone = info[:phone_number].presence
-    updates = {}
-    updates[:status] = status if status.present? && status != record.status
-    updates[:phone_number] = detected_phone if detected_phone.present? && detected_phone != record.phone_number
+    updates = connection_updates(record, status, detected_phone)
     record.update!(updates) if updates.any?
     { 'connection' => serialize(record), 'qr' => qr, 'status' => status }
+  rescue Whatsapp::NumberRegistry::DuplicateNumberError
+    rollback_duplicate_connection(record)
+    raise
   end
 
   def reconnect(connection_id)
@@ -68,26 +52,20 @@ class Whatsapp::EvolutionProvisioner
     record = WhatsappConnection.find_by(account_id: @account.id, inbox_id: inbox.id)
     return reconnect(record.id) if record
 
+    assert_phone_available(inbox_phone(inbox))
     instance_name = Whatsapp::InstanceName.build(@account.id, inbox.name)
-    created = client.create_instance(instance_payload(instance_name, inbox))
-    qr = client.extract_qr(created)
-    qr ||= client.connect_instance(instance_name)
-    info = client.instance_info(instance_name)
-    status = info[:status] || 'connecting'
-    record = WhatsappConnection.create!(
-      account_id: @account.id,
-      inbox_id: inbox.id,
-      inbox_name: inbox.name,
-      inbox_identifier: inbox.channel.identifier,
-      external_id: instance_name,
-      phone_number: info[:phone_number].presence,
-      status: status,
-      metadata: {}
-    )
-    { 'connection' => serialize(record), 'qr' => qr, 'status' => status }
-  rescue StandardError
-    client.delete_instance(instance_name) if instance_name.present?
-    raise
+    instance_created = false
+
+    begin
+      _, qr = create_evolution_instance(instance_name, inbox) { instance_created = true }
+      info = client.instance_info(instance_name)
+      assert_phone_available(info[:phone_number].presence, except_external_id: instance_name)
+      record = persist_connection(inbox, instance_name, info)
+      { 'connection' => serialize(record), 'qr' => qr, 'status' => record.status }
+    rescue StandardError
+      cleanup_failed_create(instance_name, instance_created, nil, nil)
+      raise
+    end
   end
 
   def disconnect(connection_id)
@@ -196,6 +174,79 @@ class Whatsapp::EvolutionProvisioner
 
   private
 
+  def provision_inbox(label, instance_name)
+    Whatsapp::InboxProvisioner.new(
+      account: @account,
+      label: label,
+      instance_name: instance_name
+    ).perform
+  end
+
+  def create_evolution_instance(instance_name, inbox)
+    created = client.create_instance(instance_payload(instance_name, inbox))
+    yield if block_given?
+    qr = client.extract_qr(created) || client.connect_instance(instance_name)
+    [created, qr]
+  end
+
+  def persist_connection(inbox, instance_name, info, fallback_phone = nil)
+    WhatsappConnection.create!(
+      account_id: @account.id,
+      inbox_id: inbox.id,
+      inbox_name: inbox.name,
+      inbox_identifier: inbox.channel.identifier,
+      external_id: instance_name,
+      phone_number: info[:phone_number].presence || fallback_phone.presence,
+      status: info[:status] || 'connecting',
+      metadata: {}
+    )
+  end
+
+  def assert_phone_available(phone_number, except_external_id: nil, except_id: nil)
+    return if phone_number.blank?
+
+    number_registry.assert_available!(phone_number, except_id: except_id, except_external_id: except_external_id)
+  end
+
+  def inbox_phone(inbox)
+    inbox.channel.additional_attributes.to_h['phone_number']
+  end
+
+  def cleanup_failed_create(instance_name, instance_created, inbox, record)
+    delete_instance_safely(instance_name) if instance_created
+    inbox&.destroy!
+    record&.destroy!
+  rescue StandardError => e
+    Rails.logger.warn("Evolution create cleanup failed for #{instance_name}: #{e.message}")
+  end
+
+  def delete_instance_safely(instance_name)
+    client.delete_instance(instance_name)
+  rescue StandardError => e
+    Rails.logger.warn("Evolution instance cleanup failed for #{instance_name}: #{e.message}")
+  end
+
+  def connection_updates(record, status, detected_phone)
+    updates = {}
+    apply_detected_phone!(updates, record, detected_phone)
+    updates[:status] = status if status.present? && status != record.status
+    updates
+  end
+
+  def apply_detected_phone!(updates, record, detected_phone)
+    return unless detected_phone.present? && detected_phone != record.phone_number
+
+    assert_phone_available(detected_phone, except_id: record.id, except_external_id: record.external_id)
+    updates[:phone_number] = detected_phone
+  end
+
+  def rollback_duplicate_connection(record)
+    delete_instance_safely(record.external_id)
+    record.destroy!
+  rescue StandardError => e
+    Rails.logger.warn("Evolution duplicate rollback failed for #{record.external_id}: #{e.message}")
+  end
+
   def sync_inbox_webhook(record)
     inbox = @account.inboxes.find_by(id: record.inbox_id)
     return unless inbox&.api?
@@ -223,6 +274,10 @@ class Whatsapp::EvolutionProvisioner
 
   def client
     @client ||= Whatsapp::EvolutionClient.new
+  end
+
+  def number_registry
+    @number_registry ||= Whatsapp::NumberRegistry.new(client: client)
   end
 
   def instance_payload(instance_name, inbox)

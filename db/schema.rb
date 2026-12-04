@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_17_000000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_18_000001) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1313,6 +1313,29 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_17_000000) do
     t.index ["account_id", "reference_type", "reference_id"], name: "index_n8n_ai_credit_transactions_on_reference", unique: true, where: "(reference_id IS NOT NULL)"
   end
 
+  create_table "n8n_ai_package_renewals", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "actor_id"
+    t.string "mode", null: false
+    t.datetime "period_start"
+    t.datetime "period_end"
+    t.integer "ai_used_before", default: 0, null: false
+    t.integer "rag_used_before", default: 0, null: false
+    t.integer "credits_before", default: 0, null: false
+    t.integer "top_up_amount", default: 0, null: false
+    t.integer "credits_after", default: 0, null: false
+    t.string "source_type"
+    t.bigint "source_id"
+    t.jsonb "package_snapshot", default: {}, null: false
+    t.datetime "renewed_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "reason", default: "renewal", null: false
+    t.index ["account_id", "period_start"], name: "index_n8n_ai_package_renewals_on_account_period"
+    t.index ["account_id", "renewed_at"], name: "index_n8n_ai_package_renewals_on_account_renewed_at"
+    t.index ["account_id"], name: "index_n8n_ai_package_renewals_on_account_id"
+  end
+
   create_table "n8n_ai_unanswered_queries", force: :cascade do |t|
     t.bigint "account_id", null: false
     t.bigint "conversation_id"
@@ -1465,16 +1488,6 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_17_000000) do
     t.datetime "updated_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
     t.index ["account_id", "url"], name: "index_n8n_rag_pages_on_account_id_and_url", unique: true
     t.index ["account_id"], name: "index_n8n_rag_pages_on_account_id"
-  end
-
-  create_table "n8n_rag_reindex_staging_account_1", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.text "pageContent"
-    t.jsonb "metadata"
-    t.vector "embedding", limit: 1536
-    t.bigint "account_id", default: 1, null: false, comment: "Chatwoot tenant account owning this RAG document"
-    t.index ["account_id"], name: "n8n_rag_reindex_staging_account_1_account_id_idx"
-    t.index ["embedding"], name: "n8n_rag_reindex_staging_account_1_embedding_idx", opclass: :vector_cosine_ops, using: :hnsw
-    t.check_constraint "account_id = 1", name: "n8n_rag_reindex_staging_account_1_account_check"
   end
 
   create_table "n8n_rag_reindex_usages", force: :cascade do |t|
@@ -1908,6 +1921,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_17_000000) do
   add_foreign_key "n8n_ai_credit_accounts", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_credit_lots", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_credit_transactions", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_ai_package_renewals", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_unanswered_queries", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_usage_periods", "accounts", on_delete: :cascade
   add_foreign_key "n8n_chat_history", "accounts", name: "n8n_chat_history_account_fk", on_delete: :cascade
