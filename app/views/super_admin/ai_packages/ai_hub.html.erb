@@ -1,0 +1,57 @@
+<% content_for(:title) do %>
+  AI Hub — <%= @account.name %>
+<% end %>
+
+<header class="main-content__header" role="banner">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="main-content__page-title"><%= content_for(:title) %></h1>
+      <p class="mt-1 mb-0 text-sm text-slate-600">
+        Manage this account's Hub configuration, package limits, and embedding settings.
+      </p>
+    </div>
+    <%= link_to 'Back to AI Packages', super_admin_ai_packages_path, class: 'button' %>
+  </div>
+</header>
+
+<section class="main-content__body">
+  <% quota = @row.ai_quota %>
+  <% rag = @row.rag_quota %>
+
+  <div class="grid grid-cols-1 gap-3 pb-6 md:grid-cols-3">
+    <div class="p-3 border border-slate-200 rounded">
+      <div class="text-xs uppercase text-slate-500">Package mode</div>
+      <div class="text-lg"><%= @row.credit_mode? ? 'Credit' : 'Cycle' %></div>
+    </div>
+    <div class="p-3 border border-slate-200 rounded">
+      <div class="text-xs uppercase text-slate-500">AI replies / credits</div>
+      <div class="text-lg">
+        <% if @row.credit_mode? %>
+          <%= quota[:remaining].to_i %> credits available
+        <% else %>
+          <%= quota[:used].to_i %> / <%= quota[:limit] || '∞' %> used
+        <% end %>
+      </div>
+    </div>
+    <div class="p-3 border border-slate-200 rounded">
+      <div class="text-xs uppercase text-slate-500">RAG embedding</div>
+      <div class="text-lg"><%= rag[:tokens_used].to_i %> tokens</div>
+      <div class="text-xs text-slate-500">
+        <%= rag[:credits_used].to_i %> <%= @row.credit_mode? ? 'credits' : 'AI replies' %> used
+        · <%= rag[:pending_tokens].to_i %> / <%= rag[:tokens_per_credit].to_i %> toward next
+      </div>
+    </div>
+  </div>
+
+  <% if @row.alert_codes.any? %>
+    <div class="p-3 mb-6 border border-amber-200 rounded bg-amber-50">
+      <strong>Alerts:</strong>
+      <%= @row.alert_codes.map { |code| N8n::PackageMonitor::ALERT_LABELS[code] || code }.join(', ') %>
+    </div>
+  <% end %>
+
+  <%= render_vue_component('AiHubIndex', {
+    accountId: @account.id,
+    accountName: @account.name
+  }) %>
+</section>

@@ -450,6 +450,11 @@
     "CONVERSATION_WORKFLOW": "Conversation Workflow"
   },
   "N8N_SETTINGS": {
+    "AI_HUB": {
+      "TITLE": "Hub configuration",
+      "SUBTITLE": "{accountName} · Super Admin only",
+      "BACK": "Back to AI Packages"
+    },
     "HUB_CONFIGS": {
       "TITLE": "Hub Configs",
       "DESCRIPTION": "Edit the fixed account configuration values used by the AI hub. Config rows cannot be added or deleted here.",

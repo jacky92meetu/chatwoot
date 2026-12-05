@@ -19,6 +19,43 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     end
   end
 
+  def ai_hub
+    @account = Account.find(params[:id])
+    @row = N8n::PackageMonitor.new(Account.where(id: @account.id)).rows.first
+    render :ai_hub
+  end
+
+  def ai_quota
+    account = Account.find(params[:id])
+    quota = N8n::AiQuota.status(account.id)
+    render json: quota.merge(rag_reindex_quota: N8n::RagReindexQuota.status(account.id))
+  end
+
+  def ai_credits
+    account = Account.find(params[:id])
+    credit_params = params.require(:ai_credit).permit(:amount, :expires_in_days, :note)
+    balance = N8n::AiQuota.add_credits!(
+      account.id, amount: credit_params[:amount],
+                  expires_in_days: credit_params[:expires_in_days].presence,
+                  note: credit_params[:note], actor_id: current_super_admin.id
+    )
+    render json: { balance: balance, ai_quota: N8n::AiQuota.status(account.id) }, status: :created
+  rescue ArgumentError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def ai_credits_set
+    account = Account.find(params[:id])
+    set_params = params.require(:ai_credit_set).permit(:target_balance, :note)
+    balance = N8n::AiQuota.set_credits!(
+      account.id, target: set_params[:target_balance],
+                  note: set_params[:note], actor_id: current_super_admin.id
+    )
+    render json: { balance: balance, ai_quota: N8n::AiQuota.status(account.id) }
+  rescue ArgumentError, ActionController::ParameterMissing => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
   def renew
     account = Account.find(params[:id])
     renewal = N8n::PackageRenewal.new(account, actor: current_super_admin).perform

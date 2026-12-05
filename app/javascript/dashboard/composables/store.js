@@ -9,6 +9,8 @@ export const useStore = () => {
 
 export const useStoreGetters = () => {
   const store = useStore();
+  if (!store) return {};
+
   return Object.fromEntries(
     Object.keys(store.getters).map(getter => [
       getter,

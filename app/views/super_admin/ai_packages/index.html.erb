@@ -138,6 +138,9 @@
               <% end %>
             </td>
             <td>
+              <%= link_to 'Manage AI Hub',
+                          ai_hub_super_admin_ai_package_path(row.account),
+                          class: 'button mb-2 inline-block' %>
               <% if row.credit_mode? %>
                 <%= form_with url: set_credits_super_admin_ai_package_path(row.account),
                               method: :post, local: true, class: 'mb-2 flex items-center gap-1' do |form| %>

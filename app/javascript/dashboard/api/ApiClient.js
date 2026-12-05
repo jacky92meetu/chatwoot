@@ -15,6 +15,11 @@ class ApiClient {
 
   // eslint-disable-next-line class-methods-use-this
   get accountIdFromRoute() {
+    const superAdminAiHub = window.location.pathname.match(
+      /^\/super_admin\/ai_packages\/(\d+)\/ai_hub(?:\/|$)/
+    );
+    if (superAdminAiHub) return superAdminAiHub[1];
+
     const isInsideAccountScopedURLs =
       window.location.pathname.includes('/app/accounts');
 

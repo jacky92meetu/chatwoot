@@ -23,10 +23,20 @@ import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
 
-const route = useRoute();
+const props = defineProps({
+  resource: {
+    type: String,
+    default: null,
+  },
+});
+
+const route = props.resource ? null : useRoute();
 const { t } = useI18n();
 
-const resourceConfig = computed(() => RESOURCE_CONFIGS[route.meta.n8nResource]);
+const resourceKey = computed(
+  () => props.resource || route?.meta?.n8nResource || ''
+);
+const resourceConfig = computed(() => RESOURCE_CONFIGS[resourceKey.value]);
 const records = ref([]);
 const isLoading = ref(false);
 const isSaving = ref(false);
@@ -39,12 +49,10 @@ const recordToDelete = ref(null);
 const showForm = ref(false);
 const showDeleteConfirmation = ref(false);
 
-const isHubConfigs = computed(() => route.meta.n8nResource === 'hubConfigs');
-const isSpokeConfigs = computed(
-  () => route.meta.n8nResource === 'spokeConfigs'
-);
-const isGlobalVars = computed(() => route.meta.n8nResource === 'globalVars');
-const isRag = computed(() => route.meta.n8nResource === 'rag');
+const isHubConfigs = computed(() => resourceKey.value === 'hubConfigs');
+const isSpokeConfigs = computed(() => resourceKey.value === 'spokeConfigs');
+const isGlobalVars = computed(() => resourceKey.value === 'globalVars');
+const isRag = computed(() => resourceKey.value === 'rag');
 const canCreate = computed(() => !isHubConfigs.value);
 const canDelete = computed(() => !isHubConfigs.value);
 
@@ -358,11 +366,7 @@ onMounted(fetchRecords);
       <QuotaPanel v-if="isSpokeConfigs" :keys="['spokes', 'spoke_imports']" />
       <QuotaPanel
         v-if="isRag"
-        :keys="[
-          'rag_sources',
-          'rag_pages',
-          'ai_replies_month',
-        ]"
+        :keys="['rag_sources', 'rag_pages', 'ai_replies_month']"
       />
       <PackageLimitPanel v-if="isHubConfigs" />
       <SpokeImportPanel v-if="isSpokeConfigs" @changed="fetchRecords" />

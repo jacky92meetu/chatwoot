@@ -782,6 +782,12 @@ Rails.application.routes.draw do
       resources :ai_packages, only: [:index] do
         post :renew, on: :member
         post :set_credits, on: :member
+        get :ai_hub, on: :member
+        get :ai_quota, on: :member
+        post :ai_credits, on: :member
+        post :ai_credits_set, on: :member
+        resources :hub_configs, only: %i[index create update destroy],
+                  controller: 'ai_package_hub_configs'
         post :cleanup_whatsapp_instances, on: :collection
       end
       resource :instance_status, only: [:show]

@@ -76,6 +76,68 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(flash[:notice]).to include('usage reset')
   end
 
+  it 'renders the account-specific AI Hub settings page' do
+    sign_in(super_admin, scope: :super_admin)
+
+    get "/super_admin/ai_packages/#{account.id}/ai_hub"
+
+    expect(response).to have_http_status(:success)
+    expect(response.body).to include('AI Hub', account.name, 'Manage this account')
+    expect(response.body).to include('accountId', 'AiHubIndex')
+  end
+
+  it 'serves account Hub Configs through the Super Admin API' do
+    sign_in(super_admin, scope: :super_admin)
+
+    get "/super_admin/ai_packages/#{account.id}/hub_configs", as: :json
+
+    expect(response).to have_http_status(:success)
+    expect(response.parsed_body).to be_an(Array)
+    expect(response.parsed_body.first).to include('name' => 'package_limit')
+  end
+
+  it 'updates account Hub Configs through the Super Admin API' do
+    config = N8nHubConfig.find_by!(account_id: account.id, name: 'package_limit')
+    sign_in(super_admin, scope: :super_admin)
+    value = { name: 'package_limit', type: 'setting', value: { ai_quota_mode: 'credit' } }
+
+    patch "/super_admin/ai_packages/#{account.id}/hub_configs/#{config.id}",
+          params: { n8n_hub_config: { description: 'Managed from AI Packages', value: value } }, as: :json
+
+    expect(response).to have_http_status(:success)
+    expect(config.reload.description).to eq('Managed from AI Packages')
+    expect(config.value).to eq(value.deep_stringify_keys)
+  end
+
+  it 'serves account quota data through the Super Admin API' do
+    sign_in(super_admin, scope: :super_admin)
+
+    get "/super_admin/ai_packages/#{account.id}/ai_quota", as: :json
+
+    expect(response).to have_http_status(:success)
+    expect(response.parsed_body).to include('mode')
+  end
+
+  it 'adds credits through the Super Admin API' do
+    sign_in(super_admin, scope: :super_admin)
+
+    post "/super_admin/ai_packages/#{account.id}/ai_credits",
+         params: { ai_credit: { amount: 5, note: 'Superadmin top-up' } }, as: :json
+
+    expect(response).to have_http_status(:created)
+    expect(response.parsed_body).to include('balance' => 5)
+  end
+
+  it 'sets credits exactly through the Super Admin API' do
+    sign_in(super_admin, scope: :super_admin)
+
+    post "/super_admin/ai_packages/#{account.id}/ai_credits_set",
+         params: { ai_credit_set: { target_balance: 0 } }, as: :json
+
+    expect(response).to have_http_status(:success)
+    expect(response.parsed_body).to include('balance' => 0)
+  end
+
   it 'sets credits exactly through the super admin page' do
     sign_in(super_admin, scope: :super_admin)
 

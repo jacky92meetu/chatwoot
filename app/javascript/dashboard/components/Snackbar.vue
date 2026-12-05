@@ -1,5 +1,10 @@
 <script>
+import { RouterLink } from 'vue-router';
+
 export default {
+  components: {
+    RouterLink,
+  },
   props: {
     message: { type: String, default: '' },
     action: {
@@ -26,13 +31,14 @@ export default {
         {{ message }}
       </div>
       <div v-if="action && action.type == 'link'">
-        <router-link
+        <RouterLink
           v-if="action.type == 'link'"
           :to="action.to"
           class="font-medium cursor-pointer select-none text-n-blue-10 hover:text-n-brand"
         >
+          <!-- eslint-disable-next-line @intlify/vue-i18n/no-dynamic-keys -->
           {{ action.usei18n ? t(action.message) : action.message }}
-        </router-link>
+        </RouterLink>
       </div>
     </div>
   </div>

@@ -18,6 +18,7 @@ describe('N8nSettingsAPI', () => {
 
   afterEach(() => {
     window.axios = originalAxios;
+    n8nHubConfigsAPI.setSuperAdminAccount(null);
     vi.clearAllMocks();
   });
 
@@ -26,6 +27,28 @@ describe('N8nSettingsAPI', () => {
 
     expect(axiosMock.get).toHaveBeenCalledWith(
       '/api/v1/accounts/1/n8n_hub_configs',
+      undefined
+    );
+  });
+
+  it('resolves account context from the Super Admin AI Hub URL', async () => {
+    window.history.pushState({}, '', '/super_admin/ai_packages/7/ai_hub');
+
+    await n8nHubConfigsAPI.get();
+
+    expect(axiosMock.get).toHaveBeenCalledWith(
+      '/api/v1/accounts/7/n8n_hub_configs',
+      undefined
+    );
+  });
+
+  it('uses the Super Admin AI Hub endpoint when configured', async () => {
+    n8nHubConfigsAPI.setSuperAdminAccount(7);
+
+    await n8nHubConfigsAPI.get();
+
+    expect(axiosMock.get).toHaveBeenCalledWith(
+      '/super_admin/ai_packages/7/hub_configs',
       undefined
     );
   });

@@ -67,8 +67,6 @@ const isMobile = computed(() => windowWidth.value < 768);
 
 const accountId = useMapGetter('getCurrentAccountId');
 const currentUserId = useMapGetter('getCurrentUserID');
-const currentUser = useMapGetter('getCurrentUser');
-const isSuperAdmin = computed(() => currentUser.value?.type === 'SuperAdmin');
 const isFeatureEnabledonAccount = useMapGetter(
   'accounts/isFeatureEnabledonAccount'
 );
@@ -798,16 +796,6 @@ const menuItems = computed(() => {
           icon: 'i-lucide-briefcase',
           to: accountScopedRoute('general_settings_index'),
         },
-        ...(isSuperAdmin.value
-          ? [
-              {
-                name: 'Settings Hub Configs',
-                label: t('SIDEBAR.HUB_CONFIGS'),
-                icon: 'i-lucide-sliders-horizontal',
-                to: accountScopedRoute('n8n_hub_configs'),
-              },
-            ]
-          : []),
         {
           name: 'Settings Hub Global Vars',
           label: t('SIDEBAR.HUB_GLOBAL_VARS'),

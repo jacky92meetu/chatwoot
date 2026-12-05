@@ -10,8 +10,9 @@ const props = defineProps({
 
 const getters = useStoreGetters();
 
-const isACustomBrandedInstance =
-  getters['globalConfig/isACustomBrandedInstance'];
+const isACustomBrandedInstance = computed(
+  () => getters['globalConfig/isACustomBrandedInstance']?.value ?? false
+);
 
 const shouldShowContent = computed(
   () => props.showOnCustomBrandedInstance || !isACustomBrandedInstance.value

@@ -1,20 +1,11 @@
 import { frontendURL } from '../../../../helper/URLHelper';
-import store from '../../../../store';
 
 import SettingsWrapper from '../SettingsWrapper.vue';
 import Index from './Index.vue';
 import Playground from './Playground.vue';
 import KnowledgeGaps from './KnowledgeGaps.vue';
 
-const superAdminOnly = (to, from, next) => {
-  if (store.getters.getCurrentUser?.type === 'SuperAdmin') {
-    next();
-  } else {
-    next({ name: 'general_settings_index', params: to.params });
-  }
-};
-
-const buildRoute = ({ path, name, resource, beforeEnter }) => ({
+const buildRoute = ({ path, name, resource }) => ({
   path: frontendURL(`accounts/:accountId/settings/${path}`),
   component: SettingsWrapper,
   children: [
@@ -25,7 +16,6 @@ const buildRoute = ({ path, name, resource, beforeEnter }) => ({
         permissions: ['administrator'],
         n8nResource: resource,
       },
-      beforeEnter,
       component: Index,
     },
   ],
@@ -33,12 +23,6 @@ const buildRoute = ({ path, name, resource, beforeEnter }) => ({
 
 export default {
   routes: [
-    buildRoute({
-      path: 'hub-configs',
-      name: 'n8n_hub_configs',
-      resource: 'hubConfigs',
-      beforeEnter: superAdminOnly,
-    }),
     buildRoute({
       path: 'hub-global-vars',
       name: 'n8n_hub_global_vars',

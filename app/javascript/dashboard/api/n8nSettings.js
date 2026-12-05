@@ -5,6 +5,28 @@ import ApiClient from './ApiClient';
 class N8nSettingsAPI extends ApiClient {
   constructor(resource) {
     super(resource, { accountScoped: true });
+    this.superAdminAccountId = null;
+  }
+
+  setSuperAdminAccount(accountId) {
+    this.superAdminAccountId = accountId || null;
+    return this;
+  }
+
+  get url() {
+    if (!this.superAdminAccountId) return super.url;
+
+    if (this.resource === 'n8n_hub_configs') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/hub_configs`;
+    }
+    if (this.resource === 'ai_quota') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_quota`;
+    }
+    if (this.resource === 'ai_credits') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_credits`;
+    }
+
+    return super.url;
   }
 }
 
@@ -16,7 +38,7 @@ class N8nSpokeImportsAPI extends N8nSettingsAPI {
 
 class N8nAiCreditsAPI extends N8nSettingsAPI {
   set(data) {
-    return axios.post(`${this.baseUrl()}/ai_credits_set`, data);
+    return axios.post(`${this.url}_set`, data);
   }
 }
 
