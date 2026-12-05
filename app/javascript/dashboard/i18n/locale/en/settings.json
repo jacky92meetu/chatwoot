@@ -619,7 +619,7 @@
       "EXPIRY_DAYS": "Credit expiry (days)",
       "EXPIRY_PLACEHOLDER": "Blank = never expires",
       "TOPUP_EXPIRY_PLACEHOLDER": "Blank = account default",
-      "UNLIMITED_HINT": "For quota fields, leave blank or set to 0 for unlimited. Tokens per 1 AI reply/Credit defaults to 100,000 when blank.",
+      "UNLIMITED_HINT": "For quota fields, leave blank or set to 0 for unlimited. Tokens per 1 AI reply/Credit defaults to {default} when blank.",
       "PLACEHOLDER_ZERO": "0",
       "TOPUP_AMOUNT_PLACEHOLDER": "100",
       "KEYS": {
@@ -630,7 +630,7 @@
         "rag_reindex_tokens_per_credit": "Tokens per 1 AI reply/Credit",
         "ai_replies_month": "AI replies per month"
       },
-      "REINDEX_HINT": "Every complete 100,000 cumulative RAG embedding tokens consumes 1 AI reply/credit. Website re-indexing and uploaded files share the same bucket. The counter resets at the next billing cycle; a partial 100K block is not charged."
+      "REINDEX_HINT": "Every complete {per} cumulative RAG embedding tokens consumes 1 AI reply/credit. Website re-indexing and uploaded files share the same bucket. The counter resets at the next billing cycle; a partial block is not charged."
     },
     "RAG": {
       "TITLE": "Knowledge Base (RAG)",

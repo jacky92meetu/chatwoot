@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import {
@@ -30,6 +30,15 @@ const isSaving = ref(false);
 const isToppingUp = ref(false);
 const isSettingCredits = ref(false);
 
+const defaultTokensPerCredit = computed(
+  () => quota.value.rag_reindex_quota?.default_tokens_per_credit || ''
+);
+const effectiveTokensPerCredit = computed(() => {
+  const entered = Number(form.rag_reindex_tokens_per_credit);
+  return entered > 0 ? entered : defaultTokensPerCredit.value;
+});
+const formatTokens = value =>
+  value === '' ? '' : Number(value).toLocaleString();
 const findRow = () =>
   rows.value.find(row => row.name === SETTING && row.config_type === 'setting');
 const settingValues = () => {
@@ -220,15 +229,27 @@ onMounted(load);
           :min="key === 'rag_reindex_tokens_per_credit' ? 1 : 0"
           step="1"
           class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-          :placeholder="key === 'rag_reindex_tokens_per_credit' ? '100000' : t('N8N_SETTINGS.LIMITS.PLACEHOLDER_ZERO')"
+          :placeholder="
+            key === 'rag_reindex_tokens_per_credit'
+              ? String(defaultTokensPerCredit)
+              : t('N8N_SETTINGS.LIMITS.PLACEHOLDER_ZERO')
+          "
         />
       </label>
     </div>
     <p class="mt-2 mb-0 text-xs text-n-slate-11">
-      {{ t('N8N_SETTINGS.LIMITS.UNLIMITED_HINT') }}
+      {{
+        t('N8N_SETTINGS.LIMITS.UNLIMITED_HINT', {
+          default: formatTokens(defaultTokensPerCredit),
+        })
+      }}
     </p>
     <p class="mt-1 mb-0 text-xs text-n-slate-11">
-      {{ t('N8N_SETTINGS.LIMITS.REINDEX_HINT') }}
+      {{
+        t('N8N_SETTINGS.LIMITS.REINDEX_HINT', {
+          per: formatTokens(effectiveTokensPerCredit),
+        })
+      }}
     </p>
     <div
       v-if="form.ai_quota_mode === 'credit'"

@@ -1,10 +1,11 @@
 module N8n
   # Shared RAG embedding token meter. Website/URL re-indexes and uploaded files
-  # both add tokens to the same account bucket. Every complete 100K tokens
-  # consumes one AI reply/credit from the shared AI quota.
+  # both add tokens to the same account bucket. Every complete block of
+  # `rag_reindex_tokens_per_credit` tokens (default below) consumes one AI
+  # reply/credit from the shared AI quota.
   class RagReindexQuota
     KEY = 'rag_reindex_tokens_per_credit'.freeze
-    DEFAULT_TOKENS_PER_CREDIT = 100_000
+    DEFAULT_TOKENS_PER_CREDIT = 50_000
 
     class << self
       def status(account_id)
@@ -16,6 +17,7 @@ module N8n
           enabled: ai[:enabled], mode: ai[:mode],
           unit: ai[:mode] == N8n::AiQuota::MODE_CREDIT ? 'credits' : 'ai_replies',
           tokens_per_credit: per_credit,
+          default_tokens_per_credit: DEFAULT_TOKENS_PER_CREDIT,
           tokens_used: bucket.tokens_used.to_i,
           credits_used: bucket.credits_charged.to_i,
           credits_due: bucket.tokens_used.to_i / per_credit,

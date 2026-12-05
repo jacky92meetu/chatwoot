@@ -37,33 +37,49 @@ RSpec.describe N8n::RagReindexQuota do
       create_limits('ai_quota_mode' => 'cycle', 'ai_replies_month' => 10)
     end
 
-    it 'does not charge until cumulative tokens reach 100K' do
-      expect(described_class.record_tokens!(account_id: account.id, tokens: 99_999, usage: usage))
+    it 'does not charge until cumulative tokens reach the 50K default' do
+      expect(described_class.record_tokens!(account_id: account.id, tokens: 49_999, usage: usage))
         .to include(ok: true, charged: 0)
       expect(described_class.status(account.id)).to include(
-        tokens_used: 99_999, credits_used: 0, pending_tokens: 99_999, paused: false
+        tokens_used: 49_999, credits_used: 0, pending_tokens: 49_999, paused: false
       )
 
       expect(described_class.record_tokens!(account_id: account.id, tokens: 1, usage: usage))
         .to include(ok: true, charged: 1)
       expect(described_class.status(account.id)).to include(
-        tokens_used: 100_000, credits_used: 1, pending_tokens: 0
+        tokens_used: 50_000, credits_used: 1, pending_tokens: 0
       )
       expect(N8n::AiQuota.status(account.id)[:used]).to eq(1)
     end
 
-    it 'charges one additional block at 200K and resets only at cycle renewal' do
-      described_class.record_tokens!(account_id: account.id, tokens: 100_000, usage: usage)
-      described_class.record_tokens!(account_id: account.id, tokens: 100_000, usage: usage)
+    it 'charges one additional block at 100K and resets only at cycle renewal' do
+      described_class.record_tokens!(account_id: account.id, tokens: 50_000, usage: usage)
+      described_class.record_tokens!(account_id: account.id, tokens: 50_000, usage: usage)
 
-      expect(described_class.status(account.id)).to include(tokens_used: 200_000, credits_used: 2)
+      expect(described_class.status(account.id)).to include(tokens_used: 100_000, credits_used: 2)
       expect(N8n::AiQuota.status(account.id)[:used]).to eq(2)
 
       described_class.reset_cycle!(account.id)
       expect(described_class.status(account.id)).to include(tokens_used: 0, credits_used: 0)
 
-      expect(described_class.record_tokens!(account_id: account.id, tokens: 100_000, usage: usage))
+      expect(described_class.record_tokens!(account_id: account.id, tokens: 50_000, usage: usage))
         .to include(ok: true, charged: 1)
+    end
+  end
+
+  describe 'custom tokens per credit' do
+    before do
+      create_limits('ai_quota_mode' => 'cycle', 'ai_replies_month' => 10, 'rag_reindex_tokens_per_credit' => 30_000)
+    end
+
+    it 'charges and reports using the configured block size' do
+      expect(described_class.record_tokens!(account_id: account.id, tokens: 29_999, usage: usage))
+        .to include(ok: true, charged: 0)
+      expect(described_class.record_tokens!(account_id: account.id, tokens: 1, usage: usage))
+        .to include(ok: true, charged: 1)
+      expect(described_class.status(account.id)).to include(
+        tokens_per_credit: 30_000, default_tokens_per_credit: 50_000, credits_used: 1, pending_tokens: 0
+      )
     end
   end
 
@@ -73,8 +89,8 @@ RSpec.describe N8n::RagReindexQuota do
       N8n::AiQuota.add_credits!(account.id, amount: 5)
     end
 
-    it 'charges one credit per completed 100K block' do
-      described_class.record_tokens!(account_id: account.id, tokens: 100_000, usage: usage)
+    it 'charges one credit per completed 50K block' do
+      described_class.record_tokens!(account_id: account.id, tokens: 50_000, usage: usage)
 
       expect(described_class.status(account.id)).to include(credits_used: 1, pending_tokens: 0)
       expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(4)
@@ -83,9 +99,9 @@ RSpec.describe N8n::RagReindexQuota do
     it 'keeps tokens pending when credits are unavailable and settles later' do
       N8n::AiQuota.consume!(account.id, amount: 5)
 
-      result = described_class.record_tokens!(account_id: account.id, tokens: 100_000, usage: usage)
+      result = described_class.record_tokens!(account_id: account.id, tokens: 50_000, usage: usage)
       expect(result).to include(ok: false)
-      expect(described_class.status(account.id)).to include(tokens_used: 100_000, paused: false)
+      expect(described_class.status(account.id)).to include(tokens_used: 50_000, paused: false)
 
       N8n::AiQuota.add_credits!(account.id, amount: 1)
       expect(described_class.settle!(account.id)).to include(ok: true, charged: 1)
@@ -98,9 +114,9 @@ RSpec.describe N8n::RagReindexQuota do
     N8n::AiQuota.add_credits!(account.id, amount: 1)
     file_usage = described_class.file_usage_for(account.id, source, 'file://example')
 
-    described_class.record_tokens!(account_id: account.id, tokens: 100_000, usage: file_usage)
+    described_class.record_tokens!(account_id: account.id, tokens: 50_000, usage: file_usage)
 
-    expect(file_usage.reload).to have_attributes(input_tokens: 100_000, credits_charged: 1,
+    expect(file_usage.reload).to have_attributes(input_tokens: 50_000, credits_charged: 1,
                                                  source_type: 'file')
     expect(described_class.status(account.id)[:credits_used]).to eq(1)
   end

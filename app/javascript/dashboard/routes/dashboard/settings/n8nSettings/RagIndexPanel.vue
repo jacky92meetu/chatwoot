@@ -71,7 +71,7 @@ const reindexLabel = computed(() => {
   return t(key, {
     tokens: quota.tokens_used || 0,
     credits: quota.credits_used || 0,
-    per: quota.tokens_per_credit || 100000,
+    per: quota.tokens_per_credit || quota.default_tokens_per_credit || '',
     pending: quota.pending_tokens || 0,
   });
 });

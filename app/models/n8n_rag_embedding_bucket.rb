@@ -24,21 +24,7 @@
 class N8nRagEmbeddingBucket < ApplicationRecord
   self.table_name = 'n8n_rag_embedding_buckets'
 
-  TOKENS_PER_CREDIT = 100_000
-
   belongs_to :account
   has_many :charges, class_name: 'N8nRagEmbeddingCharge', foreign_key: :bucket_id,
                      inverse_of: :bucket, dependent: :delete_all
-
-  def credits_due
-    tokens_used / TOKENS_PER_CREDIT
-  end
-
-  def pending_tokens
-    tokens_used % TOKENS_PER_CREDIT
-  end
-
-  def credits_remaining_until_charge
-    TOKENS_PER_CREDIT - pending_tokens
-  end
 end
