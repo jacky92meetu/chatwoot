@@ -22,6 +22,7 @@ module Ai
         custom_attributes: { 'pending_handoff' => @pending_handoff },
         history: normalize_history,
         dry_run: true,
+        gap_origin: 'playground',
         pending_spoke: @pending_spoke
       )
       result = router.call

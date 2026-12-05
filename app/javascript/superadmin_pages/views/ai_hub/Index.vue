@@ -7,6 +7,7 @@ import {
   n8nHubConfigsAPI,
   aiQuotaAPI,
   aiCreditsAPI,
+  n8nAiCacheAPI,
 } from 'dashboard/api/n8nSettings';
 
 const props = defineProps({
@@ -21,11 +22,13 @@ const accountName = props.componentData.accountName || 'Account';
 n8nHubConfigsAPI.setSuperAdminAccount(props.componentData.accountId);
 aiQuotaAPI.setSuperAdminAccount(props.componentData.accountId);
 aiCreditsAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nAiCacheAPI.setSuperAdminAccount(props.componentData.accountId);
 
 onBeforeUnmount(() => {
   n8nHubConfigsAPI.setSuperAdminAccount(null);
   aiQuotaAPI.setSuperAdminAccount(null);
   aiCreditsAPI.setSuperAdminAccount(null);
+  n8nAiCacheAPI.setSuperAdminAccount(null);
 });
 </script>
 

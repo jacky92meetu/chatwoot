@@ -16,7 +16,7 @@ module Ai
     attr_reader :trace, :unanswered
 
     def initialize(account_id:, conversation_id:, inbox_id:, question:, custom_attributes: {}, history: nil, dry_run: false,
-                   pending_spoke: nil, source_message_id: nil)
+                   pending_spoke: nil, source_message_id: nil, gap_origin: nil)
       @account_id = account_id
       @conversation_id = conversation_id
       @inbox_id = inbox_id
@@ -24,6 +24,7 @@ module Ai
       @custom_attributes = custom_attributes || {}
       @history_override = history
       @dry_run = dry_run
+      @gap_origin = gap_origin
       @pending_spoke_override = pending_spoke.presence
       @pending_spoke_after = @pending_spoke_override
       @source_message_id = source_message_id
@@ -88,6 +89,7 @@ module Ai
 
     def scrub_pii(raw)
       return '' if raw.empty?
+      return raw unless settings['piiGuardEnabled'] == true
 
       redacted = PiiGuard.new.redact(raw)
       safe = redacted['safe_text'].to_s
@@ -630,7 +632,7 @@ module Ai
         return disabled_rag_fallback
       end
 
-      cache_enabled = settings['cacheEnabled'] != false && !@dry_run
+      cache_enabled = settings['cacheEnabled'] != false && !@dry_run && !spoke_related?
       vector = nil
 
       if cache_enabled
@@ -854,7 +856,7 @@ module Ai
     end
 
     def check_cache(hash, vector)
-      expiry = settings['cacheExpiryHours'] || 24
+      expiry = settings['cacheExpiryHours'] || 168
       sql = <<~SQL.squish
         SELECT c.answer
         FROM (SELECT 1) AS dummy
@@ -887,8 +889,17 @@ module Ai
                                        vector: vector_literal(key[:vector]), answer: answer))
     end
 
+    # Answers that involve an API spoke depend on live data, so they are never read from or written to the cache.
+    def spoke_related?
+      return true if @pending_spoke.present? || @trace[:spoke].present?
+
+      rule = intents.find { |i| i['name'] == @intent } || {}
+      rule['spoke'].present?
+    end
+
     def cache_rag_result(result)
       return if @dry_run
+      return if spoke_related?
       return if settings['cacheEnabled'] == false
       return if @route != 'rag'
       return if %w[spoke-config cache].include?(result[:source])
@@ -948,7 +959,10 @@ module Ai
         "reply_len=#{result[:reply].to_s.length}"
       )
 
-      return result.merge(reply: HubConfig.reply_with_show_name(result[:reply], @cfg)) if @dry_run
+      if @dry_run
+        log_unanswered('playground', result) if @gap_origin
+        return result.merge(reply: HubConfig.reply_with_show_name(result[:reply], @cfg))
+      end
 
       quota = N8n::AiQuota.consume!(@account_id, reference: quota_reference)
       unless quota[:ok]
@@ -984,12 +998,18 @@ module Ai
       false
     end
 
+    # Playground conversation ids are not real conversations.
+    def gap_conversation_id
+      @gap_origin ? nil : @conversation_id
+    end
+
     def log_unanswered(outcome, result)
       return if @unanswered.blank?
 
       Ai::UnansweredQueryLogger.log!(@unanswered.merge(
                                        account_id: @account_id,
-                                       conversation_id: @conversation_id,
+                                       origin: @gap_origin,
+                                       conversation_id: gap_conversation_id,
                                        inbox_id: @inbox_id,
                                        source_message_id: @source_message_id,
                                        question: @question,
@@ -1004,11 +1024,12 @@ module Ai
     # The job sends its own error handoff. Record the gap first, but only when
     # the question was already scrubbed so raw PII is never persisted.
     def record_llm_error
-      return if @dry_run || @question.blank? || @cfg.blank?
+      return if (@dry_run && !@gap_origin) || @question.blank? || @cfg.blank?
 
       Ai::UnansweredQueryLogger.log!({
                                        account_id: @account_id,
-                                       conversation_id: @conversation_id,
+                                       origin: @gap_origin,
+                                       conversation_id: gap_conversation_id,
                                        inbox_id: @inbox_id,
                                        source_message_id: @source_message_id,
                                        question: @question,

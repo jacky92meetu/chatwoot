@@ -35,6 +35,17 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
     expect(response.parsed_body['payload']).to be_empty
   end
 
+  it 'filters by origin and exposes it' do
+    playground = N8nAiUnansweredQuery.create!(account: account, question: 'Test Q', question_normalized: 'test q',
+                                              reason: 'no_docs', origin: 'playground')
+
+    get "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries",
+        params: { origin: 'playground' }, headers: admin.create_new_auth_token
+
+    expect(response.parsed_body['payload'].pluck('id')).to eq([playground.id])
+    expect(response.parsed_body['payload'].first['origin']).to eq('playground')
+  end
+
   it 'updates the gap status' do
     patch "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries/#{record.id}",
           params: { n8n_ai_unanswered_query: { status: 'resolved' } },

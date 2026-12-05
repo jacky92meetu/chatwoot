@@ -78,6 +78,7 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
   def filtered_scope
     scope = base_scope
     scope = scope.where(status: params[:status]) if N8nAiUnansweredQuery::STATUSES.include?(params[:status].to_s)
+    scope = scope.where(origin: params[:origin]) if N8nAiUnansweredQuery::ORIGINS.include?(params[:origin].to_s)
     scope = scope.where(reason: params[:reason]) if N8nAiUnansweredQuery::REASONS.include?(params[:reason].to_s)
     scope = scope.where(fix_status: params[:fix_status]) if N8nAiUnansweredQuery::FIX_STATUSES.include?(params[:fix_status].to_s)
     scope
@@ -97,7 +98,7 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     occurrences = base_scope.where(question_normalized: records.map(&:question_normalized).uniq)
                             .group(:question_normalized).count
     records.map do |record|
-      record.as_json(only: %i[id conversation_id inbox_id question reason outcome intent route source model attempts
+      record.as_json(only: %i[id origin conversation_id inbox_id question reason outcome intent route source model attempts
                               context_count rag_sources handoff_requested status resolved_at created_at fix_status
                               ai_analysis analysed_at fix_approved_at fix_credits_charged])
             .merge('occurrences' => occurrences.fetch(record.question_normalized, 1),

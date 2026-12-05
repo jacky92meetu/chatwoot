@@ -4,6 +4,7 @@ import SettingsWrapper from '../SettingsWrapper.vue';
 import Index from './Index.vue';
 import Playground from './Playground.vue';
 import KnowledgeGaps from './KnowledgeGaps.vue';
+import IntentRules from './IntentRules.vue';
 
 const buildRoute = ({ path, name, resource }) => ({
   path: frontendURL(`accounts/:accountId/settings/${path}`),
@@ -47,6 +48,18 @@ export default {
           name: 'n8n_ai_knowledge_gaps',
           meta: { permissions: ['administrator'] },
           component: KnowledgeGaps,
+        },
+      ],
+    },
+    {
+      path: frontendURL('accounts/:accountId/settings/ai-intents'),
+      component: SettingsWrapper,
+      children: [
+        {
+          path: '',
+          name: 'n8n_ai_intents',
+          meta: { permissions: ['administrator'] },
+          component: IntentRules,
         },
       ],
     },

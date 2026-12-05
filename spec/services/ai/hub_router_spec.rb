@@ -28,6 +28,60 @@ RSpec.describe Ai::HubRouter do
     allow(N8n::AiQuota).to receive(:exhausted_message).and_return('No AI credits left.')
   end
 
+  describe 'spoke answers and the cache' do
+    before { router.instance_variable_set(:@trace, {}) }
+
+    it 'is not spoke related for a plain RAG question' do
+      allow(router).to receive(:intents).and_return([{ 'name' => 'general' }])
+      router.instance_variable_set(:@intent, 'general')
+
+      expect(router.send(:spoke_related?)).to be(false)
+    end
+
+    it 'is spoke related when an API spoke is pending, used or mapped to the intent' do
+      allow(router).to receive(:intents).and_return([{ 'name' => 'order', 'spoke' => 'orders' }])
+      router.instance_variable_set(:@intent, 'order')
+      expect(router.send(:spoke_related?)).to be(true)
+
+      router.instance_variable_set(:@intent, 'other')
+      router.instance_variable_set(:@trace, { spoke: 'orders' })
+      expect(router.send(:spoke_related?)).to be(true)
+
+      router.instance_variable_set(:@trace, {})
+      router.instance_variable_set(:@pending_spoke, 'orders')
+      expect(router.send(:spoke_related?)).to be(true)
+    end
+
+    it 'never writes a spoke related answer to the cache' do
+      allow(router).to receive(:cache_rag_result).and_call_original
+      allow(router).to receive(:spoke_related?).and_return(true)
+      router.instance_variable_set(:@route, 'rag')
+      router.instance_variable_set(:@cache_key, { hash: 'h' })
+      allow(router).to receive(:upsert_cache)
+
+      router.send(:cache_rag_result, { reply: 'x', source: 'n8n-rag' })
+
+      expect(router).not_to have_received(:upsert_cache)
+    end
+  end
+
+  describe '#scrub_pii' do
+    let(:guard) { instance_double(Ai::PiiGuard, redact: { 'safe_text' => 'My email is [EMAIL]' }) }
+
+    before { allow(Ai::PiiGuard).to receive(:new).and_return(guard) }
+
+    it 'returns the raw text without calling PII Guard by default' do
+      expect(router.send(:scrub_pii, 'My email is a@b.com')).to eq('My email is a@b.com')
+      expect(guard).not_to have_received(:redact)
+    end
+
+    it 'redacts through PII Guard when the account enabled it' do
+      router.instance_variable_set(:@cfg, router.instance_variable_get(:@cfg).merge(settings: { 'piiGuardEnabled' => true }))
+
+      expect(router.send(:scrub_pii, 'My email is a@b.com')).to eq('My email is [EMAIL]')
+    end
+  end
+
   describe '#finish' do
     it 'sends the reply prefixed with the configured showName' do
       router.send(:finish, result)
@@ -106,6 +160,21 @@ RSpec.describe Ai::HubRouter do
       router.send(:finish, result)
 
       expect(Ai::UnansweredQueryLogger).not_to have_received(:log!)
+    end
+
+    it 'records a playground knowledge gap without a conversation, quota or reply' do
+      allow(Ai::UnansweredQueryLogger).to receive(:log!)
+      router.instance_variable_set(:@dry_run, true)
+      router.instance_variable_set(:@gap_origin, 'playground')
+      router.instance_variable_set(:@question, 'hi')
+      router.instance_variable_set(:@unanswered, { reason: 'no_context', attempts: 1 })
+
+      router.send(:finish, result)
+
+      expect(Ai::UnansweredQueryLogger).to have_received(:log!)
+        .with(hash_including(origin: 'playground', conversation_id: nil, reason: 'no_context', outcome: 'playground'))
+      expect(N8n::AiQuota).not_to have_received(:consume!)
+      expect(chatwoot).not_to have_received(:send_message)
     end
 
     it 'records a knowledge gap blocked by quota' do

@@ -368,6 +368,7 @@
     "HUB_GLOBAL_VARS": "Hub Global Vars",
     "AI_PLAYGROUND": "AI Playground",
     "AI_KNOWLEDGE_GAPS": "AI Knowledge Gaps",
+    "AI_INTENTS": "AI Intents",
     "SPOKE_CONFIGS": "Hub Spoke/APIs",
     "RAG": "Knowledge Base (RAG)",
     "APPLICATIONS": "Applications",
@@ -459,6 +460,47 @@
       "SINGULAR": "hub config",
       "FIXED_HINT": "These rows are system-defined. Filter by type, then edit the value; add/delete is disabled."
     },
+    "AI_CACHE": {
+      "TITLE": "AI answer cache",
+      "DESCRIPTION": "Reuses a previous AI answer when the same or a very similar question is asked again, which saves AI cost. Cached answers are also cleared automatically when the knowledge base is re-indexed.",
+      "ENABLED": "Enable AI answer cache",
+      "EXPIRY_HOURS": "Cache expiry (hours)",
+      "SAVE": "Save cache settings",
+      "SAVED": "Cache settings saved.",
+      "CLEAR": "Clear AI cache",
+      "CLEAR_CONFIRM": "Delete all cached AI answers for this account? Future questions will be answered from the knowledge base again.",
+      "CLEARED": "Cleared {count} cached answers.",
+      "ENTRIES": "Cached answers: {count} · Size: {size}"
+    },
+    "PII_GUARD": {
+      "TITLE": "Enable PII Guard",
+      "OFF_HINT": "Disabled. Customer messages are sent to the AI model as written, including any personal data they contain. Enable to redact personal data before it reaches the model.",
+      "ON_HINT": "Enabled. Personal data is redacted from customer messages before they are sent to the AI model. If the redaction service fails, the AI reply is not sent.",
+      "SAVED": "PII Guard setting saved."
+    },
+    "INTENTS": {
+      "TITLE": "AI Intents",
+      "DESCRIPTION": "Keyword rules that label what a customer is asking. A keyword hit selects the intent before the AI classifier runs. Greeting and handoff replies are managed separately.",
+      "ADD": "Add intent",
+      "EDIT_TITLE": "Edit intent",
+      "MATCH_HELP": "Keywords match whole words or phrases, case-insensitive (so \"hi\" does not match \"this\"). Chinese and other non-Latin keywords match as text anywhere in the message.",
+      "NAME_HINT": "e.g. product_enquiry",
+      "DESCRIPTION_HINT": "Shown to the AI classifier to help it choose this intent when no keyword matches.",
+      "KEYWORDS_LABEL": "Keywords (one per line)",
+      "ACTIVE_LABEL": "Active",
+      "COLUMNS": {
+        "NAME": "Name",
+        "DESCRIPTION": "Description",
+        "KEYWORDS": "Keywords",
+        "STATUS": "Status",
+        "ACTIONS": "Actions"
+      },
+      "SAVE": "Save",
+      "CANCEL": "Cancel",
+      "DELETE": "Delete",
+      "DELETE_TITLE": "Delete this intent?",
+      "DELETE_MESSAGE": "Customer messages will no longer match its keywords."
+    },
     "OPENROUTER": {
       "TITLE": "OpenRouter API key (optional)",
       "DESCRIPTION": "Use your own OpenRouter key for this account. Leave blank to use the server default.",
@@ -484,6 +526,12 @@
       "DESCRIPTION": "Questions the AI could not answer from the knowledge base. Add missing information to RAG sources and mark gaps resolved.",
       "STATUS_FILTER": "Status",
       "ALL_STATUSES": "All statuses",
+      "ORIGIN_FILTER": "Source",
+      "ORIGINS": {
+        "ALL": "All sources",
+        "CONVERSATION": "Conversations",
+        "PLAYGROUND": "AI Playground"
+      },
       "SEARCH_PLACEHOLDER": "Search questions or reasons",
       "COLUMNS": {
         "DATE": "When",
@@ -582,11 +630,11 @@
     },
     "PLAYGROUND": {
       "TITLE": "AI Hub Playground",
-      "DESCRIPTION": "Chat with the AI hub to test intents, API spokes and Knowledge Base. Nothing is saved.",
+      "DESCRIPTION": "Chat with the AI hub to test intents, API spokes and Knowledge Base. The answer cache is never used, and questions the AI cannot answer are recorded in AI Knowledge Gaps.",
       "CLEAR": "Clear chat",
       "EMPTY": "Start a test conversation",
       "EMPTY_REPLY": "The AI returned an empty reply.",
-      "HINT": "Temporary test only. No conversation, chat history, cache, handoff flag or AI reply count is written.",
+      "HINT": "Temporary test only. No conversation, chat history, cache, handoff flag or AI reply count is written. Unanswered questions are saved to AI Knowledge Gaps.",
       "PLACEHOLDER": "Type a message...",
       "SEND": "Send",
       "THINKING": "Thinking...",

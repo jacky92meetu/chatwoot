@@ -22,6 +22,19 @@ RSpec.describe Ai::UnansweredQueryLogger do
     }
   end
 
+  it 'stores the origin and skips duplicate open playground gaps' do
+    playground = attributes.merge(origin: 'playground', conversation_id: nil, inbox_id: nil, source_message_id: nil)
+
+    expect { 2.times { described_class.log!(playground) } }.to change(N8nAiUnansweredQuery, :count).by(1)
+    expect(N8nAiUnansweredQuery.last.origin).to eq('playground')
+  end
+
+  it 'defaults the origin to conversation' do
+    described_class.log!(attributes)
+
+    expect(N8nAiUnansweredQuery.last.origin).to eq('conversation')
+  end
+
   it 'persists the answer gap' do
     expect { described_class.log!(attributes) }.to change(N8nAiUnansweredQuery, :count).by(1)
 

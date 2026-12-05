@@ -19,7 +19,8 @@ module Ai
                           .map { |r| (r.value.presence || r.default_value).merge('type' => r.config_type, 'name' => r.name, 'id' => r.id) }
       of = ->(type) { rules.select { |r| r['type'] == type } }
 
-      intents = of.call('intent')
+      rule_intents = N8nAiIntentRule.where(account_id: @account_id, is_active: true).map(&:to_router_intent)
+      intents = (of.call('intent') + rule_intents).sort_by { |intent| intent['name'].to_s }
       rag_config = of.call('rag_engine').first || {}
       setting_rules = of.call('setting')
       settings = setting_rules.to_h { |s| [s['name'], s['value']] }

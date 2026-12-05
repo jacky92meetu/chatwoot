@@ -21,6 +21,7 @@ const isLoading = ref(false);
 const updatingId = ref(null);
 const searchQuery = ref('');
 const statusFilter = ref('open');
+const originFilter = ref('all');
 const page = ref(1);
 const recordToDelete = ref(null);
 const showDeleteConfirmation = ref(false);
@@ -138,6 +139,7 @@ const fetchRecords = async ({ append = false } = {}) => {
         ? undefined
         : statusFilter.value,
       fix_status: suggested ? 'ready' : undefined,
+      origin: originFilter.value === 'all' ? undefined : originFilter.value,
       page: nextPage,
     });
     const payload = data.payload || [];
@@ -391,6 +393,24 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
               </option>
             </select>
           </label>
+          <label class="flex items-center gap-2 text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.ORIGIN_FILTER') }}
+            <select
+              v-model="originFilter"
+              class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+              @change="refresh()"
+            >
+              <option value="all">
+                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.ORIGINS.ALL') }}
+              </option>
+              <option value="conversation">
+                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.ORIGINS.CONVERSATION') }}
+              </option>
+              <option value="playground">
+                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.ORIGINS.PLAYGROUND') }}
+              </option>
+            </select>
+          </label>
         </template>
       </BaseSettingsHeader>
     </template>
@@ -482,6 +502,12 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
               <p class="mb-1 text-sm text-n-slate-12 [overflow-wrap:anywhere]">
                 {{ record.question }}
               </p>
+              <span
+                v-if="record.origin === 'playground'"
+                class="inline-block px-2 py-0.5 mb-1 text-xs rounded-full bg-n-iris-3 text-n-iris-11"
+              >
+                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.ORIGINS.PLAYGROUND') }}
+              </span>
               <p
                 v-if="record.intent || record.route"
                 class="mb-0 text-xs text-n-slate-11"

@@ -34,6 +34,24 @@ RSpec.describe Ai::RagIndexer do
     allow(indexer).to receive(:post_failure)
   end
 
+  def insert_cached_answer
+    Ai::QaCache.connection.execute(
+      "INSERT INTO n8n_qa_cache (account_id, question_hash, question_text, answer) VALUES (#{account.id}, 'h', 'q', 'a')"
+    )
+  end
+
+  it 'keeps cached answers when no page changed' do
+    insert_cached_answer
+    page = { site: 'https://example.com', url: 'https://example.com/page', chunks: ['hello'], content_hash: 'x' }
+    allow(indexer).to receive(:crawl_sites).and_return([page])
+    allow(indexer).to receive(:build_page_records).and_return([page])
+    allow(indexer).to receive(:unchanged_page?).and_return(true)
+
+    indexer.perform
+
+    expect(Ai::QaCache.stats(account.id)[:entries]).to eq(1)
+  end
+
   it 'runs a complete changed-page re-index and meters the embedding tokens' do
     openrouter = instance_double(Ai::OpenRouter)
     allow(indexer).to receive(:openrouter).and_return(openrouter)
@@ -47,9 +65,11 @@ RSpec.describe Ai::RagIndexer do
          text: ('hello world ' * 100) }]
     )
     allow(indexer).to receive(:build_page_records).and_call_original
+    insert_cached_answer
 
     indexer.perform
 
+    expect(Ai::QaCache.stats(account.id)[:entries]).to eq(0)
     expect(run.reload).to have_attributes(status: 'success', embedding_tokens: 100_000,
                                           embedding_credits_charged: 2)
     expect(N8nRagReindexPage.find_by!(run_id: run.id)).to have_attributes(status: 'success')

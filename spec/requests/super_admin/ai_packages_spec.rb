@@ -161,4 +161,41 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(response).to redirect_to(super_admin_ai_packages_path)
     expect(flash[:notice]).to include('Removed 1 orphan')
   end
+
+  describe 'AI cache' do
+    let(:cache_url) { "/super_admin/ai_packages/#{account.id}/ai_cache" }
+
+    before do
+      N8nHubConfig.where(account_id: account.id, name: %w[cacheEnabled cacheExpiryHours]).delete_all
+      ActiveRecord::Base.connection.execute(
+        "INSERT INTO n8n_qa_cache (account_id, question_hash, question_text, answer) VALUES (#{account.id}, 'h', 'q', 'answer')"
+      )
+      sign_in(super_admin, scope: :super_admin)
+    end
+
+    it 'reports defaults, entry count and size' do
+      get cache_url
+
+      expect(response.parsed_body).to include('cache_enabled' => true, 'cache_expiry_hours' => 168, 'entries' => 1)
+      expect(response.parsed_body['size_bytes']).to be > 0
+    end
+
+    it 'saves the enabled flag and expiry' do
+      patch cache_url, params: { cache_enabled: false, cache_expiry_hours: 6 }, as: :json
+
+      expect(response.parsed_body).to include('cache_enabled' => false, 'cache_expiry_hours' => 6)
+    end
+
+    it 'rejects an invalid expiry' do
+      patch cache_url, params: { cache_expiry_hours: 0 }, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'clears the account cache' do
+      delete cache_url
+
+      expect(response.parsed_body).to include('cleared' => 1, 'entries' => 0, 'size_bytes' => 0)
+    end
+  end
 end

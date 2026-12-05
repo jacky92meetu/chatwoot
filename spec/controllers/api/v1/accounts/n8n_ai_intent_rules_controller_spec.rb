@@ -1,0 +1,67 @@
+require 'rails_helper'
+
+RSpec.describe 'AI intent rules and privacy APIs', type: :request do
+  let!(:account) { create(:account) }
+  let(:admin) { create(:user, account: account, role: :administrator) }
+  let(:agent) { create(:user, account: account, role: :agent) }
+  let(:rules_url) { "/api/v1/accounts/#{account.id}/n8n_ai_intent_rules" }
+  let(:privacy_url) { "/api/v1/accounts/#{account.id}/n8n_ai_privacy" }
+
+  describe 'intent rules' do
+    before { N8nAiIntentRule.where(account_id: account.id).delete_all }
+
+    it 'creates, lists, updates and deletes rules for administrators' do
+      post rules_url, params: { n8n_ai_intent_rule: { name: 'pricing', description: 'Prices', keywords: %w[Price cost] } },
+                      headers: admin.create_new_auth_token, as: :json
+      expect(response).to have_http_status(:created)
+      id = response.parsed_body['id']
+      expect(response.parsed_body['keywords']).to eq(%w[price cost])
+
+      patch "#{rules_url}/#{id}", params: { n8n_ai_intent_rule: { keywords: ['fee'], is_active: false } },
+                                  headers: admin.create_new_auth_token, as: :json
+      expect(response.parsed_body).to include('keywords' => ['fee'], 'is_active' => false)
+
+      get rules_url, headers: admin.create_new_auth_token
+      expect(response.parsed_body.pluck('name')).to eq(['pricing'])
+
+      delete "#{rules_url}/#{id}", headers: admin.create_new_auth_token
+      expect(response).to have_http_status(:no_content)
+    end
+
+    it 'does not expose another account rules' do
+      other = create(:account)
+      N8nAiIntentRule.where(account_id: other.id).delete_all
+      N8nAiIntentRule.create!(account: other, name: 'secret', keywords: ['x'])
+
+      get rules_url, headers: admin.create_new_auth_token
+
+      expect(response.parsed_body).to be_empty
+    end
+
+    it 'blocks agents' do
+      get rules_url, headers: agent.create_new_auth_token
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+  end
+
+  describe 'PII Guard setting' do
+    it 'is disabled by default and can be toggled by an administrator' do
+      get privacy_url, headers: admin.create_new_auth_token
+      expect(response.parsed_body['pii_guard_enabled']).to be(false)
+
+      patch privacy_url, params: { pii_guard_enabled: true }, headers: admin.create_new_auth_token, as: :json
+      expect(response.parsed_body['pii_guard_enabled']).to be(true)
+      expect(Ai::PiiSettings.enabled?(account.id)).to be(true)
+
+      patch privacy_url, params: { pii_guard_enabled: false }, headers: admin.create_new_auth_token, as: :json
+      expect(Ai::PiiSettings.enabled?(account.id)).to be(false)
+    end
+
+    it 'blocks agents' do
+      patch privacy_url, params: { pii_guard_enabled: true }, headers: agent.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+  end
+end

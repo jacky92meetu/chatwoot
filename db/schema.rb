@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_19_000001) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_21_000001) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1313,6 +1313,18 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_19_000001) do
     t.index ["account_id", "reference_type", "reference_id"], name: "index_n8n_ai_credit_transactions_on_reference", unique: true, where: "(reference_id IS NOT NULL)"
   end
 
+  create_table "n8n_ai_intent_rules", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "name", limit: 100, null: false
+    t.text "description"
+    t.jsonb "keywords", default: [], null: false
+    t.boolean "is_active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "name"], name: "index_n8n_ai_intent_rules_on_account_and_name", unique: true
+    t.index ["account_id"], name: "index_n8n_ai_intent_rules_on_account_id"
+  end
+
   create_table "n8n_ai_package_renewals", force: :cascade do |t|
     t.bigint "account_id", null: false
     t.bigint "actor_id"
@@ -1367,8 +1379,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_19_000001) do
     t.datetime "fix_approved_at"
     t.bigint "fix_approved_by_id"
     t.integer "fix_credits_charged", default: 0, null: false
+    t.string "origin", default: "conversation", null: false
     t.index ["account_id", "created_at"], name: "index_n8n_ai_unanswered_on_account_created"
     t.index ["account_id", "fix_status"], name: "index_n8n_ai_unanswered_on_account_fix_status"
+    t.index ["account_id", "origin"], name: "index_n8n_ai_unanswered_on_account_origin"
     t.index ["account_id", "question_normalized"], name: "index_n8n_ai_unanswered_on_account_question"
     t.index ["account_id", "reason"], name: "index_n8n_ai_unanswered_on_account_reason"
     t.index ["account_id", "source_message_id"], name: "index_n8n_ai_unanswered_on_source_message", unique: true, where: "(source_message_id IS NOT NULL)"
@@ -1985,6 +1999,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_19_000001) do
   add_foreign_key "n8n_ai_credit_accounts", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_credit_lots", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_credit_transactions", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_ai_intent_rules", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_package_renewals", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_unanswered_queries", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_usage_periods", "accounts", on_delete: :cascade
@@ -2046,6 +2061,13 @@ BEGIN
       AND is_active IS NOT FALSE
       AND source = 'manual'
     ON CONFLICT (account_id, name) DO NOTHING;
+
+    INSERT INTO n8n_ai_intent_rules (account_id, name, description, keywords, is_active, created_at, updated_at)
+SELECT NEW.id, name, description, keywords, is_active, now(), now()
+FROM n8n_ai_intent_rules
+WHERE account_id = 1
+ON CONFLICT (account_id, name) DO NOTHING;
+
   END IF;
   RETURN NEW;
 END

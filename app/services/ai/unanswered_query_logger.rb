@@ -12,8 +12,7 @@ class Ai::UnansweredQueryLogger
       question = attrs[:question].to_s.strip
       return nil if question.blank? || attrs[:account_id].blank?
 
-      source_message_id = attrs[:source_message_id].presence
-      return nil if source_message_id && duplicate?(attrs[:account_id], source_message_id)
+      return nil if duplicate_gap?(attrs, question)
 
       create_record(attrs, question)
     rescue StandardError => e
@@ -22,6 +21,18 @@ class Ai::UnansweredQueryLogger
     end
 
     private
+
+    def duplicate_gap?(attrs, question)
+      return open_playground_duplicate?(attrs[:account_id], question) if attrs[:origin] == 'playground'
+
+      source_message_id = attrs[:source_message_id].presence
+      source_message_id.present? && duplicate?(attrs[:account_id], source_message_id)
+    end
+
+    def open_playground_duplicate?(account_id, question)
+      N8nAiUnansweredQuery.exists?(account_id: account_id, origin: 'playground', status: 'open',
+                                   question_normalized: N8nAiUnansweredQuery.normalize(question.first(QUESTION_LIMIT)).first(NORMALIZED_LIMIT))
+    end
 
     def duplicate?(account_id, source_message_id)
       N8nAiUnansweredQuery.exists?(account_id: account_id, source_message_id: source_message_id)
@@ -52,6 +63,7 @@ class Ai::UnansweredQueryLogger
         conversation_id: attrs[:conversation_id],
         inbox_id: attrs[:inbox_id],
         source_message_id: attrs[:source_message_id].presence,
+        origin: attrs[:origin].presence || 'conversation',
         outcome: attrs[:outcome].presence,
         intent: attrs[:intent].presence,
         route: attrs[:route].presence,

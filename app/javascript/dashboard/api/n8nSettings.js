@@ -26,6 +26,10 @@ class N8nSettingsAPI extends ApiClient {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_credits`;
     }
 
+    if (this.resource === 'ai_cache') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_cache`;
+    }
+
     return super.url;
   }
 }
@@ -81,3 +85,31 @@ class N8nAiUnansweredQueriesAPI extends N8nSettingsAPI {
 export const n8nAiUnansweredQueriesAPI = new N8nAiUnansweredQueriesAPI(
   'n8n_ai_unanswered_queries'
 );
+
+class N8nAiPrivacyAPI extends N8nSettingsAPI {
+  getSettings() {
+    return axios.get(this.url);
+  }
+
+  updateSettings(piiGuardEnabled) {
+    return axios.patch(this.url, { pii_guard_enabled: piiGuardEnabled });
+  }
+}
+
+class N8nAiCacheAPI extends N8nSettingsAPI {
+  getSettings() {
+    return axios.get(this.url);
+  }
+
+  updateSettings(settings) {
+    return axios.patch(this.url, settings);
+  }
+
+  clear() {
+    return axios.delete(this.url);
+  }
+}
+
+export const n8nAiCacheAPI = new N8nAiCacheAPI('ai_cache');
+export const n8nAiPrivacyAPI = new N8nAiPrivacyAPI('n8n_ai_privacy');
+export const n8nAiIntentRulesAPI = new N8nSettingsAPI('n8n_ai_intent_rules');

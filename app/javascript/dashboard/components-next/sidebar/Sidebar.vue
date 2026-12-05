@@ -826,6 +826,12 @@ const menuItems = computed(() => {
           icon: 'i-lucide-list-checks',
           to: accountScopedRoute('n8n_ai_knowledge_gaps'),
         },
+        {
+          name: 'Settings AI Intents',
+          label: t('SIDEBAR.AI_INTENTS'),
+          icon: 'i-lucide-route',
+          to: accountScopedRoute('n8n_ai_intents'),
+        },
         // {
         //   name: 'Settings Captain',
         //   label: t('SIDEBAR.CAPTAIN_AI'),

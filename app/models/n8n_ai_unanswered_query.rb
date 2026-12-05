@@ -18,6 +18,7 @@
 #  handoff_requested   :boolean          default(FALSE), not null
 #  intent              :string
 #  model               :string
+#  origin              :string           default("conversation"), not null
 #  outcome             :string
 #  question            :text             not null
 #  question_normalized :text             not null
@@ -40,6 +41,7 @@
 #
 #  index_n8n_ai_unanswered_on_account_created     (account_id,created_at)
 #  index_n8n_ai_unanswered_on_account_fix_status  (account_id,fix_status)
+#  index_n8n_ai_unanswered_on_account_origin      (account_id,origin)
 #  index_n8n_ai_unanswered_on_account_question    (account_id,question_normalized)
 #  index_n8n_ai_unanswered_on_account_reason      (account_id,reason)
 #  index_n8n_ai_unanswered_on_account_status      (account_id,status,created_at)
@@ -55,6 +57,7 @@ class N8nAiUnansweredQuery < ApplicationRecord
   attribute :status, :string, default: 'open'
 
   STATUSES = %w[open resolved ignored].freeze
+  ORIGINS = %w[conversation playground].freeze
   REASONS = %w[
     no_rag_sources no_docs no_context empty_question empty_response model_no_answer
     reasoning_leak safety_classifier answer_too_long llm_error

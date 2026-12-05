@@ -336,6 +336,8 @@ Rails.application.routes.draw do
             member { post :sync }
           end
           resource :n8n_ai_playground, only: [:create], controller: 'n8n_ai_playground'
+          resource :n8n_ai_privacy, only: [:show, :update], controller: 'n8n_ai_privacy'
+          resources :n8n_ai_intent_rules, only: [:index, :show, :create, :update, :destroy]
           resources :n8n_ai_unanswered_queries, only: [:index, :update, :destroy] do
             collection do
               get :settings
@@ -795,6 +797,9 @@ Rails.application.routes.draw do
         post :set_credits, on: :member
         get :ai_hub, on: :member
         get :ai_quota, on: :member
+        get :ai_cache, on: :member
+        patch :ai_cache, on: :member, action: :update_ai_cache
+        delete :ai_cache, on: :member, action: :clear_ai_cache
         post :ai_credits, on: :member
         post :ai_credits_set, on: :member
         resources :hub_configs, only: %i[index create update destroy],

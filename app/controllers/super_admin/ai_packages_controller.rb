@@ -31,6 +31,21 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     render json: quota.merge(rag_reindex_quota: N8n::RagReindexQuota.status(account.id))
   end
 
+  def ai_cache
+    render json: Ai::CacheSettings.new(Account.find(params[:id]).id).payload
+  end
+
+  def update_ai_cache
+    settings = Ai::CacheSettings.new(Account.find(params[:id]).id)
+    render json: settings.update!(enabled: params[:cache_enabled], expiry_hours: params[:cache_expiry_hours])
+  rescue Ai::CacheSettings::InvalidError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def clear_ai_cache
+    render json: Ai::CacheSettings.new(Account.find(params[:id]).id).clear!
+  end
+
   def ai_credits
     account = Account.find(params[:id])
     credit_params = params.require(:ai_credit).permit(:amount, :expires_in_days, :note)

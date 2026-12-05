@@ -20,6 +20,8 @@ import SpokeImportPanel from './SpokeImportPanel.vue';
 import QuotaPanel from './QuotaPanel.vue';
 import PackageLimitPanel from './PackageLimitPanel.vue';
 import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
+import AiCachePanel from './AiCachePanel.vue';
+import PiiGuardPanel from './PiiGuardPanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
 
@@ -369,6 +371,8 @@ onMounted(fetchRecords);
         :keys="['rag_sources', 'rag_pages', 'ai_replies_month']"
       />
       <PackageLimitPanel v-if="isHubConfigs" />
+      <AiCachePanel v-if="isHubConfigs" />
+      <PiiGuardPanel v-if="isGlobalVars" />
       <SpokeImportPanel v-if="isSpokeConfigs" @changed="fetchRecords" />
 
       <RagIndexPanel
