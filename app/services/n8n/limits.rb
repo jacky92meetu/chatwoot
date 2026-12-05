@@ -28,7 +28,7 @@ module N8n
       case key.to_s
       when 'spokes' then N8nSpokeConfig.where(account_id: account_id, is_active: true).count
       when 'spoke_imports' then N8nSpokeImport.where(account_id: account_id, is_active: true).count
-      when 'rag_sources' then N8nHubConfig.where(account_id: account_id, config_type: 'rag_site').count
+      when 'rag_sources' then N8nRagSource.where(account_id: account_id).count
       when 'rag_pages' then rag_pages_used(account_id)
       when 'ai_replies_month' then N8n::AiQuota.cycle_used_for(account_id)
       else 0

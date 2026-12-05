@@ -379,7 +379,7 @@ module Ai
 
     def source_type(source)
       type = source['source_type'].to_s
-      N8nHubConfig::RAG_SOURCE_TYPES.include?(type) ? type : 'website'
+      N8nRagSource::SOURCE_TYPES.include?(type) ? type : 'website'
     end
 
     def source_key(source)
@@ -427,7 +427,7 @@ module Ai
     # Re-read file keys at swap time so a file uploaded while this run is
     # crawling is not deleted by the website/URL index swap.
     def current_file_source_keys
-      N8nHubConfig.where(account_id: @account_id, config_type: 'rag_site', is_active: true).filter_map do |row|
+      N8nRagSource.where(account_id: @account_id, is_active: true).filter_map do |row|
         config = row.value.presence || row.default_value
         next unless (config['source_type'].presence || 'website') == 'file'
 

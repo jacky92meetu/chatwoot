@@ -12,7 +12,7 @@ RSpec.describe Ai::GapFaqWriter do
   end
 
   def source
-    N8nHubConfig.find_by(account_id: account.id, config_type: 'rag_site', name: described_class::SOURCE_NAME)
+    N8nRagSource.find_by(account_id: account.id, name: described_class::SOURCE_NAME)
   end
 
   it 'saves the approved answer as a file source so website re-indexes keep it, and queues indexing' do
@@ -30,7 +30,7 @@ RSpec.describe Ai::GapFaqWriter do
 
     described_class.new(second, user: user, question: 'Q2?', answer: 'A2').call
 
-    expect(N8nHubConfig.where(account_id: account.id, config_type: 'rag_site').count).to eq(1)
+    expect(N8nRagSource.where(account_id: account.id).count).to eq(1)
     expect(source.rag_file.content).to include('## What is RON?', '## Q2?')
   end
 
@@ -81,7 +81,7 @@ RSpec.describe Ai::GapFaqWriter do
       expect { described_class.new(record, user: user, answer: '', url: url).call }
         .to have_enqueued_job(Ai::GapUrlIndexJob).with(record.id)
 
-      row = N8nHubConfig.find_by(account_id: account.id, config_type: 'rag_site')
+      row = N8nRagSource.find_by(account_id: account.id)
       expect(row.value).to include('source_type' => 'url', 'url' => url, 'enabled' => true)
       expect(source).to be_nil
       expect(record.reload.ai_analysis['approved_url']).to eq(url)
@@ -93,7 +93,7 @@ RSpec.describe Ai::GapFaqWriter do
         described_class.new(gap, user: user, url: url, manual: true).call
       end
 
-      expect(N8nHubConfig.where(account_id: account.id, config_type: 'rag_site').count).to eq(1)
+      expect(N8nRagSource.where(account_id: account.id).count).to eq(1)
     end
 
     it 'rejects a non-public URL' do

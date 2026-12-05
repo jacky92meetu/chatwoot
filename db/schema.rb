@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_21_000001) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_22_000000) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1582,6 +1582,21 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_21_000001) do
     t.index ["account_id", "period_start"], name: "index_n8n_rag_reindex_usages_on_account_period"
   end
 
+  create_table "n8n_rag_sources", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "name", limit: 100, null: false
+    t.jsonb "value"
+    t.jsonb "default_value", null: false
+    t.text "description"
+    t.boolean "is_active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "name"], name: "index_n8n_rag_sources_on_account_id_and_name", unique: true
+    t.check_constraint "btrim(name::text) <> ''::text", name: "rag_sources_name_not_blank"
+    t.check_constraint "jsonb_typeof(default_value) = 'object'::text", name: "rag_sources_default_value_is_object"
+    t.check_constraint "value IS NULL OR jsonb_typeof(value) = 'object'::text", name: "rag_sources_value_is_object"
+  end
+
   create_table "n8n_spoke_configs", id: { type: :string, limit: 36, default: -> { "gen_random_uuid()" } }, force: :cascade do |t|
     t.string "name", limit: 100, null: false
     t.text "description"
@@ -2012,15 +2027,16 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_21_000001) do
   add_foreign_key "n8n_rag_embedding_charges", "accounts", on_delete: :cascade
   add_foreign_key "n8n_rag_embedding_charges", "n8n_rag_embedding_buckets", column: "bucket_id", on_delete: :cascade
   add_foreign_key "n8n_rag_files", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_rag_files", "n8n_hub_configs", column: "hub_config_id", on_delete: :cascade
+  add_foreign_key "n8n_rag_files", "n8n_rag_sources", column: "hub_config_id", on_delete: :cascade
   add_foreign_key "n8n_rag_index_runs", "accounts", name: "n8n_rag_index_runs_account_fk", on_delete: :cascade
   add_foreign_key "n8n_rag_pages", "accounts", on_delete: :cascade
   add_foreign_key "n8n_rag_reindex_pages", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_rag_reindex_pages", "n8n_hub_configs", column: "hub_config_id", on_delete: :cascade
   add_foreign_key "n8n_rag_reindex_pages", "n8n_rag_index_runs", column: "run_id", on_delete: :cascade
+  add_foreign_key "n8n_rag_reindex_pages", "n8n_rag_sources", column: "hub_config_id", on_delete: :cascade
   add_foreign_key "n8n_rag_reindex_usages", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_rag_reindex_usages", "n8n_hub_configs", column: "hub_config_id", on_delete: :cascade
   add_foreign_key "n8n_rag_reindex_usages", "n8n_rag_index_runs", column: "run_id", on_delete: :cascade
+  add_foreign_key "n8n_rag_reindex_usages", "n8n_rag_sources", column: "hub_config_id", on_delete: :cascade
+  add_foreign_key "n8n_rag_sources", "accounts", on_delete: :cascade
   add_foreign_key "n8n_spoke_configs", "accounts", name: "n8n_spoke_configs_account_fk", on_delete: :cascade
   add_foreign_key "n8n_spoke_configs", "n8n_spoke_imports", column: "import_id", on_delete: :cascade
   add_foreign_key "n8n_spoke_imports", "accounts", on_delete: :cascade

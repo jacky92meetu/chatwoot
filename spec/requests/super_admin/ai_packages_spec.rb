@@ -96,8 +96,8 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(response.parsed_body.first).to include('name' => 'package_limit')
   end
 
-  it 'does not list RAG sources as Hub Configs' do
-    N8nHubConfig.create!(account: account, config_type: 'rag_site', name: 'main_site',
+  it 'keeps RAG sources out of Hub Configs' do
+    N8nRagSource.create!(account: account, name: 'main_site',
                          default_value: { 'type' => 'rag_site', 'url' => 'https://example.com' })
     sign_in(super_admin, scope: :super_admin)
 

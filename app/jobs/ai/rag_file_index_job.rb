@@ -8,7 +8,7 @@ class Ai::RagFileIndexJob < ApplicationJob
     return if skip_if_account_suspended(account_id)
 
     account = Account.find_by(id: account_id)
-    config = N8nHubConfig.find_by(id: hub_config_id, account_id: account_id, config_type: 'rag_site')
+    config = N8nRagSource.find_by(id: hub_config_id, account_id: account_id)
     return unless account && config
 
     Ai::RagIndexer.index_file(account, config, force: true)

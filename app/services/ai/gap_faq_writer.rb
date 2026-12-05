@@ -62,8 +62,8 @@ module Ai
 
     # Reuses an existing source for the same URL, otherwise adds a single-page URL source.
     def url_source
-      existing = N8nHubConfig.where(account_id: @account_id, config_type: 'rag_site').find do |row|
-        config = row.value.presence || row.default_value
+      existing = N8nRagSource.where(account_id: @account_id).find do |row|
+        config = row.config
         config['source_type'] == 'url' && config['url'].to_s.chomp('/') == @url.chomp('/')
       end
       return enable!(existing) if existing
@@ -71,7 +71,7 @@ module Ai
       N8n::Limits.check!(@account_id, 'rag_sources')
       config = { 'type' => 'rag_site', 'source_type' => 'url', 'enabled' => true, 'exclude' => [], 'selector' => '',
                  'url' => @url, 'source_key' => @url }
-      N8nHubConfig.create!(account_id: @account_id, config_type: 'rag_site', name: url_source_name, default_value: config,
+      N8nRagSource.create!(account_id: @account_id, name: url_source_name, default_value: config,
                            value: config, is_active: true)
     rescue N8n::Limits::LimitError => e
       raise Error, e.message
@@ -93,13 +93,13 @@ module Ai
     end
 
     def faq_source
-      source = N8nHubConfig.find_by(account_id: @account_id, config_type: 'rag_site', name: SOURCE_NAME)
+      source = N8nRagSource.find_by(account_id: @account_id, name: SOURCE_NAME)
       return source if source
 
       N8n::Limits.check!(@account_id, 'rag_sources')
       config = { 'type' => 'rag_site', 'source_type' => 'file', 'enabled' => true, 'exclude' => [], 'selector' => '',
                  'source_key' => "file://#{SecureRandom.uuid}" }
-      N8nHubConfig.create!(account_id: @account_id, config_type: 'rag_site', name: SOURCE_NAME, default_value: config,
+      N8nRagSource.create!(account_id: @account_id, name: SOURCE_NAME, default_value: config,
                            value: config, is_active: true)
     rescue N8n::Limits::LimitError => e
       raise Error, e.message

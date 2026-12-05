@@ -38,7 +38,7 @@ class N8n::RagIndexer
   end
 
   def crawlable_sources
-    N8nHubConfig.where(account_id: @account.id, config_type: 'rag_site', is_active: true).filter_map do |source|
+    N8nRagSource.where(account_id: @account.id, is_active: true).filter_map do |source|
       config = source.value.presence || source.default_value
       type = config['source_type'].presence || 'website'
       next if type == 'file' || config['enabled'] == false
@@ -66,7 +66,7 @@ class N8n::RagIndexer
   end
 
   def enabled_sources?
-    N8nHubConfig.where(account_id: @account.id, config_type: 'rag_site', is_active: true).any? do |source|
+    N8nRagSource.where(account_id: @account.id, is_active: true).any? do |source|
       config = source.value.presence || source.default_value
       type = config['source_type'].presence || 'website'
       type != 'file' && config['enabled'] != false

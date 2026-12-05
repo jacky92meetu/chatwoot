@@ -2,7 +2,7 @@ require 'base64'
 
 class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSettingsController
   MAX_SOURCES = 10
-  SOURCE_TYPES = N8nHubConfig::RAG_SOURCE_TYPES
+  SOURCE_TYPES = N8nRagSource::SOURCE_TYPES
 
   def index
     @file_metadata = N8nRagFile.where(hub_config_id: record_scope.select(:id))
@@ -17,7 +17,7 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
 
     @record = nil
     content_uploaded = false
-    N8nHubConfig.transaction do
+    N8nRagSource.transaction do
       @record = record_scope.create!(build_attributes(nil))
       content_uploaded = save_file_content!(@record)
     end
@@ -34,7 +34,7 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     old_type = source_type(old_config)
     old_key = source_key(@record)
     content_uploaded = false
-    N8nHubConfig.transaction do
+    N8nRagSource.transaction do
       @record.update!(build_attributes(@record))
       content_uploaded = save_file_content!(@record)
     end
@@ -58,11 +58,7 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
   private
 
   def settings_model
-    N8nHubConfig
-  end
-
-  def record_scope
-    super.where(config_type: 'rag_site')
+    N8nRagSource
   end
 
   def render_record(status: :ok)
@@ -166,7 +162,7 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     end
 
     config.compact
-    { name: raw[:name].to_s.strip, config_type: 'rag_site', default_value: config, value: config, is_active: true }
+    { name: raw[:name].to_s.strip, default_value: config, value: config, is_active: true }
   end
 
   def save_file_content!(record)

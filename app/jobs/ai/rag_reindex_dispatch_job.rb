@@ -52,7 +52,7 @@ class Ai::RagReindexDispatchJob < ApplicationJob
   end
 
   def enabled_sources?(account_id)
-    N8nHubConfig.where(account_id: account_id, config_type: 'rag_site', is_active: true).any? do |source|
+    N8nRagSource.where(account_id: account_id, is_active: true).any? do |source|
       config = source.value.presence || source.default_value
       type = config['source_type'].presence || 'website'
       type != 'file' && config['enabled'] != false

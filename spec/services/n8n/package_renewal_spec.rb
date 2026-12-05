@@ -45,9 +45,8 @@ RSpec.describe N8n::PackageRenewal do
       period_end = Time.zone.parse(quota[:period_end])
       period = N8nAiUsagePeriod.find_by(account_id: account.id, period_start: period_start)
       period.update!(used: 7)
-      source = N8nHubConfig.create!(
+      source = N8nRagSource.create!(
         account: account,
-        config_type: 'rag_site',
         name: 'main_site',
         default_value: { 'type' => 'rag_site', 'url' => 'https://example.com', 'enabled' => true },
         is_active: true

@@ -115,7 +115,7 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
       end.to have_enqueued_job(Ai::GapUrlIndexJob)
 
       expect(response).to have_http_status(:ok)
-      expect(N8nHubConfig.where(account_id: account.id, config_type: 'rag_site').first.value['source_type']).to eq('url')
+      expect(N8nRagSource.where(account_id: account.id).first.value['source_type']).to eq('url')
     end
 
     it 'blocks analysis when the superadmin disabled gap fixing' do

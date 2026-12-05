@@ -90,7 +90,7 @@ RSpec.describe 'n8n settings APIs', type: :request do
       {
         n8n_hub_global_var: {
           name: 'API_URL',
-          value: 'https://example.test',
+          value: 'https://example.com',
           description: 'Shared API URL',
           is_secret: false,
           is_active: true
@@ -105,18 +105,17 @@ RSpec.describe 'n8n settings APIs', type: :request do
            as: :json
 
       expect(response).to have_http_status(:created)
-      expect(response.parsed_body).to include('name' => 'API_URL', 'value' => 'https://example.test')
+      expect(response.parsed_body).to include('name' => 'API_URL', 'value' => 'https://example.com')
       expect(N8nHubGlobalVar.find(response.parsed_body['id']).account_id).to eq(account.id)
     end
   end
 
   describe 'rag sources' do
     let!(:source) do
-      N8nHubConfig.create!(
+      N8nRagSource.create!(
         account: account,
-        config_type: 'rag_site',
         name: 'main_site',
-        default_value: { 'type' => 'rag_site', 'url' => 'https://example.test', 'enabled' => true },
+        default_value: { 'type' => 'rag_site', 'url' => 'https://example.com', 'enabled' => true },
         is_active: true
       )
     end
@@ -129,7 +128,7 @@ RSpec.describe 'n8n settings APIs', type: :request do
         finished_at: 1.hour.ago,
         pages: 7,
         chunks: 21,
-        per_site: { 'https://example.test' => { 'pages' => 7, 'chunks' => 21 } }
+        per_site: { 'https://example.com' => { 'pages' => 7, 'chunks' => 21 } }
       )
 
       get "/api/v1/accounts/#{account.id}/n8n_rag_sources", headers: admin_headers

@@ -22,7 +22,7 @@
 # Foreign Keys
 #
 #  fk_rails_...  (account_id => accounts.id) ON DELETE => cascade
-#  fk_rails_...  (hub_config_id => n8n_hub_configs.id) ON DELETE => cascade
+#  fk_rails_...  (hub_config_id => n8n_rag_sources.id) ON DELETE => cascade
 #
 class N8nRagFile < ApplicationRecord
   self.table_name = 'n8n_rag_files'
@@ -33,7 +33,7 @@ class N8nRagFile < ApplicationRecord
   DOCUMENT_EXTENSIONS = %w[.pdf .doc .docx .pptx .xlsx .odt].freeze
   SUPPORTED_EXTENSIONS = (TEXT_EXTENSIONS + DOCUMENT_EXTENSIONS).freeze
 
-  belongs_to :hub_config, class_name: 'N8nHubConfig', inverse_of: :rag_file
+  belongs_to :hub_config, class_name: 'N8nRagSource', inverse_of: :rag_file
   belongs_to :account
 
   validates :filename, presence: true, length: { maximum: 255 }

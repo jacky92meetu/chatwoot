@@ -19,7 +19,7 @@ class Ai::GapFixIndexJob < ApplicationJob
   private
 
   def index_faq_source(query)
-    source = N8nHubConfig.find_by(account_id: query.account_id, config_type: 'rag_site', name: Ai::GapFaqWriter::SOURCE_NAME)
+    source = N8nRagSource.find_by(account_id: query.account_id, name: Ai::GapFaqWriter::SOURCE_NAME)
     raise 'The FAQ source was not found' unless source
 
     Ai::RagIndexer.index_file(query.account, source, force: true)

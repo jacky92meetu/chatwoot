@@ -33,8 +33,7 @@ class SuperAdmin::AiPackageHubConfigsController < SuperAdmin::ApplicationControl
   end
 
   def hub_configs
-    # RAG sources are managed on the RAG sources page, not as generic hub configs
-    N8nHubConfig.where(account_id: @account.id).where.not(config_type: 'rag_site')
+    N8nHubConfig.where(account_id: @account.id)
   end
 
   def set_hub_config

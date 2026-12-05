@@ -29,7 +29,7 @@
 # Foreign Keys
 #
 #  fk_rails_...  (account_id => accounts.id) ON DELETE => cascade
-#  fk_rails_...  (hub_config_id => n8n_hub_configs.id) ON DELETE => cascade
+#  fk_rails_...  (hub_config_id => n8n_rag_sources.id) ON DELETE => cascade
 #  fk_rails_...  (run_id => n8n_rag_index_runs.id) ON DELETE => cascade
 #
 class N8nRagReindexUsage < ApplicationRecord
@@ -39,7 +39,7 @@ class N8nRagReindexUsage < ApplicationRecord
   SOURCE_TYPES = %w[reindex file].freeze
 
   belongs_to :account
-  belongs_to :hub_config, class_name: 'N8nHubConfig'
+  belongs_to :hub_config, class_name: 'N8nRagSource'
   belongs_to :run, class_name: 'N8nRagRun', optional: true
 
   validates :source_key, :mode, presence: true

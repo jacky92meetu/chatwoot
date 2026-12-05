@@ -27,7 +27,7 @@
 # Foreign Keys
 #
 #  fk_rails_...  (account_id => accounts.id) ON DELETE => cascade
-#  fk_rails_...  (hub_config_id => n8n_hub_configs.id) ON DELETE => cascade
+#  fk_rails_...  (hub_config_id => n8n_rag_sources.id) ON DELETE => cascade
 #  fk_rails_...  (run_id => n8n_rag_index_runs.id) ON DELETE => cascade
 #
 class N8nRagReindexPage < ApplicationRecord
@@ -37,7 +37,7 @@ class N8nRagReindexPage < ApplicationRecord
 
   belongs_to :account
   belongs_to :run, class_name: 'N8nRagRun'
-  belongs_to :hub_config, class_name: 'N8nHubConfig'
+  belongs_to :hub_config, class_name: 'N8nRagSource'
 
   validates :url, presence: true
   validates :status, inclusion: { in: STATUSES }

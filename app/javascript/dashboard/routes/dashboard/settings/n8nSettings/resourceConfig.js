@@ -8,7 +8,6 @@ import {
 const CONFIG_TYPE_OPTIONS = [
   'intent',
   'spoke',
-  'rag_site',
   'model',
   'message',
   'instruction',

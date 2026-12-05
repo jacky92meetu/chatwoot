@@ -3,9 +3,8 @@ require 'rails_helper'
 RSpec.describe N8n::Limits do
   let(:account) { create(:account) }
   let!(:source) do
-    N8nHubConfig.create!(
+    N8nRagSource.create!(
       account: account,
-      config_type: 'rag_site',
       name: 'main_site',
       default_value: { 'type' => 'rag_site', 'url' => 'https://example.com', 'enabled' => true },
       is_active: true

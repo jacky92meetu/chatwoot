@@ -25,7 +25,9 @@ module Ai
       setting_rules = of.call('setting')
       settings = setting_rules.to_h { |s| [s['name'], s['value']] }
       ai_bot_setting = setting_rules.find { |s| s['name'] == 'aiBotEnabled' } || {}
-      rag_sites = of.call('rag_site')
+      rag_sites = N8nRagSource.where(account_id: @account_id, is_active: true).order(:name).map do |source|
+        source.config.merge('type' => 'rag_site', 'name' => source.name, 'id' => source.id)
+      end
       enabled_sites = rag_sites.reject { |s| s['enabled'] == false }
       sites = enabled_sites.map do |source|
         source.merge('source_key' => source['source_key'].presence || source['url'].presence || "file://#{source['id']}")

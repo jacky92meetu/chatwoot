@@ -64,7 +64,6 @@ const canDelete = computed(() => !isHubConfigs.value);
 const CONFIG_TYPE_LABELS = {
   intent: 'Intents',
   spoke: 'Spokes',
-  rag_site: 'RAG sources',
   model: 'Models',
   message: 'Messages',
   instruction: 'Instructions',

@@ -8,9 +8,8 @@ RSpec.describe V2::Reports::AiUsageBuilder do
     { since: since_time.to_i.to_s, until: until_time.to_i.to_s, group_by: 'day', timezone_offset: '0' }
   end
   let!(:source) do
-    N8nHubConfig.create!(
+    N8nRagSource.create!(
       account: account,
-      config_type: 'rag_site',
       name: 'main_site',
       default_value: { 'type' => 'rag_site', 'url' => 'https://example.com', 'enabled' => true },
       is_active: true
