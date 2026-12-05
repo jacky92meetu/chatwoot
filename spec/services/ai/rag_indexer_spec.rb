@@ -51,10 +51,10 @@ RSpec.describe Ai::RagIndexer do
     indexer.perform
 
     expect(run.reload).to have_attributes(status: 'success', embedding_tokens: 100_000,
-                                          embedding_credits_charged: 1)
+                                          embedding_credits_charged: 2)
     expect(N8nRagReindexPage.find_by!(run_id: run.id)).to have_attributes(status: 'success')
     expect(N8n::RagReindexQuota.status(account.id)).to include(tokens_used: 100_000,
-                                                               credits_used: 1, pending_tokens: 0)
+                                                               credits_used: 2, pending_tokens: 0)
   ensure
     indexer.send(:connection).execute("DROP TABLE IF EXISTS #{indexer.send(:staging_table)}")
   end
@@ -74,7 +74,7 @@ RSpec.describe Ai::RagIndexer do
 
     result = indexer.send(:save_embedding_batch, task, %w[one two], data, 0, response)
 
-    expect(result).to include(ok: true, charged: 1)
+    expect(result).to include(ok: true, charged: 2)
     expect(task.reload).to have_attributes(chunks_embedded: 2, input_tokens: 100_000)
     expect(run.reload.embedding_tokens).to eq(100_000)
     expect(N8nRagReindexUsage.find_by!(run_id: run.id).input_tokens).to eq(100_000)

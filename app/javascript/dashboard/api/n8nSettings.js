@@ -52,6 +52,32 @@ export const n8nLimitsAPI = new N8nSettingsAPI('n8n_limits');
 export const aiQuotaAPI = new N8nSettingsAPI('ai_quota');
 export const aiCreditsAPI = new N8nAiCreditsAPI('ai_credits');
 export const n8nAiPlaygroundAPI = new N8nSettingsAPI('n8n_ai_playground');
-export const n8nAiUnansweredQueriesAPI = new N8nSettingsAPI(
+class N8nAiUnansweredQueriesAPI extends N8nSettingsAPI {
+  getSettings() {
+    return axios.get(`${this.url}/settings`);
+  }
+
+  updateSettings(settings) {
+    return axios.patch(`${this.url}/settings`, { settings });
+  }
+
+  analyze(id) {
+    return axios.post(`${this.url}/${id}/analyze`);
+  }
+
+  analyzeAll() {
+    return axios.post(`${this.url}/analyze_all`);
+  }
+
+  approve(id, payload) {
+    return axios.post(`${this.url}/${id}/approve`, payload);
+  }
+
+  reject(id) {
+    return axios.post(`${this.url}/${id}/reject`);
+  }
+}
+
+export const n8nAiUnansweredQueriesAPI = new N8nAiUnansweredQueriesAPI(
   'n8n_ai_unanswered_queries'
 );

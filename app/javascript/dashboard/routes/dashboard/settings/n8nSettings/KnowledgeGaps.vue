@@ -1,6 +1,6 @@
 /* eslint-disable @intlify/vue-i18n/no-dynamic-keys */
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import Button from 'dashboard/components-next/button/Button.vue';
@@ -24,6 +24,16 @@ const statusFilter = ref('open');
 const page = ref(1);
 const recordToDelete = ref(null);
 const showDeleteConfirmation = ref(false);
+const gapSettings = ref({});
+const defaultModel = ref('');
+const showSettings = ref(false);
+const isSavingSettings = ref(false);
+const reviewRecord = ref(null);
+const reviewQuestion = ref('');
+const reviewAnswer = ref('');
+const isReviewBusy = ref(false);
+const isAnalyzingAll = ref(false);
+let pollTimer = null;
 
 const hasMore = computed(() => (meta.value.count || 0) > records.value.length);
 
@@ -53,7 +63,42 @@ const statusOptions = computed(() => [
     value: status,
     label: t(`N8N_SETTINGS.KNOWLEDGE_GAPS.STATUSES.${status}`),
   })),
+  {
+    value: 'suggested',
+    label: t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SUGGESTED_FILTER', {
+      count: meta.value.suggested_count || 0,
+    }),
+  },
 ]);
+
+const approveCharge = computed(
+  () => Number(gapSettings.value.approveChargeCredits) || 0
+);
+
+const fixStatusLabel = status => {
+  const key = `N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.STATUSES.${status}`;
+  return te(key) ? t(key) : status;
+};
+
+const fixStatusClass = status =>
+  ({
+    queued: 'bg-n-slate-3 text-n-slate-11',
+    analyzing: 'bg-n-slate-3 text-n-slate-11',
+    ready: 'bg-n-blue-3 text-n-blue-11',
+    approved: 'bg-n-teal-3 text-n-teal-11',
+    failed: 'bg-n-ruby-3 text-n-ruby-11',
+    rejected: 'bg-n-slate-3 text-n-slate-11',
+  })[status] || 'bg-n-slate-3 text-n-slate-11';
+
+const isFixBusy = record => ['queued', 'analyzing'].includes(record.fix_status);
+
+const showAnalyse = record =>
+  record.status === 'open' &&
+  record.analyzable &&
+  !['queued', 'analyzing', 'ready', 'approved'].includes(record.fix_status);
+
+const apiError = error =>
+  error?.response?.data?.error || t('N8N_SETTINGS.KNOWLEDGE_GAPS.UPDATE_ERROR');
 
 const formatDate = value => (value ? new Date(value).toLocaleString() : '—');
 
@@ -87,8 +132,12 @@ const fetchRecords = async ({ append = false } = {}) => {
   isLoading.value = true;
   try {
     const nextPage = append ? page.value + 1 : 1;
+    const suggested = statusFilter.value === 'suggested';
     const { data } = await n8nAiUnansweredQueriesAPI.get({
-      status: statusFilter.value === 'all' ? undefined : statusFilter.value,
+      status: ['all', 'suggested'].includes(statusFilter.value)
+        ? undefined
+        : statusFilter.value,
+      fix_status: suggested ? 'ready' : undefined,
       page: nextPage,
     });
     const payload = data.payload || [];
@@ -151,7 +200,124 @@ const deleteRecord = async () => {
   }
 };
 
-onMounted(fetchRecords);
+const schedulePoll = () => {
+  clearTimeout(pollTimer);
+  if (!records.value.some(isFixBusy)) return;
+  pollTimer = setTimeout(async () => {
+    await fetchRecords();
+    schedulePoll();
+  }, 5000);
+};
+
+const refresh = async () => {
+  await fetchRecords();
+  schedulePoll();
+};
+
+const loadSettings = async () => {
+  try {
+    const { data } = await n8nAiUnansweredQueriesAPI.getSettings();
+    gapSettings.value = data.settings || {};
+    defaultModel.value = data.default_model || '';
+  } catch (error) {
+    useAlert(apiError(error));
+  }
+};
+
+const saveSettings = async (changes = {}) => {
+  isSavingSettings.value = true;
+  try {
+    const { data } = await n8nAiUnansweredQueriesAPI.updateSettings({
+      ...gapSettings.value,
+      ...changes,
+    });
+    gapSettings.value = data.settings || {};
+    useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SETTINGS_SAVED'));
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    isSavingSettings.value = false;
+  }
+};
+
+const toggleAutoFix = event => saveSettings({ autoFix: event.target.checked });
+
+const analyse = async record => {
+  updatingId.value = record.id;
+  try {
+    await n8nAiUnansweredQueriesAPI.analyze(record.id);
+    await refresh();
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    updatingId.value = null;
+  }
+};
+
+const analyseAll = async () => {
+  isAnalyzingAll.value = true;
+  try {
+    const { data } = await n8nAiUnansweredQueriesAPI.analyzeAll();
+    useAlert(
+      t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.QUEUED_COUNT', { count: data.queued })
+    );
+    await refresh();
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    isAnalyzingAll.value = false;
+  }
+};
+
+const openReview = record => {
+  reviewRecord.value = record;
+  reviewQuestion.value = record.ai_analysis?.faq_question || record.question;
+  reviewAnswer.value = record.ai_analysis?.faq_answer || '';
+};
+
+const closeReview = () => {
+  reviewRecord.value = null;
+};
+
+const approveFix = async () => {
+  isReviewBusy.value = true;
+  try {
+    await n8nAiUnansweredQueriesAPI.approve(reviewRecord.value.id, {
+      question: reviewQuestion.value,
+      answer: reviewAnswer.value,
+    });
+    useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVED_ALERT'));
+    closeReview();
+    await refresh();
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    isReviewBusy.value = false;
+  }
+};
+
+const rejectFix = async () => {
+  isReviewBusy.value = true;
+  try {
+    await n8nAiUnansweredQueriesAPI.reject(reviewRecord.value.id);
+    closeReview();
+    await refresh();
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    isReviewBusy.value = false;
+  }
+};
+
+const verdictLabel = verdict => {
+  const key = `N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.VERDICTS.${verdict}`;
+  return te(key) ? t(key) : verdict || '—';
+};
+
+onMounted(async () => {
+  await Promise.all([refresh(), loadSettings()]);
+});
+onBeforeUnmount(() => clearTimeout(pollTimer));
 </script>
 
 <template>
@@ -180,12 +346,41 @@ onMounted(fetchRecords);
           </span>
         </template>
         <template #actions>
+          <label
+            class="flex items-center gap-2 text-xs text-n-slate-11 cursor-pointer"
+          >
+            <input
+              type="checkbox"
+              class="!mb-0"
+              :checked="!!gapSettings.autoFix"
+              :disabled="isSavingSettings"
+              @change="toggleAutoFix"
+            />
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.AUTO_FIX') }}
+          </label>
+          <Button
+            faded
+            slate
+            sm
+            icon="i-lucide-sparkles"
+            :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE_ALL')"
+            :is-loading="isAnalyzingAll"
+            @click="analyseAll"
+          />
+          <Button
+            faded
+            slate
+            sm
+            icon="i-lucide-settings"
+            :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SETTINGS')"
+            @click="showSettings = !showSettings"
+          />
           <label class="flex items-center gap-2 text-xs text-n-slate-11">
             {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.STATUS_FILTER') }}
             <select
               v-model="statusFilter"
               class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-              @change="fetchRecords()"
+              @change="refresh()"
             >
               <option
                 v-for="option in statusOptions"
@@ -201,6 +396,76 @@ onMounted(fetchRecords);
     </template>
 
     <template #body>
+      <div
+        v-if="showSettings"
+        class="p-4 mb-4 rounded-lg outline outline-1 outline-n-weak"
+      >
+        <p class="mb-3 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SETTINGS_HELP') }}
+        </p>
+        <div class="grid gap-3 md:grid-cols-2">
+          <label class="text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MODEL') }}
+            <input
+              v-model="gapSettings.model"
+              type="text"
+              :placeholder="defaultModel"
+            />
+          </label>
+          <label class="text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVE_CHARGE') }}
+            <input
+              v-model.number="gapSettings.approveChargeCredits"
+              type="number"
+              min="0"
+              max="1000"
+              placeholder="0"
+            />
+            <span class="block mt-1">{{
+              t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVE_CHARGE_HELP')
+            }}</span>
+          </label>
+          <label class="text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MAX_AUTO') }}
+            <input
+              v-model.number="gapSettings.maxAutoPerDay"
+              type="number"
+              min="1"
+            />
+          </label>
+          <div class="flex flex-col gap-2 text-xs text-n-slate-11">
+            <label class="flex items-center gap-2">
+              <input
+                v-model="gapSettings.hybridSearch"
+                type="checkbox"
+                class="!mb-0"
+              />
+              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.HYBRID_SEARCH') }}
+            </label>
+            <label class="flex items-center gap-2">
+              <input
+                v-model="gapSettings.deepResearch"
+                type="checkbox"
+                class="!mb-0"
+              />
+              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DEEP_RESEARCH') }}
+            </label>
+            <input
+              v-if="gapSettings.deepResearch"
+              v-model="gapSettings.deepModel"
+              type="text"
+              :placeholder="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DEEP_MODEL')"
+            />
+          </div>
+        </div>
+        <Button
+          sm
+          class="mt-3"
+          :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SAVE_SETTINGS')"
+          :is-loading="isSavingSettings"
+          @click="saveSettings()"
+        />
+      </div>
       <BaseTable
         :headers="headers"
         :items="filteredRecords"
@@ -264,10 +529,40 @@ onMounted(fetchRecords);
               >
                 {{ statusLabel(record.status) }}
               </span>
+              <span
+                v-if="record.fix_status"
+                class="inline-flex px-2 py-0.5 mt-1 text-xs font-medium rounded-md"
+                :class="fixStatusClass(record.fix_status)"
+              >
+                {{ fixStatusLabel(record.fix_status) }}
+              </span>
+              <p
+                v-if="record.fix_status === 'failed' && record.ai_analysis?.error"
+                class="mt-1 mb-0 text-xs text-n-ruby-11 [overflow-wrap:anywhere]"
+              >
+                {{ record.ai_analysis.error }}
+              </p>
             </BaseTableCell>
 
             <BaseTableCell align="end" class="align-top">
               <div class="flex justify-end gap-2">
+                <Button
+                  v-if="showAnalyse(record)"
+                  v-tooltip.top="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE')"
+                  icon="i-lucide-sparkles"
+                  slate
+                  sm
+                  :is-loading="updatingId === record.id"
+                  @click="analyse(record)"
+                />
+                <Button
+                  v-if="record.fix_status === 'ready'"
+                  v-tooltip.top="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REVIEW')"
+                  icon="i-lucide-clipboard-check"
+                  blue
+                  sm
+                  @click="openReview(record)"
+                />
                 <Button
                   v-if="record.status === 'open'"
                   v-tooltip.top="
@@ -327,6 +622,85 @@ onMounted(fetchRecords);
       </div>
     </template>
   </SettingsLayout>
+
+  <woot-modal :show="!!reviewRecord" :on-close="closeReview">
+    <div v-if="reviewRecord" class="flex flex-col gap-3 p-6">
+      <h3 class="mb-0 text-lg font-medium text-n-slate-12">
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REVIEW_TITLE') }}
+      </h3>
+      <p class="mb-0 text-sm text-n-slate-11">
+        <span class="font-medium">{{ reviewRecord.question }}</span>
+      </p>
+      <div class="p-3 text-xs rounded-lg bg-n-alpha-black2 text-n-slate-11">
+        <p class="mb-1">
+          <span class="font-medium">{{
+            t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.VERDICT')
+          }}</span>
+          {{ verdictLabel(reviewRecord.ai_analysis?.verdict) }}
+          <template v-if="reviewRecord.ai_analysis?.confidence">
+            · {{ reviewRecord.ai_analysis.confidence }}
+          </template>
+        </p>
+        <p v-if="reviewRecord.ai_analysis?.summary" class="mb-1">
+          {{ reviewRecord.ai_analysis.summary }}
+        </p>
+        <p v-if="reviewRecord.ai_analysis?.root_cause" class="mb-1">
+          {{ reviewRecord.ai_analysis.root_cause }}
+        </p>
+        <p v-if="reviewRecord.ai_analysis?.admin_notes" class="mb-1">
+          {{ reviewRecord.ai_analysis.admin_notes }}
+        </p>
+        <p v-if="reviewRecord.analysis_cost_usd" class="mb-0">
+          {{
+            t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSIS_COST', {
+              cost: reviewRecord.analysis_cost_usd.toFixed(5),
+            })
+          }}
+        </p>
+      </div>
+      <label class="text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_QUESTION') }}
+        <input v-model="reviewQuestion" type="text" />
+      </label>
+      <label class="text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_ANSWER') }}
+        <textarea v-model="reviewAnswer" rows="6" />
+      </label>
+      <p v-if="!reviewAnswer.trim()" class="mb-0 text-xs text-n-amber-11">
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.NO_DRAFT') }}
+      </p>
+      <p class="mb-0 text-xs text-n-slate-11">
+        {{
+          approveCharge > 0
+            ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.CHARGE_NOTICE', {
+                count: approveCharge,
+              })
+            : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FREE_NOTICE')
+        }}
+      </p>
+      <div class="flex justify-end gap-2">
+        <Button
+          faded
+          slate
+          :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REJECT')"
+          :disabled="isReviewBusy"
+          @click="rejectFix"
+        />
+        <Button
+          :label="
+            approveCharge > 0
+              ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVE_CHARGED', {
+                  count: approveCharge,
+                })
+              : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVE')
+          "
+          :is-loading="isReviewBusy"
+          :disabled="!reviewAnswer.trim()"
+          @click="approveFix"
+        />
+      </div>
+    </div>
+  </woot-modal>
 
   <woot-delete-modal
     v-model:show="showDeleteConfirmation"

@@ -160,6 +160,10 @@ module N8n
         broadcast(account_id, force: force)
       end
 
+      def active?(account_id)
+        enabled?(account_id)
+      end
+
       private
 
       def disabled_status(config)

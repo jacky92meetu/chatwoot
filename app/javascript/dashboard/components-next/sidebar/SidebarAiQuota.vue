@@ -16,26 +16,20 @@ const currentAccountId = useMapGetter('getCurrentAccountId');
 
 const formatNumber = value => Number(value || 0).toLocaleString();
 const isCreditMode = computed(() => quota.value.mode === 'credit');
+const usageParams = computed(() => ({
+  used: formatNumber(quota.value.used),
+  limit: formatNumber(quota.value.limit),
+}));
 
 const label = computed(() => {
   if (!quota.value.enabled) return '';
   if (quota.value.unlimited) return t('SIDEBAR_ITEMS.AI_QUOTA.UNLIMITED');
-  const count = Number(quota.value.remaining || 0);
-  const formatted = formatNumber(count);
   if (quota.value.mode === 'credit') {
-    return t(
-      count === 1
-        ? 'SIDEBAR_ITEMS.AI_QUOTA.CREDIT'
-        : 'SIDEBAR_ITEMS.AI_QUOTA.CREDITS',
-      { count: formatted }
-    );
+    return t('SIDEBAR_ITEMS.AI_QUOTA.BALANCE', {
+      count: formatNumber(quota.value.remaining),
+    });
   }
-  return t(
-    count === 1
-      ? 'SIDEBAR_ITEMS.AI_QUOTA.REPLY'
-      : 'SIDEBAR_ITEMS.AI_QUOTA.REPLIES',
-    { count: formatted }
-  );
+  return t('SIDEBAR_ITEMS.AI_QUOTA.USAGE', usageParams.value);
 });
 
 const compactLabel = computed(() =>
@@ -51,16 +45,12 @@ const tooltip = computed(() => {
     parts.push(t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_UNLIMITED'));
   } else if (quota.value.mode === 'credit') {
     parts.push(
-      t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_CREDITS', {
+      t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_BALANCE', {
         count: formatNumber(quota.value.remaining),
       })
     );
   } else {
-    parts.push(
-      t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_REPLIES', {
-        count: formatNumber(quota.value.remaining),
-      })
-    );
+    parts.push(t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_USAGE', usageParams.value));
   }
   if (!isCreditMode.value && quota.value.resetAt) {
     parts.push(

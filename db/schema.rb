@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_18_000003) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_19_000001) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1358,7 +1358,17 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_18_000003) do
     t.bigint "resolved_by_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "fix_status"
+    t.boolean "fix_auto", default: false, null: false
+    t.datetime "fix_queued_at"
+    t.jsonb "ai_analysis", default: {}, null: false
+    t.datetime "analysed_at"
+    t.decimal "analysis_cost_usd", precision: 12, scale: 8
+    t.datetime "fix_approved_at"
+    t.bigint "fix_approved_by_id"
+    t.integer "fix_credits_charged", default: 0, null: false
     t.index ["account_id", "created_at"], name: "index_n8n_ai_unanswered_on_account_created"
+    t.index ["account_id", "fix_status"], name: "index_n8n_ai_unanswered_on_account_fix_status"
     t.index ["account_id", "question_normalized"], name: "index_n8n_ai_unanswered_on_account_question"
     t.index ["account_id", "reason"], name: "index_n8n_ai_unanswered_on_account_reason"
     t.index ["account_id", "source_message_id"], name: "index_n8n_ai_unanswered_on_source_message", unique: true, where: "(source_message_id IS NOT NULL)"

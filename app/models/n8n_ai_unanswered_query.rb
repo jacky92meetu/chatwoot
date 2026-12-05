@@ -5,8 +5,16 @@
 # Table name: n8n_ai_unanswered_queries
 #
 #  id                  :bigint           not null, primary key
+#  ai_analysis         :jsonb            not null
+#  analysed_at         :datetime
+#  analysis_cost_usd   :decimal(12, 8)
 #  attempts            :integer
 #  context_count       :integer
+#  fix_approved_at     :datetime
+#  fix_auto            :boolean          default(FALSE), not null
+#  fix_credits_charged :integer          default(0), not null
+#  fix_queued_at       :datetime
+#  fix_status          :string
 #  handoff_requested   :boolean          default(FALSE), not null
 #  intent              :string
 #  model               :string
@@ -23,17 +31,19 @@
 #  updated_at          :datetime         not null
 #  account_id          :bigint           not null
 #  conversation_id     :bigint
+#  fix_approved_by_id  :bigint
 #  inbox_id            :bigint
 #  resolved_by_id      :bigint
 #  source_message_id   :bigint
 #
 # Indexes
 #
-#  index_n8n_ai_unanswered_on_account_created   (account_id,created_at)
-#  index_n8n_ai_unanswered_on_account_question  (account_id,question_normalized)
-#  index_n8n_ai_unanswered_on_account_reason    (account_id,reason)
-#  index_n8n_ai_unanswered_on_account_status    (account_id,status,created_at)
-#  index_n8n_ai_unanswered_on_source_message    (account_id,source_message_id) UNIQUE WHERE (source_message_id IS NOT NULL)
+#  index_n8n_ai_unanswered_on_account_created     (account_id,created_at)
+#  index_n8n_ai_unanswered_on_account_fix_status  (account_id,fix_status)
+#  index_n8n_ai_unanswered_on_account_question    (account_id,question_normalized)
+#  index_n8n_ai_unanswered_on_account_reason      (account_id,reason)
+#  index_n8n_ai_unanswered_on_account_status      (account_id,status,created_at)
+#  index_n8n_ai_unanswered_on_source_message      (account_id,source_message_id) UNIQUE WHERE (source_message_id IS NOT NULL)
 #
 # Foreign Keys
 #
@@ -50,6 +60,10 @@ class N8nAiUnansweredQuery < ApplicationRecord
     reasoning_leak safety_classifier answer_too_long llm_error
   ].freeze
   OUTCOMES = %w[fallback_reply handoff quota_blocked error].freeze
+  FIX_STATUSES = %w[queued analyzing ready failed approved rejected].freeze
+  FIX_BUSY_STATUSES = %w[queued analyzing approved].freeze
+  # Reasons where more or better knowledge-base content can fix the answer.
+  ANALYZABLE_REASONS = %w[no_docs no_context model_no_answer answer_too_long empty_response reasoning_leak].freeze
 
   belongs_to :account
 
@@ -60,5 +74,22 @@ class N8nAiUnansweredQuery < ApplicationRecord
 
   def self.normalize(text)
     text.to_s.downcase.squish
+  end
+
+  def analyzable?
+    ANALYZABLE_REASONS.include?(reason) && outcome != 'quota_blocked'
+  end
+
+  # Returns true when the gap was queued. Queued, running and approved gaps are never re-queued.
+  def queue_analysis!(auto: false)
+    queued = false
+    with_lock do
+      unless FIX_BUSY_STATUSES.include?(fix_status)
+        update!(fix_status: 'queued', fix_auto: auto, fix_queued_at: Time.current)
+        queued = true
+      end
+    end
+    Ai::GapAnalysisJob.perform_later(id, auto) if queued
+    queued
   end
 end

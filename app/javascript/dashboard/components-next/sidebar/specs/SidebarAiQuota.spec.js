@@ -50,7 +50,21 @@ describe('SidebarAiQuota', () => {
   it('renders the remaining credit count', () => {
     const wrapper = mountComponent({ isCollapsed: false });
 
-    expect(wrapper.text()).toContain('SIDEBAR_ITEMS.AI_QUOTA.CREDITS:5');
+    expect(wrapper.text()).toContain('SIDEBAR_ITEMS.AI_QUOTA.BALANCE:5');
+  });
+
+  it('renders used and limit in cycle mode', () => {
+    quota.value = {
+      ...quota.value,
+      mode: 'cycle',
+      used: 120,
+      limit: 1000,
+      remaining: 880,
+    };
+
+    const wrapper = mountComponent({ isCollapsed: false });
+
+    expect(wrapper.text()).toContain('SIDEBAR_ITEMS.AI_QUOTA.USAGE');
   });
 
   it('renders the compact count when collapsed', () => {

@@ -13,7 +13,7 @@ module Ai
     SLASH_CMD_REGEX = %r{^/[A-Za-z0-9_]+(\s|$)}
     CANCEL_REGEX = /\A(no|nope|nah|no thanks|no thank you|not now|cancel|cancelled|canceled|never ?mind|forget it|forget about it|stop|abort|quit|exit|batal|tak|tidak|tak nak|tak perlu|jangan|sudah|cukup|取消|不要|不用|不用了|算了|算了吧|不|否|停止|退出)\z/i
 
-    attr_reader :trace
+    attr_reader :trace, :unanswered
 
     def initialize(account_id:, conversation_id:, inbox_id:, question:, custom_attributes: {}, history: nil, dry_run: false,
                    pending_spoke: nil, source_message_id: nil)
@@ -655,16 +655,30 @@ module Ai
 
     def rag_answer_with_retry(vector)
       attempt = 0
+      widen = false
       loop do
-        result = normalize_rag_reply(ask_rag_llm(vector), attempt)
+        raw = ask_rag_llm(vector, widen: widen)
+        result = normalize_rag_reply(raw, attempt)
+        if !result[:retry] && !widen && hybrid_search? && raw.to_s.include?('NO_ANSWER')
+          # One wider retrieval (more chunks + keyword matches) before giving up; clear the gap recorded by the first miss.
+          widen = true
+          attempt += 1
+          @unanswered = nil
+          next
+        end
         return result unless result[:retry]
 
         attempt += 1
       end
     end
 
-    def ask_rag_llm(vector)
-      rows = retrieve_context(vector)
+    def hybrid_search?
+      config = settings['knowledge_gap_ai']
+      config.is_a?(Hash) && config['hybridSearch'] == true
+    end
+
+    def ask_rag_llm(vector, widen: false)
+      rows = retrieve_context(vector, widen: widen)
       @trace[:rag_context_count] = rows.length
       context = rows.map { |r| r['content'] }.reject(&:blank?).join("\n\n---\n\n")
       text = openrouter.chat(build_rag_prompt(context)).dig('choices', 0, 'message', 'content').to_s
@@ -674,9 +688,10 @@ module Ai
       text
     end
 
-    def retrieve_context(vector)
+    def retrieve_context(vector, widen: false)
       table = @cfg[:n8n_rag]['table'].presence || 'n8n_docs'
       top_k = @cfg[:n8n_rag]['topK'] || 4
+      top_k = [top_k.to_i * 2, 8].max if widen
       sites = @cfg[:sites].map { |s| s['source_key'].presence || s['url'].to_s }.reject(&:blank?)
       sql = "SELECT \"pageContent\" AS content, metadata->>'source' AS source FROM #{connection.quote_table_name(table)} " \
             'WHERE account_id = :a'
@@ -686,9 +701,17 @@ module Ai
         binds[:sites] = sites.join(',')
       end
       sql += ' ORDER BY embedding <=> :vector::vector LIMIT :k'
-      rows = connection.select_all(sanitize(sql, binds))
+      rows = connection.select_all(sanitize(sql, binds)).to_a
+      rows = merge_keyword_rows(rows, table, sites) if hybrid_search?
       @trace[:rag_sources] = rows.map { |r| r['source'] }.compact.uniq
       rows
+    end
+
+    # Adds up to two exact-keyword chunks that vector ranking missed (names, codes, numbers).
+    def merge_keyword_rows(rows, table, sites)
+      keyword = Ai::KeywordSearch.search(account_id: @account_id, question: @question, table: table, sites: sites, limit: 4)
+      extra = keyword.reject { |r| rows.any? { |row| row['content'] == r['content'] } }.first(2)
+      rows + extra.map { |r| r.slice('content', 'source') }
     end
 
     def build_rag_prompt(context)

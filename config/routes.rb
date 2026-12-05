@@ -336,7 +336,18 @@ Rails.application.routes.draw do
             member { post :sync }
           end
           resource :n8n_ai_playground, only: [:create], controller: 'n8n_ai_playground'
-          resources :n8n_ai_unanswered_queries, only: [:index, :update, :destroy]
+          resources :n8n_ai_unanswered_queries, only: [:index, :update, :destroy] do
+            collection do
+              get :settings
+              patch :settings, action: :update_settings
+              post :analyze_all
+            end
+            member do
+              post :analyze
+              post :approve
+              post :reject
+            end
+          end
           get :n8n_limits, to: 'n8n_limits#show'
           get :ai_quota, to: 'ai_quota#show'
           post :ai_credits, to: 'ai_credits#create'

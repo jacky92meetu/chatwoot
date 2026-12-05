@@ -1,0 +1,63 @@
+# Per-account settings for AI knowledge gap analysis, stored in the `knowledge_gap_ai` hub setting.
+module Ai
+  class GapSettings
+    NAME = 'knowledge_gap_ai'.freeze
+    MAX_CHARGE = 1000
+    DEFAULTS = {
+      'autoFix' => false,
+      'model' => '',
+      'deepResearch' => false,
+      'deepModel' => '',
+      'approveChargeCredits' => 0,
+      'hybridSearch' => false,
+      'maxAutoPerDay' => 50
+    }.freeze
+
+    class << self
+      def for(account_id)
+        DEFAULTS.merge(stored(account_id))
+      end
+
+      def update!(account_id, attrs)
+        clean = sanitize(self.for(account_id).merge(attrs.to_h.stringify_keys.slice(*DEFAULTS.keys)))
+        row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
+        row.assign_attributes(default_value: { 'value' => clean }, value: { 'value' => clean }, is_active: true)
+        row.save!
+        clean
+      end
+
+      # Whole AI credits charged when an admin approves a suggested fix. Blank or 0 means free.
+      def charge_credits(settings)
+        value = settings['approveChargeCredits'].to_s.strip
+        return 0 if value.blank?
+
+        value.to_i.clamp(0, MAX_CHARGE)
+      end
+
+      private
+
+      def stored(account_id)
+        row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME)
+        value = row && (row.value.presence || row.default_value)
+        raw = value.is_a?(Hash) ? value['value'] : nil
+        raw.is_a?(Hash) ? raw.slice(*DEFAULTS.keys) : {}
+      end
+
+      def sanitize(values)
+        {
+          'autoFix' => bool(values['autoFix']),
+          'model' => values['model'].to_s.strip.first(120),
+          'deepResearch' => bool(values['deepResearch']),
+          'deepModel' => values['deepModel'].to_s.strip.first(120),
+          'approveChargeCredits' => charge_credits(values),
+          'hybridSearch' => bool(values['hybridSearch']),
+          'maxAutoPerDay' => values['maxAutoPerDay'].to_i.clamp(1, 1000)
+        }
+      end
+
+      def bool(value)
+        ActiveModel::Type::Boolean.new.cast(value) == true
+      end
+    end
+  end
+end

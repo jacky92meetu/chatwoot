@@ -28,9 +28,11 @@ class Ai::UnansweredQueryLogger
     end
 
     def create_record(attrs, question)
-      N8nAiUnansweredQuery.transaction(requires_new: true) do
+      record = N8nAiUnansweredQuery.transaction(requires_new: true) do
         N8nAiUnansweredQuery.create!(build_attributes(attrs, question))
       end
+      Ai::GapAutoFix.enqueue(record)
+      record
     rescue ActiveRecord::RecordNotUnique
       nil
     end
