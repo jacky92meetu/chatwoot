@@ -162,6 +162,71 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(flash[:notice]).to include('Removed 1 orphan')
   end
 
+  describe 'Gap fix feature' do
+    let(:feature_url) { "/super_admin/ai_packages/#{account.id}/gap_feature" }
+
+    before do
+      N8nHubConfig.where(account_id: account.id, name: %w[gapFixEnabled gapAutoFixEnabled knowledge_gap_ai]).delete_all
+      sign_in(super_admin, scope: :super_admin)
+    end
+
+    it 'defaults to enabled with no charge' do
+      get feature_url
+
+      expect(response.parsed_body).to include('gap_fix_enabled' => true, 'gap_auto_fix_enabled' => true,
+                                              'approve_charge_credits' => 0)
+    end
+
+    it 'shows the AI spend to the superadmin' do
+      N8nAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_context',
+                                   analysis_cost_usd: 0.5, analysed_at: Time.current, fix_credits_charged: 2)
+
+      get feature_url
+
+      expect(response.parsed_body).to include('analysis_cost_usd' => 0.5, 'analyses_count' => 1, 'credits_charged' => 2)
+    end
+
+    it 'saves the switches and the approve charge' do
+      patch feature_url, params: { gap_fix_enabled: false, gap_auto_fix_enabled: false, approve_charge_credits: 5 }, as: :json
+
+      expect(response.parsed_body).to include('gap_fix_enabled' => false, 'gap_auto_fix_enabled' => false,
+                                              'approve_charge_credits' => 5)
+      expect(Ai::GapFeature.auto_fix_enabled?(account.id)).to be(false)
+    end
+
+    it 'saves the analysis settings' do
+      patch feature_url, params: { settings: { model: 'x/y', maxAutoPerDay: 7, hybridSearch: true } }, as: :json
+
+      expect(response.parsed_body['settings']).to include('model' => 'x/y', 'maxAutoPerDay' => 7, 'hybridSearch' => true)
+    end
+
+    it 'rejects an invalid charge' do
+      patch feature_url, params: { approve_charge_credits: -1 }, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+  end
+
+  describe 'Re-index wait time' do
+    let(:url) { "/super_admin/ai_packages/#{account.id}/reindex_cooldown" }
+
+    before { sign_in(super_admin, scope: :super_admin) }
+
+    it 'defaults to 5 minutes and saves a new value' do
+      get url
+      expect(response.parsed_body['reindex_cooldown_minutes']).to eq(5)
+
+      patch url, params: { reindex_cooldown_minutes: 15 }, as: :json
+      expect(response.parsed_body['reindex_cooldown_minutes']).to eq(15)
+    end
+
+    it 'rejects an invalid value' do
+      patch url, params: { reindex_cooldown_minutes: -1 }, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+  end
+
   describe 'AI cache' do
     let(:cache_url) { "/super_admin/ai_packages/#{account.id}/ai_cache" }
 

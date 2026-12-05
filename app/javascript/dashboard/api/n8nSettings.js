@@ -30,6 +30,14 @@ class N8nSettingsAPI extends ApiClient {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_cache`;
     }
 
+    if (this.resource === 'reindex_cooldown') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/reindex_cooldown`;
+    }
+
+    if (this.resource === 'gap_feature') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/gap_feature`;
+    }
+
     return super.url;
   }
 }
@@ -77,6 +85,10 @@ class N8nAiUnansweredQueriesAPI extends N8nSettingsAPI {
     return axios.post(`${this.url}/${id}/approve`, payload);
   }
 
+  manualFix(id, payload) {
+    return axios.post(`${this.url}/${id}/manual_fix`, payload);
+  }
+
   reject(id) {
     return axios.post(`${this.url}/${id}/reject`);
   }
@@ -111,5 +123,18 @@ class N8nAiCacheAPI extends N8nSettingsAPI {
 }
 
 export const n8nAiCacheAPI = new N8nAiCacheAPI('ai_cache');
+
+class N8nGapFeatureAPI extends N8nSettingsAPI {
+  getSettings() {
+    return axios.get(this.url);
+  }
+
+  updateSettings(settings) {
+    return axios.patch(this.url, settings);
+  }
+}
+
+export const n8nReindexCooldownAPI = new N8nGapFeatureAPI('reindex_cooldown');
+export const n8nGapFeatureAPI = new N8nGapFeatureAPI('gap_feature');
 export const n8nAiPrivacyAPI = new N8nAiPrivacyAPI('n8n_ai_privacy');
 export const n8nAiIntentRulesAPI = new N8nSettingsAPI('n8n_ai_intent_rules');

@@ -190,17 +190,22 @@ onMounted(load);
     <div class="grid grid-cols-1 gap-3 mt-3 md:grid-cols-3">
       <label class="flex flex-col gap-1 text-xs text-n-slate-11">
         {{ t('N8N_SETTINGS.LIMITS.MODE') }}
-        <select
-          v-model="form.ai_quota_mode"
-          class="w-full pl-3 py-2 pr-9 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-        >
-          <option value="cycle">
-            {{ t('N8N_SETTINGS.LIMITS.MODE_CYCLE') }}
-          </option>
-          <option value="credit">
-            {{ t('N8N_SETTINGS.LIMITS.MODE_CREDIT') }}
-          </option>
-        </select>
+        <div class="relative">
+          <select
+            v-model="form.ai_quota_mode"
+            class="appearance-none w-full pl-3 py-2 pr-9 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+          >
+            <option value="cycle">
+              {{ t('N8N_SETTINGS.LIMITS.MODE_CYCLE') }}
+            </option>
+            <option value="credit">
+              {{ t('N8N_SETTINGS.LIMITS.MODE_CREDIT') }}
+            </option>
+          </select>
+          <span
+            class="absolute inset-y-0 my-auto pointer-events-none right-3 i-lucide-chevron-down size-4 text-n-slate-11"
+          />
+        </div>
       </label>
       <label
         v-if="form.ai_quota_mode === 'credit'"

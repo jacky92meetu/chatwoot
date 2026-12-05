@@ -32,4 +32,18 @@ RSpec.describe N8n::RagIndexer do
     expect(paused.reload).to have_attributes(status: 'running', paused_at: nil, pause_reason: nil)
     expect(Ai::RagIndexJob).to have_received(:perform_later).with(account.id, paused.id)
   end
+
+  describe 'wait time between runs' do
+    before { N8nRagRun.create!(account: account, status: 'success', started_at: 3.minutes.ago, finished_at: 2.minutes.ago) }
+
+    it 'blocks a new run inside the default 5 minutes' do
+      expect { described_class.new(account, nil).start! }.to raise_error(N8n::RagIndexer::Error, /Please wait/)
+    end
+
+    it 'uses the superadmin wait time' do
+      Ai::ReindexCooldown.update!(account.id, 2)
+
+      expect(described_class.new(account, nil).start!).to be_a(N8nRagRun)
+    end
+  end
 end

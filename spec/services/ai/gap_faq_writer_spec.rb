@@ -48,30 +48,57 @@ RSpec.describe Ai::GapFaqWriter do
     expect { described_class.new(record, user: user).call }.to raise_error(described_class::Error, /ready/)
   end
 
-  context 'with a configured charge in credit mode' do
-    before do
-      N8nTenantRoute.create!(account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid, bot_api_token: 'b',
-                             agent_api_token: 'a', chatwoot_base_url: 'http://chatwoot:3000', is_active: true)
-      N8nHubConfig.create!(account_id: account.id, config_type: 'setting', name: 'package_limit',
-                           default_value: { 'value' => { 'ai_quota_mode' => 'credit' } })
-      allow(N8n::AiQuota).to receive(:broadcast)
-      N8n::AiQuota.add_credits!(account.id, amount: 10)
-      Ai::GapSettings.update!(account.id, 'approveChargeCredits' => 2)
+  it 'never charges credits on approval' do
+    Ai::GapSettings.update!(account.id, 'approveChargeCredits' => 5)
+
+    described_class.new(record, user: user).call
+
+    expect(record.reload.fix_credits_charged).to eq(0)
+  end
+
+  describe 'manual fix' do
+    it 'saves an admin answer for an open gap that has no analysis, for free' do
+      gap = N8nAiUnansweredQuery.create!(account: account, question: 'Q3', question_normalized: 'q3', reason: 'no_context')
+
+      described_class.new(gap, user: user, question: 'Q3?', answer: 'A3', manual: true).call
+
+      expect(gap.reload).to have_attributes(fix_status: 'approved', fix_credits_charged: 0)
+      expect(source.rag_file.content).to include("## Q3?\nA3")
     end
 
-    it 'charges the configured credits only on approval' do
-      described_class.new(record, user: user).call
+    it 'refuses gaps that are queued or already approved' do
+      record.update!(fix_status: 'analyzing')
 
-      expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(8)
-      expect(record.reload.fix_credits_charged).to eq(2)
+      expect { described_class.new(record, user: user, answer: 'A', manual: true).call }
+        .to raise_error(described_class::Error, /manually/)
     end
+  end
 
-    it 'blocks approval and writes nothing when credits are insufficient' do
-      Ai::GapSettings.update!(account.id, 'approveChargeCredits' => 50)
+  describe 'URL fix' do
+    let(:url) { 'https://example.com/loyalty' }
 
-      expect { described_class.new(record, user: user).call }.to raise_error(described_class::Error, /Not enough AI credits/)
+    it 'saves the URL as a URL source and queues the re-index instead of the FAQ text' do
+      expect { described_class.new(record, user: user, answer: '', url: url).call }
+        .to have_enqueued_job(Ai::GapUrlIndexJob).with(record.id)
+
+      row = N8nHubConfig.find_by(account_id: account.id, config_type: 'rag_site')
+      expect(row.value).to include('source_type' => 'url', 'url' => url, 'enabled' => true)
       expect(source).to be_nil
-      expect(record.reload.fix_status).to eq('ready')
+      expect(record.reload.ai_analysis['approved_url']).to eq(url)
+    end
+
+    it 'reuses an existing source for the same URL' do
+      2.times do
+        gap = N8nAiUnansweredQuery.create!(account: account, question: 'Q', question_normalized: 'q', reason: 'no_context')
+        described_class.new(gap, user: user, url: url, manual: true).call
+      end
+
+      expect(N8nHubConfig.where(account_id: account.id, config_type: 'rag_site').count).to eq(1)
+    end
+
+    it 'rejects a non-public URL' do
+      expect { described_class.new(record, user: user, url: 'http://localhost/x').call }
+        .to raise_error(described_class::Error, /public/)
     end
   end
 end

@@ -50,7 +50,6 @@ class N8nRagRun < ApplicationRecord
   STALE_AFTER = 2.hours
   STALE_AFTER_BATCH = 26.hours
   PAUSED_STALE_AFTER = 30.days
-  MIN_INTERVAL = 5.minutes
 
   belongs_to :account
   has_many :reindex_pages, class_name: 'N8nRagReindexPage', foreign_key: :run_id, dependent: :delete_all, inverse_of: :run

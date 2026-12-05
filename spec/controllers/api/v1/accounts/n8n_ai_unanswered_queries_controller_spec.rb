@@ -83,15 +83,49 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
   describe 'AI fix suggestions' do
     let(:base_url) { "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries" }
 
-    it 'reads and updates the analysis settings, defaulting to no charge' do
+    it 'reads and updates the analysis settings, but ignores the superadmin-only charge' do
+      Ai::GapSettings.update!(account.id, 'approveChargeCredits' => 4)
       get "#{base_url}/settings", headers: admin.create_new_auth_token
-      expect(response.parsed_body['settings']).to include('autoFix' => false, 'approveChargeCredits' => 0)
+      expect(response.parsed_body['settings']).to include('autoFix' => false, 'approveChargeCredits' => 4)
 
-      patch "#{base_url}/settings", params: { settings: { autoFix: true, approveChargeCredits: 2 } },
+      patch "#{base_url}/settings", params: { settings: { autoFix: true, approveChargeCredits: 2, model: 'x/y' } },
                                     headers: admin.create_new_auth_token, as: :json
 
       expect(response).to have_http_status(:ok)
-      expect(response.parsed_body['settings']).to include('autoFix' => true, 'approveChargeCredits' => 2)
+      expect(response.parsed_body['settings']).to include('autoFix' => true, 'approveChargeCredits' => 4, 'model' => '')
+    end
+
+    it 'saves a manual fix for free and never exposes the AI cost' do
+      record.update!(reason: 'model_no_answer', analysis_cost_usd: 0.01, ai_analysis: { 'cost_usd' => 0.01, 'summary' => 's' })
+
+      post "#{base_url}/#{record.id}/manual_fix", params: { question: 'Q?', answer: 'A' }, headers: admin.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include('fix_status' => 'approved', 'fix_credits_charged' => 0)
+      expect(response.parsed_body).not_to have_key('analysis_cost_usd')
+      expect(response.parsed_body['ai_analysis']).not_to have_key('cost_usd')
+    end
+
+    it 'saves a pasted URL as a source through the manual fix' do
+      record.update!(reason: 'no_context')
+
+      expect do
+        post "#{base_url}/#{record.id}/manual_fix", params: { url: 'https://example.com/page' },
+                                                    headers: admin.create_new_auth_token, as: :json
+      end.to have_enqueued_job(Ai::GapUrlIndexJob)
+
+      expect(response).to have_http_status(:ok)
+      expect(N8nHubConfig.where(account_id: account.id, config_type: 'rag_site').first.value['source_type']).to eq('url')
+    end
+
+    it 'blocks analysis when the superadmin disabled gap fixing' do
+      record.update!(reason: 'model_no_answer')
+      Ai::GapFeature.update!(account.id, fix_enabled: false)
+
+      post "#{base_url}/#{record.id}/analyze", headers: admin.create_new_auth_token
+
+      expect(response).to have_http_status(:forbidden)
+      expect(record.reload.fix_status).to be_nil
     end
 
     it 'queues an analysis for an analyzable gap' do
@@ -125,6 +159,25 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
                                            fix_status: 'ready')
       post "#{base_url}/#{other.id}/reject", headers: admin.create_new_auth_token
       expect(other.reload.fix_status).to eq('rejected')
+    end
+
+    it 'cannot reject an auto-fixed suggestion' do
+      record.update!(fix_status: 'ready', fix_auto: true)
+
+      post "#{base_url}/#{record.id}/reject", headers: admin.create_new_auth_token
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(record.reload.fix_status).to eq('ready')
+    end
+
+    it 'allows only one AI analysis per gap, except a retry after a failure' do
+      record.update!(reason: 'model_no_answer', fix_status: 'rejected')
+      post "#{base_url}/#{record.id}/analyze", headers: admin.create_new_auth_token
+      expect(response).to have_http_status(:unprocessable_entity)
+
+      record.update!(fix_status: 'failed')
+      post "#{base_url}/#{record.id}/analyze", headers: admin.create_new_auth_token
+      expect(response).to have_http_status(:ok)
     end
 
     it 'queues one analysis per distinct open question with analyze_all' do

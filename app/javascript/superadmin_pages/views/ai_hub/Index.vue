@@ -8,6 +8,8 @@ import {
   aiQuotaAPI,
   aiCreditsAPI,
   n8nAiCacheAPI,
+  n8nGapFeatureAPI,
+  n8nReindexCooldownAPI,
 } from 'dashboard/api/n8nSettings';
 
 const props = defineProps({
@@ -23,12 +25,16 @@ n8nHubConfigsAPI.setSuperAdminAccount(props.componentData.accountId);
 aiQuotaAPI.setSuperAdminAccount(props.componentData.accountId);
 aiCreditsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nAiCacheAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nGapFeatureAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nReindexCooldownAPI.setSuperAdminAccount(props.componentData.accountId);
 
 onBeforeUnmount(() => {
   n8nHubConfigsAPI.setSuperAdminAccount(null);
   aiQuotaAPI.setSuperAdminAccount(null);
   aiCreditsAPI.setSuperAdminAccount(null);
   n8nAiCacheAPI.setSuperAdminAccount(null);
+  n8nGapFeatureAPI.setSuperAdminAccount(null);
+  n8nReindexCooldownAPI.setSuperAdminAccount(null);
 });
 </script>
 

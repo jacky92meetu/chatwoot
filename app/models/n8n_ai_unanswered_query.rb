@@ -65,6 +65,8 @@ class N8nAiUnansweredQuery < ApplicationRecord
   OUTCOMES = %w[fallback_reply handoff quota_blocked error].freeze
   FIX_STATUSES = %w[queued analyzing ready failed approved rejected].freeze
   FIX_BUSY_STATUSES = %w[queued analyzing approved].freeze
+  # A gap gets one AI analysis only; just a failed (uncharged) attempt can be retried.
+  AI_FIX_USED_STATUSES = %w[queued analyzing ready approved rejected].freeze
   # Reasons where more or better knowledge-base content can fix the answer.
   ANALYZABLE_REASONS = %w[no_docs no_context model_no_answer answer_too_long empty_response reasoning_leak].freeze
 
@@ -83,11 +85,14 @@ class N8nAiUnansweredQuery < ApplicationRecord
     ANALYZABLE_REASONS.include?(reason) && outcome != 'quota_blocked'
   end
 
-  # Returns true when the gap was queued. Queued, running and approved gaps are never re-queued.
+  # Returns true when the gap was queued. A gap that already had an AI analysis is never re-queued.
   def queue_analysis!(auto: false)
+    allowed = auto ? Ai::GapFeature.auto_fix_enabled?(account_id) : Ai::GapFeature.fix_enabled?(account_id)
+    return false unless allowed
+
     queued = false
     with_lock do
-      unless FIX_BUSY_STATUSES.include?(fix_status)
+      unless AI_FIX_USED_STATUSES.include?(fix_status)
         update!(fix_status: 'queued', fix_auto: auto, fix_queued_at: Time.current)
         queued = true
       end

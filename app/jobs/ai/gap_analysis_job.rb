@@ -1,5 +1,5 @@
 # Analyses one knowledge gap with Ai::GapAnalyzer and stores the suggested fix for admin review.
-# It never changes the knowledge base and never charges credits.
+# It never changes the knowledge base. Credits are charged here, only when the analysis produced a FAQ answer.
 class Ai::GapAnalysisJob < ApplicationJob
   queue_as :low
   sidekiq_options timeout: 300
@@ -9,17 +9,53 @@ class Ai::GapAnalysisJob < ApplicationJob
     return unless query && query.fix_status == 'queued'
     return if skip_if_account_suspended(query.account_id)
 
-    if auto && !Ai::GapSettings.for(query.account_id)['autoFix']
+    if fix_blocked?(query, auto)
       query.update!(fix_status: nil)
       return
     end
 
+    amount = charge_amount(query)
+    ensure_credits!(query, amount)
     query.update!(fix_status: 'analyzing')
     analysis = Ai::GapAnalyzer.new(query).call
+    charged = analysis['faq_answer'].to_s.strip.empty? ? 0 : charge!(query, amount)
     query.update!(ai_analysis: analysis, fix_status: 'ready', analysed_at: Time.current,
-                  analysis_cost_usd: analysis['cost_usd'])
+                  analysis_cost_usd: analysis['cost_usd'], fix_credits_charged: charged)
   rescue StandardError => e
     Rails.logger.warn("[Ai::GapAnalysisJob] gap=#{query_id} #{e.class}: #{e.message}")
     query&.update(fix_status: 'failed', ai_analysis: { 'error' => e.message.to_s.first(300) }, analysed_at: Time.current)
+  end
+
+  private
+
+  def charge_amount(query)
+    return 0 unless N8n::AiQuota.active?(query.account_id)
+
+    Ai::GapSettings.charge_credits(Ai::GapSettings.for(query.account_id))
+  end
+
+  def ensure_credits!(query, amount)
+    return if amount.zero?
+
+    status = N8n::AiQuota.status(query.account_id)
+    return if status[:unlimited] || status[:remaining].nil? || status[:remaining] >= amount
+
+    raise "Not enough AI credits to analyse this gap (#{amount} required)."
+  end
+
+  def charge!(query, amount)
+    return 0 if amount.zero?
+
+    result = N8n::AiQuota.consume!(query.account_id, reference: { type: 'N8nAiUnansweredQuery', id: query.id },
+                                                     amount: amount, reason: 'knowledge_gap_fix')
+    raise "Not enough AI credits to analyse this gap (#{amount} required)." unless result[:ok]
+
+    amount
+  end
+
+  def fix_blocked?(query, auto)
+    return true unless Ai::GapFeature.fix_enabled?(query.account_id)
+
+    auto && !(Ai::GapSettings.for(query.account_id)['autoFix'] && Ai::GapFeature.auto_fix_enabled?(query.account_id))
   end
 end

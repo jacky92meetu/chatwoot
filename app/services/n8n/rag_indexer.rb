@@ -58,9 +58,10 @@ class N8n::RagIndexer
     end
 
     last = N8nRagRun.where(account_id: @account.id).latest_first.first
-    return unless last && last.started_at > N8nRagRun::MIN_INTERVAL.ago
+    interval = Ai::ReindexCooldown.duration(@account.id)
+    return unless last && last.started_at > interval.ago
 
-    wait = ((last.started_at + N8nRagRun::MIN_INTERVAL) - Time.current).ceil
+    wait = ((last.started_at + interval) - Time.current).ceil
     raise Error.new("Please wait #{wait} seconds before starting another run.", status: :too_many_requests)
   end
 

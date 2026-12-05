@@ -26,12 +26,13 @@ const page = ref(1);
 const recordToDelete = ref(null);
 const showDeleteConfirmation = ref(false);
 const gapSettings = ref({});
-const defaultModel = ref('');
-const showSettings = ref(false);
+const feature = ref({ gap_fix_enabled: true, gap_auto_fix_enabled: true });
 const isSavingSettings = ref(false);
 const reviewRecord = ref(null);
+const isManualReview = ref(false);
 const reviewQuestion = ref('');
 const reviewAnswer = ref('');
+const reviewUrl = ref('');
 const isReviewBusy = ref(false);
 const isAnalyzingAll = ref(false);
 let pollTimer = null;
@@ -96,7 +97,9 @@ const isFixBusy = record => ['queued', 'analyzing'].includes(record.fix_status);
 const showAnalyse = record =>
   record.status === 'open' &&
   record.analyzable &&
-  !['queued', 'analyzing', 'ready', 'approved'].includes(record.fix_status);
+  !['queued', 'analyzing', 'ready', 'approved', 'rejected'].includes(
+    record.fix_status
+  );
 
 const apiError = error =>
   error?.response?.data?.error || t('N8N_SETTINGS.KNOWLEDGE_GAPS.UPDATE_ERROR');
@@ -220,19 +223,16 @@ const loadSettings = async () => {
   try {
     const { data } = await n8nAiUnansweredQueriesAPI.getSettings();
     gapSettings.value = data.settings || {};
-    defaultModel.value = data.default_model || '';
+    feature.value = data.feature || feature.value;
   } catch (error) {
     useAlert(apiError(error));
   }
 };
 
-const saveSettings = async (changes = {}) => {
+const saveSettings = async changes => {
   isSavingSettings.value = true;
   try {
-    const { data } = await n8nAiUnansweredQueriesAPI.updateSettings({
-      ...gapSettings.value,
-      ...changes,
-    });
+    const { data } = await n8nAiUnansweredQueriesAPI.updateSettings(changes);
     gapSettings.value = data.settings || {};
     useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SETTINGS_SAVED'));
   } catch (error) {
@@ -272,10 +272,24 @@ const analyseAll = async () => {
 };
 
 const openReview = record => {
+  isManualReview.value = false;
   reviewRecord.value = record;
   reviewQuestion.value = record.ai_analysis?.faq_question || record.question;
   reviewAnswer.value = record.ai_analysis?.faq_answer || '';
+  reviewUrl.value = '';
 };
+
+const openManualFix = record => {
+  isManualReview.value = true;
+  reviewRecord.value = record;
+  reviewQuestion.value = record.question;
+  reviewAnswer.value = '';
+  reviewUrl.value = '';
+};
+
+const showManualFix = record =>
+  record.status === 'open' &&
+  !['queued', 'analyzing', 'approved'].includes(record.fix_status);
 
 const closeReview = () => {
   reviewRecord.value = null;
@@ -284,9 +298,13 @@ const closeReview = () => {
 const approveFix = async () => {
   isReviewBusy.value = true;
   try {
-    await n8nAiUnansweredQueriesAPI.approve(reviewRecord.value.id, {
+    const save = isManualReview.value
+      ? n8nAiUnansweredQueriesAPI.manualFix
+      : n8nAiUnansweredQueriesAPI.approve;
+    await save.call(n8nAiUnansweredQueriesAPI, reviewRecord.value.id, {
       question: reviewQuestion.value,
       answer: reviewAnswer.value,
+      url: reviewUrl.value.trim(),
     });
     useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVED_ALERT'));
     closeReview();
@@ -349,6 +367,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
         </template>
         <template #actions>
           <label
+            v-if="feature.gap_fix_enabled && feature.gap_auto_fix_enabled"
             class="flex items-center gap-2 text-xs text-n-slate-11 cursor-pointer"
           >
             <input
@@ -361,6 +380,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.AUTO_FIX') }}
           </label>
           <Button
+            v-if="feature.gap_fix_enabled"
             faded
             slate
             sm
@@ -368,14 +388,6 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE_ALL')"
             :is-loading="isAnalyzingAll"
             @click="analyseAll"
-          />
-          <Button
-            faded
-            slate
-            sm
-            icon="i-lucide-settings"
-            :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SETTINGS')"
-            @click="showSettings = !showSettings"
           />
           <label class="flex items-center gap-2 text-xs text-n-slate-11">
             {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.STATUS_FILTER') }}
@@ -416,76 +428,12 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
     </template>
 
     <template #body>
-      <div
-        v-if="showSettings"
-        class="p-4 mb-4 rounded-lg outline outline-1 outline-n-weak"
+      <p
+        v-if="!feature.gap_fix_enabled"
+        class="p-3 mb-4 text-xs rounded-lg outline outline-1 outline-n-weak text-n-slate-11"
       >
-        <p class="mb-3 text-xs text-n-slate-11">
-          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SETTINGS_HELP') }}
-        </p>
-        <div class="grid gap-3 md:grid-cols-2">
-          <label class="text-xs text-n-slate-11">
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MODEL') }}
-            <input
-              v-model="gapSettings.model"
-              type="text"
-              :placeholder="defaultModel"
-            />
-          </label>
-          <label class="text-xs text-n-slate-11">
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVE_CHARGE') }}
-            <input
-              v-model.number="gapSettings.approveChargeCredits"
-              type="number"
-              min="0"
-              max="1000"
-              placeholder="0"
-            />
-            <span class="block mt-1">{{
-              t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVE_CHARGE_HELP')
-            }}</span>
-          </label>
-          <label class="text-xs text-n-slate-11">
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MAX_AUTO') }}
-            <input
-              v-model.number="gapSettings.maxAutoPerDay"
-              type="number"
-              min="1"
-            />
-          </label>
-          <div class="flex flex-col gap-2 text-xs text-n-slate-11">
-            <label class="flex items-center gap-2">
-              <input
-                v-model="gapSettings.hybridSearch"
-                type="checkbox"
-                class="!mb-0"
-              />
-              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.HYBRID_SEARCH') }}
-            </label>
-            <label class="flex items-center gap-2">
-              <input
-                v-model="gapSettings.deepResearch"
-                type="checkbox"
-                class="!mb-0"
-              />
-              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DEEP_RESEARCH') }}
-            </label>
-            <input
-              v-if="gapSettings.deepResearch"
-              v-model="gapSettings.deepModel"
-              type="text"
-              :placeholder="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DEEP_MODEL')"
-            />
-          </div>
-        </div>
-        <Button
-          sm
-          class="mt-3"
-          :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SAVE_SETTINGS')"
-          :is-loading="isSavingSettings"
-          @click="saveSettings()"
-        />
-      </div>
+        {{ t('N8N_SETTINGS.GAP_FEATURE.DISABLED_NOTICE') }}
+      </p>
       <BaseTable
         :headers="headers"
         :items="filteredRecords"
@@ -573,8 +521,14 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             <BaseTableCell align="end" class="align-top">
               <div class="flex justify-end gap-2">
                 <Button
-                  v-if="showAnalyse(record)"
-                  v-tooltip.top="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE')"
+                  v-if="showAnalyse(record) && feature.gap_fix_enabled"
+                  v-tooltip.top="
+                    approveCharge > 0
+                      ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE_CHARGED', {
+                          count: approveCharge,
+                        })
+                      : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE')
+                  "
                   icon="i-lucide-sparkles"
                   slate
                   sm
@@ -582,7 +536,15 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                   @click="analyse(record)"
                 />
                 <Button
-                  v-if="record.fix_status === 'ready'"
+                  v-if="showManualFix(record) && feature.gap_fix_enabled"
+                  v-tooltip.top="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MANUAL_FIX')"
+                  icon="i-lucide-pencil-line"
+                  slate
+                  sm
+                  @click="openManualFix(record)"
+                />
+                <Button
+                  v-if="record.fix_status === 'ready' && feature.gap_fix_enabled"
                   v-tooltip.top="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REVIEW')"
                   icon="i-lucide-clipboard-check"
                   blue
@@ -652,12 +614,19 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
   <woot-modal :show="!!reviewRecord" :on-close="closeReview">
     <div v-if="reviewRecord" class="flex flex-col gap-3 p-6">
       <h3 class="mb-0 text-lg font-medium text-n-slate-12">
-        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REVIEW_TITLE') }}
+        {{
+          isManualReview
+            ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MANUAL_TITLE')
+            : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REVIEW_TITLE')
+        }}
       </h3>
       <p class="mb-0 text-sm text-n-slate-11">
         <span class="font-medium">{{ reviewRecord.question }}</span>
       </p>
-      <div class="p-3 text-xs rounded-lg bg-n-alpha-black2 text-n-slate-11">
+      <div
+        v-if="!isManualReview"
+        class="p-3 text-xs rounded-lg bg-n-alpha-black2 text-n-slate-11"
+      >
         <p class="mb-1">
           <span class="font-medium">{{
             t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.VERDICT')
@@ -676,13 +645,6 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
         <p v-if="reviewRecord.ai_analysis?.admin_notes" class="mb-1">
           {{ reviewRecord.ai_analysis.admin_notes }}
         </p>
-        <p v-if="reviewRecord.analysis_cost_usd" class="mb-0">
-          {{
-            t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSIS_COST', {
-              cost: reviewRecord.analysis_cost_usd.toFixed(5),
-            })
-          }}
-        </p>
       </div>
       <label class="text-xs text-n-slate-11">
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_QUESTION') }}
@@ -692,20 +654,29 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_ANSWER') }}
         <textarea v-model="reviewAnswer" rows="6" />
       </label>
-      <p v-if="!reviewAnswer.trim()" class="mb-0 text-xs text-n-amber-11">
+      <label class="text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.URL_LABEL') }}
+        <input
+          v-model="reviewUrl"
+          type="url"
+          :placeholder="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.URL_PLACEHOLDER')"
+        />
+      </label>
+      <p v-if="reviewUrl.trim()" class="mb-0 text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.URL_NOTICE') }}
+      </p>
+      <p
+        v-if="!isManualReview && !reviewAnswer.trim() && !reviewUrl.trim()"
+        class="mb-0 text-xs text-n-amber-11"
+      >
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.NO_DRAFT') }}
       </p>
       <p class="mb-0 text-xs text-n-slate-11">
-        {{
-          approveCharge > 0
-            ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.CHARGE_NOTICE', {
-                count: approveCharge,
-              })
-            : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FREE_NOTICE')
-        }}
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FREE_NOTICE') }}
       </p>
       <div class="flex justify-end gap-2">
         <Button
+          v-if="!isManualReview && !reviewRecord.fix_auto"
           faded
           slate
           :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REJECT')"
@@ -714,14 +685,12 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
         />
         <Button
           :label="
-            approveCharge > 0
-              ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVE_CHARGED', {
-                  count: approveCharge,
-                })
+            isManualReview
+              ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MANUAL_SAVE')
               : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVE')
           "
           :is-loading="isReviewBusy"
-          :disabled="!reviewAnswer.trim()"
+          :disabled="!reviewAnswer.trim() && !reviewUrl.trim()"
           @click="approveFix"
         />
       </div>

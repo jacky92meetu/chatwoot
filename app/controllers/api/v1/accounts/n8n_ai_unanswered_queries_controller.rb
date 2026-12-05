@@ -1,8 +1,11 @@
 class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::BaseController
   before_action :check_admin_authorization?
-  before_action :fetch_query, only: [:update, :destroy, :analyze, :approve, :reject]
+  before_action :fetch_query, only: [:update, :destroy, :analyze, :approve, :manual_fix, :reject]
+  before_action :ensure_fix_enabled, only: [:analyze, :analyze_all, :manual_fix]
 
   PER_PAGE = 25
+  # The approve charge is superadmin-only (see SuperAdmin::AiPackagesController#update_gap_feature).
+  ACCOUNT_SETTING_KEYS = %w[autoFix].freeze
   ANALYZE_ALL_LIMIT = 50
 
   def index
@@ -21,7 +24,7 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
   end
 
   def update_settings
-    Ai::GapSettings.update!(Current.account.id, params.fetch(:settings, {}).permit(*Ai::GapSettings::DEFAULTS.keys).to_h)
+    Ai::GapSettings.update!(Current.account.id, params.fetch(:settings, {}).permit(*ACCOUNT_SETTING_KEYS).to_h)
     render json: settings_payload
   end
 
@@ -41,13 +44,22 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
   end
 
   def approve
-    Ai::GapFaqWriter.new(@query, user: Current.user, question: params[:question], answer: params[:answer]).call
+    Ai::GapFaqWriter.new(@query, user: Current.user, question: params[:question], answer: params[:answer], url: params[:url]).call
+    render json: serialize([@query.reload]).first
+  rescue Ai::GapFaqWriter::Error => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def manual_fix
+    Ai::GapFaqWriter.new(@query, user: Current.user, question: params[:question], answer: params[:answer], url: params[:url], manual: true).call
     render json: serialize([@query.reload]).first
   rescue Ai::GapFaqWriter::Error => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
   def reject
+    return render json: { error: 'Auto-fixed suggestions cannot be rejected.' }, status: :unprocessable_entity if @query.fix_auto
+
     return render json: { error: 'Only suggested fixes that are ready can be rejected.' }, status: :unprocessable_entity unless @query.fix_status == 'ready'
 
     @query.update!(fix_status: 'rejected')
@@ -71,6 +83,12 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
 
   private
 
+  def ensure_fix_enabled
+    return if Ai::GapFeature.fix_enabled?(Current.account.id)
+
+    render json: { error: 'Knowledge gap fixing is disabled for this account.' }, status: :forbidden
+  end
+
   def base_scope
     N8nAiUnansweredQuery.where(account_id: Current.account.id)
   end
@@ -91,7 +109,8 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
   def settings_payload
     engine = N8nHubConfig.find_by(account_id: Current.account.id, config_type: 'rag_engine', is_active: true)
     engine_config = engine && (engine.value.presence || engine.default_value)
-    { settings: Ai::GapSettings.for(Current.account.id), default_model: engine_config.to_h['chatModel'].to_s }
+    { settings: Ai::GapSettings.for(Current.account.id), default_model: engine_config.to_h['chatModel'].to_s,
+      feature: Ai::GapFeature.payload(Current.account.id) }
   end
 
   def serialize(records)
@@ -100,10 +119,10 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     records.map do |record|
       record.as_json(only: %i[id origin conversation_id inbox_id question reason outcome intent route source model attempts
                               context_count rag_sources handoff_requested status resolved_at created_at fix_status
-                              ai_analysis analysed_at fix_approved_at fix_credits_charged])
+                              ai_analysis analysed_at fix_approved_at fix_credits_charged fix_auto])
             .merge('occurrences' => occurrences.fetch(record.question_normalized, 1),
                    'analyzable' => record.analyzable?,
-                   'analysis_cost_usd' => record.analysis_cost_usd&.to_f)
+                   'ai_analysis' => record.ai_analysis.to_h.except('cost_usd'))
     end
   end
 end

@@ -347,6 +347,7 @@ Rails.application.routes.draw do
             member do
               post :analyze
               post :approve
+              post :manual_fix
               post :reject
             end
           end
@@ -800,6 +801,10 @@ Rails.application.routes.draw do
         get :ai_cache, on: :member
         patch :ai_cache, on: :member, action: :update_ai_cache
         delete :ai_cache, on: :member, action: :clear_ai_cache
+        get :reindex_cooldown, on: :member
+        patch :reindex_cooldown, on: :member, action: :update_reindex_cooldown
+        get :gap_feature, on: :member
+        patch :gap_feature, on: :member, action: :update_gap_feature
         post :ai_credits, on: :member
         post :ai_credits_set, on: :member
         resources :hub_configs, only: %i[index create update destroy],

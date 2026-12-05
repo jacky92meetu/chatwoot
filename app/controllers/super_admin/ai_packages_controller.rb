@@ -46,6 +46,31 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     render json: Ai::CacheSettings.new(Account.find(params[:id]).id).clear!
   end
 
+  def reindex_cooldown
+    render json: Ai::ReindexCooldown.payload(Account.find(params[:id]).id)
+  end
+
+  def update_reindex_cooldown
+    render json: Ai::ReindexCooldown.update!(Account.find(params[:id]).id, params[:reindex_cooldown_minutes])
+  rescue Ai::ReindexCooldown::InvalidError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def gap_feature
+    account_id = Account.find(params[:id]).id
+    render json: Ai::GapFeature.payload(account_id).merge(gap_spend(account_id))
+  end
+
+  def update_gap_feature
+    render json: Ai::GapFeature.update!(Account.find(params[:id]).id,
+                                        fix_enabled: params[:gap_fix_enabled],
+                                        auto_fix_enabled: params[:gap_auto_fix_enabled],
+                                        approve_charge_credits: params[:approve_charge_credits],
+                                        settings: params.fetch(:settings, {}).permit(*Ai::GapFeature::ADMIN_SETTING_KEYS))
+  rescue Ai::GapFeature::InvalidError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
   def ai_credits
     account = Account.find(params[:id])
     credit_params = params.require(:ai_credit).permit(:amount, :expires_in_days, :note)
@@ -124,6 +149,12 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   end
 
   private
+
+  def gap_spend(account_id)
+    scope = N8nAiUnansweredQuery.where(account_id: account_id)
+    { analysis_cost_usd: scope.sum(:analysis_cost_usd).to_f, analyses_count: scope.where.not(analysed_at: nil).count,
+      credits_charged: scope.sum(:fix_credits_charged).to_i }
+  end
 
   def filtered_rows(rows)
     filter_by_alert(filter_by_mode(filter_by_name(rows)))

@@ -1,15 +1,15 @@
-# Embeds an approved knowledge gap FAQ, then replays the original question through the
+# Embeds an approved knowledge gap FAQ (skipped for URL fixes, which Ai::GapUrlIndexJob re-indexes), then replays the original question through the
 # production routing (dry run, nothing is sent) to verify the AI can now answer it.
 class Ai::GapFixIndexJob < ApplicationJob
   queue_as :low
   sidekiq_options timeout: 600
 
-  def perform(query_id)
+  def perform(query_id, index_faq = true)
     query = N8nAiUnansweredQuery.find_by(id: query_id)
     return unless query && query.fix_status == 'approved'
     return if skip_if_account_suspended(query.account_id)
 
-    index_faq_source(query)
+    index_faq_source(query) if index_faq
     record_verification(query, verify(query))
   rescue StandardError => e
     Rails.logger.warn("[Ai::GapFixIndexJob] gap=#{query_id} #{e.class}: #{e.message}")

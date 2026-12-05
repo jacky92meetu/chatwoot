@@ -2,7 +2,9 @@
 #
 # The source is a file-type source, so website re-indexes keep it (the swap only deletes chunks of
 # non-file sources) and the FAQ text stays in the database as the source of truth.
-# Credits are charged here, and only here, using the configured `approveChargeCredits`.
+# Saving is always free; credits are charged when the AI analysis produces an answer (Ai::GapAnalysisJob).
+# A pasted `url` is saved as a URL source instead and re-indexed by Ai::GapUrlIndexJob.
+# `manual: true` saves an admin-written answer for any open gap without needing an analysis.
 module Ai
   class GapFaqWriter
     class Error < StandardError; end
@@ -11,8 +13,11 @@ module Ai
     FILENAME = 'knowledge-gap-faq.md'.freeze
     QUESTION_MAX = 500
     ANSWER_MAX = 4000
+    URL_MAX = 2000
 
-    def initialize(query, user:, question: nil, answer: nil)
+    def initialize(query, user:, question: nil, answer: nil, manual: false, url: nil)
+      @manual = manual
+      @url = url.to_s.strip
       @query = query
       @user = user
       @account_id = query.account_id
@@ -23,52 +28,68 @@ module Ai
 
     def call
       validate!
-      charged = charge!
-      begin
-        persist!(charged)
-      rescue StandardError
-        refund!(charged)
-        raise
-      end
-      Ai::GapFixIndexJob.perform_later(@query.id)
+      persist!
+      @url.present? ? Ai::GapUrlIndexJob.perform_later(@query.id) : Ai::GapFixIndexJob.perform_later(@query.id)
       @query
     end
 
     private
 
     def validate!
-      raise Error, 'Only suggested fixes that are ready can be approved.' unless @query.fix_status == 'ready'
-      raise Error, 'The answer is empty. Write the answer before approving.' if @answer.blank?
+      raise Error, 'Knowledge gap fixing is disabled for this account.' unless Ai::GapFeature.fix_enabled?(@account_id)
+      validate_status!
+      raise Error, "The URL must be #{URL_MAX} characters or fewer." if @url.length > URL_MAX
+      raise Error, 'The answer is empty. Write the answer or paste a URL before saving.' if @answer.blank? && @url.blank?
       raise Error, "The answer must be #{ANSWER_MAX} characters or fewer." if @answer.length > ANSWER_MAX
     end
 
-    def charge!
-      amount = GapSettings.charge_credits(GapSettings.for(@account_id))
-      return 0 if amount.zero? || !N8n::AiQuota.active?(@account_id)
+    def validate_status!
+      return if @manual && @query.status == 'open' && N8nAiUnansweredQuery::FIX_BUSY_STATUSES.exclude?(@query.fix_status)
+      return if !@manual && @query.fix_status == 'ready'
 
-      result = N8n::AiQuota.consume!(@account_id, reference: { type: 'N8nAiUnansweredQuery', id: @query.id },
-                                                  amount: amount, reason: 'knowledge_gap_fix')
-      raise Error, "Not enough AI credits to approve this fix (#{amount} required)." unless result[:ok]
-
-      amount
+      raise Error, @manual ? 'This gap cannot be fixed manually right now.' : 'Only suggested fixes that are ready can be approved.'
     end
 
-    def refund!(amount)
-      return unless amount.positive? && N8n::AiQuota.mode_for(@account_id) == N8n::AiQuota::MODE_CREDIT
-
-      N8n::AiQuota.adjust_credits!(@account_id, delta: amount, actor_id: @user&.id, reason: 'manual_adjustment',
-                                                note: "Refund: knowledge gap fix ##{@query.id} failed")
-    rescue StandardError => e
-      Rails.logger.error("[Ai::GapFaqWriter] refund failed gap=#{@query.id}: #{e.class}: #{e.message}")
-    end
-
-    def persist!(charged)
+    def persist!
       ActiveRecord::Base.transaction do
-        append_entry!(faq_source)
+        @url.present? ? url_source : append_entry!(faq_source)
+        approved = { 'approved_question' => @question, 'approved_answer' => @answer }
+        approved['approved_url'] = @url if @url.present?
         @query.update!(fix_status: 'approved', fix_approved_at: Time.current, fix_approved_by_id: @user&.id,
-                       fix_credits_charged: charged,
-                       ai_analysis: @query.ai_analysis.to_h.merge('approved_question' => @question, 'approved_answer' => @answer))
+                       ai_analysis: @query.ai_analysis.to_h.merge(approved))
       end
+    end
+
+    # Reuses an existing source for the same URL, otherwise adds a single-page URL source.
+    def url_source
+      existing = N8nHubConfig.where(account_id: @account_id, config_type: 'rag_site').find do |row|
+        config = row.value.presence || row.default_value
+        config['source_type'] == 'url' && config['url'].to_s.chomp('/') == @url.chomp('/')
+      end
+      return enable!(existing) if existing
+
+      N8n::Limits.check!(@account_id, 'rag_sources')
+      config = { 'type' => 'rag_site', 'source_type' => 'url', 'enabled' => true, 'exclude' => [], 'selector' => '',
+                 'url' => @url, 'source_key' => @url }
+      N8nHubConfig.create!(account_id: @account_id, config_type: 'rag_site', name: url_source_name, default_value: config,
+                           value: config, is_active: true)
+    rescue N8n::Limits::LimitError => e
+      raise Error, e.message
+    rescue ActiveRecord::RecordInvalid => e
+      raise Error, e.record.errors.full_messages.to_sentence
+    end
+
+    def enable!(source)
+      config = (source.value.presence || source.default_value).merge('enabled' => true)
+      source.update!(value: config, is_active: true)
+      source
+    end
+
+    def url_source_name
+      uri = URI.parse(@url)
+      "Gap fix: #{uri.host}#{uri.path}".first(90) + "-#{SecureRandom.hex(2)}"
+    rescue URI::InvalidURIError
+      raise Error, 'The URL is not valid.'
     end
 
     def faq_source
