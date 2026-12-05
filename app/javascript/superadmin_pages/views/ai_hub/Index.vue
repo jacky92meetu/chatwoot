@@ -10,6 +10,7 @@ import {
   n8nAiCacheAPI,
   n8nGapFeatureAPI,
   n8nReindexCooldownAPI,
+  n8nReindexScheduleAPI,
 } from 'dashboard/api/n8nSettings';
 
 const props = defineProps({
@@ -27,6 +28,7 @@ aiCreditsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nAiCacheAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nGapFeatureAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nReindexCooldownAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nReindexScheduleAPI.setSuperAdminAccount(props.componentData.accountId);
 
 onBeforeUnmount(() => {
   n8nHubConfigsAPI.setSuperAdminAccount(null);
@@ -35,6 +37,7 @@ onBeforeUnmount(() => {
   n8nAiCacheAPI.setSuperAdminAccount(null);
   n8nGapFeatureAPI.setSuperAdminAccount(null);
   n8nReindexCooldownAPI.setSuperAdminAccount(null);
+  n8nReindexScheduleAPI.setSuperAdminAccount(null);
 });
 </script>
 

@@ -11,6 +11,11 @@ class Api::V1::Accounts::N8nHubConfigsController < Api::V1::Accounts::N8nSetting
     N8nHubConfig
   end
 
+  # RAG sources are managed through the RAG sources endpoints
+  def record_scope
+    super.where.not(config_type: 'rag_site')
+  end
+
   def resource_param
     :n8n_hub_config
   end

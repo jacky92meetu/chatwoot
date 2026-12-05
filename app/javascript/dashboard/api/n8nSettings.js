@@ -30,6 +30,9 @@ class N8nSettingsAPI extends ApiClient {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_cache`;
     }
 
+    if (this.resource === 'reindex_schedule') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/reindex_schedule`;
+    }
     if (this.resource === 'reindex_cooldown') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/reindex_cooldown`;
     }
@@ -135,6 +138,7 @@ class N8nGapFeatureAPI extends N8nSettingsAPI {
 }
 
 export const n8nReindexCooldownAPI = new N8nGapFeatureAPI('reindex_cooldown');
+export const n8nReindexScheduleAPI = new N8nGapFeatureAPI('reindex_schedule');
 export const n8nGapFeatureAPI = new N8nGapFeatureAPI('gap_feature');
 export const n8nAiPrivacyAPI = new N8nAiPrivacyAPI('n8n_ai_privacy');
 export const n8nAiIntentRulesAPI = new N8nSettingsAPI('n8n_ai_intent_rules');

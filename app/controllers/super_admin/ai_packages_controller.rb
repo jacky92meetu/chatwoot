@@ -56,6 +56,16 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
+  def reindex_schedule
+    render json: Ai::ReindexSchedule.payload(Account.find(params[:id]).id)
+  end
+
+  def update_reindex_schedule
+    render json: Ai::ReindexSchedule.update!(Account.find(params[:id]).id, params[:reindex_schedule])
+  rescue Ai::ReindexSchedule::InvalidError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
   def gap_feature
     account_id = Account.find(params[:id]).id
     render json: Ai::GapFeature.payload(account_id).merge(gap_spend(account_id))

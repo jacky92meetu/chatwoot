@@ -460,6 +460,20 @@
       "SINGULAR": "hub config",
       "FIXED_HINT": "These rows are system-defined. Filter by type, then edit the value; add/delete is disabled."
     },
+    "REINDEX_SCHEDULE": {
+      "TITLE": "Automatic re-index schedule",
+      "DESCRIPTION": "How often this account's RAG sources are re-indexed automatically. The schedule is checked every 15 minutes and skips accounts that are already indexing or out of credits.",
+      "FREQUENCY": "Frequency",
+      "SAVE": "Save schedule",
+      "SAVED": "Re-index schedule saved.",
+      "OPTIONS": {
+        "off": "Off (manual only)",
+        "hourly": "Hourly",
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "monthly": "Monthly"
+      }
+    },
     "REINDEX_COOLDOWN": {
       "TITLE": "Re-index wait time",
       "DESCRIPTION": "Minutes an account must wait after a re-index run starts before \"Start indexing\" can start another one. Use 0 for no wait.",

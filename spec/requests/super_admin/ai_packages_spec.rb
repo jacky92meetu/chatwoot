@@ -96,6 +96,16 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(response.parsed_body.first).to include('name' => 'package_limit')
   end
 
+  it 'does not list RAG sources as Hub Configs' do
+    N8nHubConfig.create!(account: account, config_type: 'rag_site', name: 'main_site',
+                         default_value: { 'type' => 'rag_site', 'url' => 'https://example.com' })
+    sign_in(super_admin, scope: :super_admin)
+
+    get "/super_admin/ai_packages/#{account.id}/hub_configs", as: :json
+
+    expect(response.parsed_body.pluck('config_type')).not_to include('rag_site')
+  end
+
   it 'updates account Hub Configs through the Super Admin API' do
     config = N8nHubConfig.find_by!(account_id: account.id, name: 'package_limit')
     sign_in(super_admin, scope: :super_admin)
@@ -222,6 +232,27 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
     it 'rejects an invalid value' do
       patch url, params: { reindex_cooldown_minutes: -1 }, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+  end
+
+  describe 'Re-index schedule' do
+    let(:url) { "/super_admin/ai_packages/#{account.id}/reindex_schedule" }
+
+    before { sign_in(super_admin, scope: :super_admin) }
+
+    it 'defaults to off and saves a schedule the dispatch job understands' do
+      get url
+      expect(response.parsed_body['reindex_schedule']).to eq('off')
+
+      patch url, params: { reindex_schedule: 'weekly' }, as: :json
+      expect(response.parsed_body['reindex_schedule']).to eq('weekly')
+      expect(Ai::RagReindexDispatchJob::INTERVALS).to have_key(Ai::ReindexSchedule.value(account.id))
+    end
+
+    it 'rejects an unknown schedule' do
+      patch url, params: { reindex_schedule: 'minutely' }, as: :json
 
       expect(response).to have_http_status(:unprocessable_entity)
     end

@@ -23,6 +23,7 @@ import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
 import AiCachePanel from './AiCachePanel.vue';
 import GapFeaturePanel from './GapFeaturePanel.vue';
 import ReindexCooldownPanel from './ReindexCooldownPanel.vue';
+import ReindexSchedulePanel from './ReindexSchedulePanel.vue';
 import PiiGuardPanel from './PiiGuardPanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
@@ -274,6 +275,15 @@ onMounted(fetchRecords);
     :no-records-message="t('N8N_SETTINGS.NO_RECORDS')"
   >
     <template #header>
+      <OpenRouterKeyPanel
+        v-if="resourceConfig.showOpenRouter && resourceConfig.panel !== 'rag'"
+        @saved="fetchRecords"
+      />
+      <PackageLimitPanel v-if="isHubConfigs" />
+      <AiCachePanel v-if="isHubConfigs" />
+      <ReindexSchedulePanel v-if="isHubConfigs" />
+      <ReindexCooldownPanel v-if="isHubConfigs" />
+      <GapFeaturePanel v-if="isHubConfigs" />
       <BaseSettingsHeader
         v-model:search-query="searchQuery"
         :title="t(resourceConfig.title)"
@@ -387,10 +397,6 @@ onMounted(fetchRecords);
         v-if="isRag"
         :keys="['rag_sources', 'rag_pages', 'ai_replies_month']"
       />
-      <PackageLimitPanel v-if="isHubConfigs" />
-      <AiCachePanel v-if="isHubConfigs" />
-      <ReindexCooldownPanel v-if="isHubConfigs" />
-      <GapFeaturePanel v-if="isHubConfigs" />
       <PiiGuardPanel v-if="isGlobalVars" />
       <SpokeImportPanel v-if="isSpokeConfigs" @changed="fetchRecords" />
 
@@ -405,10 +411,6 @@ onMounted(fetchRecords);
           records.some(record => record.source_type === 'file')
         "
         @finished="fetchRecords"
-      />
-      <OpenRouterKeyPanel
-        v-else-if="resourceConfig.showOpenRouter"
-        @saved="fetchRecords"
       />
     </template>
 
