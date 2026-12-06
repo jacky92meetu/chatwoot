@@ -11,6 +11,10 @@ class Api::V1::Accounts::N8nHubConfigsController < Api::V1::Accounts::N8nSetting
     N8nHubConfig
   end
 
+  def record_scope
+    super.where.not(id: N8nHubConfig.where(config_type: 'setting', name: Ai::ModelProviders::NAME).select(:id))
+  end
+
   def resource_param
     :n8n_hub_config
   end

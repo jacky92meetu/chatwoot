@@ -803,6 +803,8 @@ Rails.application.routes.draw do
         delete :ai_cache, on: :member, action: :clear_ai_cache
         get :reindex_cooldown, on: :member
         patch :reindex_cooldown, on: :member, action: :update_reindex_cooldown
+        get :model_providers, on: :member
+        patch :model_providers, on: :member, action: :update_model_providers
         get :reindex_schedule, on: :member
         patch :reindex_schedule, on: :member, action: :update_reindex_schedule
         get :gap_feature, on: :member

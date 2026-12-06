@@ -23,7 +23,9 @@ module Ai
       intents = (of.call('intent') + rule_intents).sort_by { |intent| intent['name'].to_s }
       rag_config = of.call('rag_engine').first || {}
       setting_rules = of.call('setting')
-      settings = setting_rules.to_h { |s| [s['name'], s['value']] }
+      all_settings = setting_rules.to_h { |s| [s['name'], s['value']] }
+      model_providers = all_settings[Ai::ModelProviders::NAME].to_h
+      settings = all_settings.except(Ai::ModelProviders::NAME)
       ai_bot_setting = setting_rules.find { |s| s['name'] == 'aiBotEnabled' } || {}
       rag_sites = N8nRagSource.where(account_id: @account_id, is_active: true).order(:name).map do |source|
         source.config.merge('type' => 'rag_site', 'name' => source.name, 'id' => source.id)
@@ -51,6 +53,7 @@ module Ai
         report: of.call('report').first,
         n8n_rag: rag_config,
         settings: settings,
+        model_providers: model_providers,
         ai_show_name: ai_bot_setting['showName'].to_s,
         global_vars: all_global_vars.except('openrouterApiKey', 'openrouterBaseUrl'),
         openrouter: {

@@ -2,20 +2,24 @@
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
-import { n8nReindexScheduleAPI } from 'dashboard/api/n8nSettings';
+import {
+  n8nReindexScheduleAPI,
+  n8nReindexCooldownAPI,
+} from 'dashboard/api/n8nSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const { t } = useI18n();
 
 const schedule = ref('off');
 const options = ref(['off', 'hourly', 'daily', 'weekly', 'monthly']);
+const minutes = ref(5);
 const isLoading = ref(false);
 const isSaving = ref(false);
 
 const apiError = error =>
   error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR');
 
-const apply = data => {
+const applySchedule = data => {
   schedule.value = data.reindex_schedule;
   options.value = data.options;
 };
@@ -23,8 +27,12 @@ const apply = data => {
 const load = async () => {
   isLoading.value = true;
   try {
-    const { data } = await n8nReindexScheduleAPI.getSettings();
-    apply(data);
+    const [scheduleResponse, cooldownResponse] = await Promise.all([
+      n8nReindexScheduleAPI.getSettings(),
+      n8nReindexCooldownAPI.getSettings(),
+    ]);
+    applySchedule(scheduleResponse.data);
+    minutes.value = cooldownResponse.data.reindex_cooldown_minutes;
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -35,11 +43,17 @@ const load = async () => {
 const save = async () => {
   isSaving.value = true;
   try {
-    const { data } = await n8nReindexScheduleAPI.updateSettings({
-      reindex_schedule: schedule.value,
-    });
-    apply(data);
-    useAlert(t('N8N_SETTINGS.REINDEX_SCHEDULE.SAVED'));
+    const [scheduleResponse, cooldownResponse] = await Promise.all([
+      n8nReindexScheduleAPI.updateSettings({
+        reindex_schedule: schedule.value,
+      }),
+      n8nReindexCooldownAPI.updateSettings({
+        reindex_cooldown_minutes: minutes.value === '' ? 5 : minutes.value,
+      }),
+    ]);
+    applySchedule(scheduleResponse.data);
+    minutes.value = cooldownResponse.data.reindex_cooldown_minutes;
+    useAlert(t('N8N_SETTINGS.REINDEX_SETTINGS.SAVED'));
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -56,10 +70,10 @@ onMounted(load);
     :class="{ 'opacity-60': isLoading }"
   >
     <h3 class="mb-1 text-sm font-medium text-n-slate-12">
-      {{ t('N8N_SETTINGS.REINDEX_SCHEDULE.TITLE') }}
+      {{ t('N8N_SETTINGS.REINDEX_SETTINGS.TITLE') }}
     </h3>
     <p class="mb-3 text-xs text-n-slate-11">
-      {{ t('N8N_SETTINGS.REINDEX_SCHEDULE.DESCRIPTION') }}
+      {{ t('N8N_SETTINGS.REINDEX_SETTINGS.DESCRIPTION') }}
     </p>
     <div class="flex flex-wrap items-end gap-4">
       <label class="text-xs text-n-slate-11">
@@ -67,7 +81,7 @@ onMounted(load);
         <div class="relative">
           <select
             v-model="schedule"
-            class="appearance-none w-48 pl-3 py-2 pr-9 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+            class="appearance-none w-48 pl-3 py-2 pr-9 !mb-0 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
           >
             <option v-for="option in options" :key="option" :value="option">
               {{ t(`N8N_SETTINGS.REINDEX_SCHEDULE.OPTIONS.${option}`) }}
@@ -78,13 +92,27 @@ onMounted(load);
           />
         </div>
       </label>
+      <label class="text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.REINDEX_COOLDOWN.MINUTES') }}
+        <input
+          v-model.number="minutes"
+          type="number"
+          min="0"
+          max="1440"
+          step="1"
+          class="!mb-0 w-40"
+        />
+      </label>
       <Button
         sm
-        :label="t('N8N_SETTINGS.REINDEX_SCHEDULE.SAVE')"
+        :label="t('N8N_SETTINGS.REINDEX_SETTINGS.SAVE')"
         :is-loading="isSaving"
         :disabled="isLoading"
         @click="save"
       />
     </div>
+    <p class="mt-2 mb-0 text-xs text-n-slate-11">
+      {{ t('N8N_SETTINGS.REINDEX_COOLDOWN.DESCRIPTION') }}
+    </p>
   </div>
 </template>

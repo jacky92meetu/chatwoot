@@ -11,12 +11,12 @@ const fixEnabled = ref(true);
 const autoFixEnabled = ref(true);
 const approveCharge = ref(0);
 const fix = ref({
-  model: '',
   maxAutoPerDay: 50,
   hybridSearch: false,
   deepResearch: false,
   deepModel: '',
 });
+const analysisModel = ref('');
 const spend = ref(null);
 const isLoading = ref(false);
 const isSaving = ref(false);
@@ -29,7 +29,9 @@ const apply = data => {
   fixEnabled.value = data.gap_fix_enabled !== false;
   autoFixEnabled.value = data.gap_auto_fix_enabled !== false;
   approveCharge.value = data.approve_charge_credits ?? 0;
-  fix.value = { ...fix.value, ...(data.settings || {}) };
+  const { model, ...settings } = data.settings || {};
+  analysisModel.value = model || '';
+  fix.value = { ...fix.value, ...settings };
 };
 
 const load = async () => {
@@ -52,6 +54,7 @@ const save = async () => {
       gap_auto_fix_enabled: autoFixEnabled.value,
       approve_charge_credits:
         approveCharge.value === '' ? 0 : approveCharge.value,
+      // The analysis model is edited in the AI model providers panel.
       settings: fix.value,
     });
     apply(data);
@@ -77,7 +80,7 @@ onMounted(load);
     <p class="mb-3 text-xs text-n-slate-11">
       {{ t('N8N_SETTINGS.GAP_FEATURE.DESCRIPTION') }}
     </p>
-    <div class="flex flex-wrap items-end gap-4">
+    <section class="flex flex-wrap items-end gap-x-6 gap-y-3">
       <label class="flex items-center gap-2 text-sm text-n-slate-12">
         <input v-model="fixEnabled" type="checkbox" class="!mb-0" />
         {{ t('N8N_SETTINGS.GAP_FEATURE.FIX_ENABLED') }}
@@ -91,18 +94,7 @@ onMounted(load);
         />
         {{ t('N8N_SETTINGS.GAP_FEATURE.AUTO_FIX_ENABLED') }}
       </label>
-      <label class="text-xs text-n-slate-11">
-        {{ t('N8N_SETTINGS.GAP_FEATURE.APPROVE_CHARGE') }}
-        <input
-          v-model.number="approveCharge"
-          type="number"
-          min="0"
-          max="1000"
-          step="1"
-          class="!mb-0 w-32"
-        />
-      </label>
-    </div>
+    </section>
     <p v-if="spend" class="mt-3 mb-0 text-xs text-n-slate-11">
       {{
         t('N8N_SETTINGS.GAP_FEATURE.SPEND', {
@@ -112,32 +104,60 @@ onMounted(load);
         })
       }}
     </p>
-    <div class="grid gap-3 mt-4 md:grid-cols-2">
-      <label class="text-xs text-n-slate-11">
-        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MODEL') }}
-        <input v-model="fix.model" type="text" />
-      </label>
-      <label class="text-xs text-n-slate-11">
-        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MAX_AUTO') }}
-        <input v-model.number="fix.maxAutoPerDay" type="number" min="1" />
-      </label>
-      <div class="flex flex-col gap-2 text-xs text-n-slate-11">
-        <label class="flex items-center gap-2">
+    <section class="pt-3 mt-4 border-t border-n-slate-3">
+      <h4 class="mb-2 text-xs font-medium text-n-slate-12">
+        {{ t('N8N_SETTINGS.GAP_FEATURE.SECTION_ANALYSIS') }}
+      </h4>
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.GAP_FEATURE.APPROVE_CHARGE') }}
+          <input
+            v-model.number="approveCharge"
+            type="number"
+            min="0"
+            max="1000"
+            step="1"
+            class="!mb-0 w-32"
+          />
+        </label>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MAX_AUTO') }}
+          <input
+            v-model.number="fix.maxAutoPerDay"
+            type="number"
+            min="1"
+            class="!mb-0 w-32"
+          />
+        </label>
+        <label class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
           <input v-model="fix.hybridSearch" type="checkbox" class="!mb-0" />
           {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.HYBRID_SEARCH') }}
         </label>
-        <label class="flex items-center gap-2">
+      </div>
+    </section>
+    <section class="pt-3 mt-4 border-t border-n-slate-3">
+      <h4 class="mb-2 text-xs font-medium text-n-slate-12">
+        {{ t('N8N_SETTINGS.GAP_FEATURE.SECTION_DEEP') }}
+      </h4>
+      <div class="flex flex-wrap items-end gap-3">
+        <label class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
           <input v-model="fix.deepResearch" type="checkbox" class="!mb-0" />
           {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DEEP_RESEARCH') }}
         </label>
-        <input
-          v-if="fix.deepResearch"
-          v-model="fix.deepModel"
-          type="text"
-          :placeholder="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DEEP_MODEL')"
-        />
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.GAP_FEATURE.DEEP_MODEL_TITLE') }}
+          <input
+            v-model="fix.deepModel"
+            type="text"
+            class="!mb-0 w-72"
+            :disabled="!fix.deepResearch"
+            :placeholder="
+              analysisModel || t('N8N_SETTINGS.GAP_FEATURE.DEEP_MODEL_DEFAULT')
+            "
+          />
+        </label>
       </div>
-    </div>
+    </section>
     <Button
       sm
       class="mt-3"

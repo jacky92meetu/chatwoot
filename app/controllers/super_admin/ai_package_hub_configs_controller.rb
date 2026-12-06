@@ -33,7 +33,7 @@ class SuperAdmin::AiPackageHubConfigsController < SuperAdmin::ApplicationControl
   end
 
   def hub_configs
-    N8nHubConfig.where(account_id: @account.id)
+    N8nHubConfig.where(account_id: @account.id).where.not(id: N8nHubConfig.where(config_type: 'setting', name: Ai::ModelProviders::NAME).select(:id))
   end
 
   def set_hub_config

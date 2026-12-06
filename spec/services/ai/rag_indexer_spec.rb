@@ -54,7 +54,7 @@ RSpec.describe Ai::RagIndexer do
 
   it 'runs a complete changed-page re-index and meters the embedding tokens' do
     openrouter = instance_double(Ai::OpenRouter)
-    allow(indexer).to receive(:openrouter).and_return(openrouter)
+    allow(indexer).to receive(:embedder).and_return(openrouter)
     vector = [0.1] * 4096
     allow(openrouter).to receive(:embeddings) do |_model, inputs|
       { 'data' => inputs.map { { 'embedding' => vector } },

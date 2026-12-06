@@ -105,7 +105,7 @@ module Ai
       input = @query.question.to_s.gsub(/<[A-Z_]+_\d+>/, '').strip
       raise 'Question is empty after removing personal data' if input.empty?
 
-      data = openrouter.embeddings(@rag['embeddingModel'], input)
+      data = llm('embedding').embeddings(@rag['embeddingModel'], input)
       track(data)
       Ai::EmbeddingNormalizer.normalize(data.dig('data', 0, 'embedding'))
     end
@@ -147,7 +147,7 @@ module Ai
     def llm_json(model, messages, reasoning_off:)
       body = { model: model, temperature: 0, max_tokens: reasoning_off ? 1200 : 2500, messages: messages }
       body[:reasoning] = { enabled: false } if reasoning_off
-      data = openrouter.chat(body)
+      data = llm('gap').chat(body)
       track(data)
       parse_json(data.dig('choices', 0, 'message', 'content').to_s)
     end
@@ -278,9 +278,9 @@ module Ai
       @tokens['out'] += usage['completion_tokens'].to_i
     end
 
-    def openrouter
-      @openrouter ||= OpenRouter.new(api_key: @cfg[:openrouter][:api_key], base_url: @cfg[:openrouter][:base_url],
-                                     account_id: @account_id)
+    def llm(role)
+      @llm ||= {}
+      @llm[role] ||= LlmClients.for(@cfg, role, account_id: @account_id)
     end
 
     def connection

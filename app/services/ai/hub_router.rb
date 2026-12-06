@@ -70,11 +70,9 @@ module Ai
       @cfg[:intents]
     end
 
-    def openrouter
-      @openrouter ||= OpenRouter.new(api_key: @cfg[:openrouter][:api_key],
-                                     base_url: @cfg[:openrouter][:base_url],
-                                     debug: settings['is_debug'] == true,
-                                     account_id: @account_id)
+    def llm(role)
+      @llm ||= {}
+      @llm[role] ||= LlmClients.for(@cfg, role, debug: settings['is_debug'] == true, account_id: @account_id)
     end
 
     def connection
@@ -153,9 +151,16 @@ module Ai
       @intent_list = intents.map { |i| "- #{i['name']}: #{i['description']}" }.join("\n")
       @spoke_list = @cfg[:spoke_configs].map { |name, s| "- #{name}: #{s['description']}" }.join("\n")
       @intent_llm_body = {
-        models: @cfg[:intent_model] ? Array(@cfg[:intent_model]['models']) : [],
+        models: intent_models,
         temperature: 0, max_tokens: 200, reasoning: { exclude: true }
       }
+    end
+
+    def intent_models
+      override = @cfg[:model_providers].to_h['intent'].to_h['model'].presence
+      return [override] if override
+
+      @cfg[:intent_model] ? Array(@cfg[:intent_model]['models']) : []
     end
 
     def resolve_intent
@@ -189,7 +194,7 @@ module Ai
         ]
       )
       @intent_llm_body = body
-      openrouter.chat(body).dig('choices', 0, 'message', 'content').to_s
+      llm('intent').chat(body).dig('choices', 0, 'message', 'content').to_s
     end
 
     def resolve_route
@@ -486,11 +491,11 @@ module Ai
     end
 
     def ask_spoke_match_llm(match_body)
-      openrouter.chat(match_body).dig('choices', 0, 'message', 'content').to_s
+      llm('intent').chat(match_body).dig('choices', 0, 'message', 'content').to_s
     end
 
     def ask_spoke_llm(body)
-      openrouter.chat(body).dig('choices', 0, 'message', 'content').to_s
+      llm('intent').chat(body).dig('choices', 0, 'message', 'content').to_s
     end
 
 
@@ -683,7 +688,7 @@ module Ai
       rows = retrieve_context(vector, widen: widen)
       @trace[:rag_context_count] = rows.length
       context = rows.map { |r| r['content'] }.reject(&:blank?).join("\n\n---\n\n")
-      text = openrouter.chat(build_rag_prompt(context)).dig('choices', 0, 'message', 'content').to_s
+      text = llm('chat').chat(build_rag_prompt(context)).dig('choices', 0, 'message', 'content').to_s
       if text.strip.empty?
         Rails.logger.warn("[Ai::HubRouter] empty RAG answer conv=#{@conversation_id} rows=#{rows.length}")
       end
@@ -815,7 +820,7 @@ module Ai
       input = text.to_s.gsub(/<[A-Z_]+_\d+>/, '').strip
       return nil if input.empty?
 
-      openrouter.embeddings(@cfg[:n8n_rag]['embeddingModel'], input)
+      llm('embedding').embeddings(@cfg[:n8n_rag]['embeddingModel'], input)
     end
 
     def embedding_vector(embedding)

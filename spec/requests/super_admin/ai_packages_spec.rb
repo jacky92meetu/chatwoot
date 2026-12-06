@@ -294,4 +294,37 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       expect(response.parsed_body).to include('cleared' => 1, 'entries' => 0, 'size_bytes' => 0)
     end
   end
+
+  describe 'model providers' do
+    before do
+      N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+                           default_value: { 'embeddingModel' => 'm1', 'chatModel' => 'm2', 'topK' => 4 })
+    end
+
+    it 'requires a super admin' do
+      get "/super_admin/ai_packages/#{account.id}/model_providers", as: :json
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'saves keys write-only and hides the setting from Hub Configs' do
+      sign_in(super_admin, scope: :super_admin)
+
+      patch "/super_admin/ai_packages/#{account.id}/model_providers", as: :json,
+                                                                      params: { roles: { chat: { provider: 'openai', api_key: 'sk-x' } } }
+      expect(response).to have_http_status(:ok)
+      expect(response.body).not_to include('sk-x')
+
+      get "/super_admin/ai_packages/#{account.id}/hub_configs", as: :json
+      expect(response.parsed_body.pluck('name')).not_to include('modelProviders')
+    end
+
+    it 'rejects an invalid provider' do
+      sign_in(super_admin, scope: :super_admin)
+
+      patch "/super_admin/ai_packages/#{account.id}/model_providers", as: :json, params: { roles: { chat: { provider: 'nope' } } }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+  end
 end

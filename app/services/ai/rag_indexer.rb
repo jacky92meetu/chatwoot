@@ -217,7 +217,7 @@ module Ai
         end
 
         batch = chunks[start, EMBED_BATCH]
-        response = openrouter.embeddings(@rag['embeddingModel'], batch)
+        response = embedder.embeddings(@rag['embeddingModel'], batch)
         data = response['data']
         raise "Embedding batch failed (expected #{batch.length}, got #{Array(data).length})" unless data.is_a?(Array) && data.length == batch.length
 
@@ -364,11 +364,8 @@ module Ai
       Rails.logger.warn("[Ai::RagIndexer] progress update failed: #{e.message}")
     end
 
-    def openrouter
-      @openrouter ||= OpenRouter.new(api_key: @cfg[:openrouter][:api_key],
-                                     base_url: @cfg[:openrouter][:base_url],
-                                     debug: @cfg[:settings]['is_debug'] == true,
-                                     account_id: @account_id)
+    def embedder
+      @embedder ||= LlmClients.for(@cfg, 'embedding', debug: @cfg[:settings]['is_debug'] == true, account_id: @account_id)
     end
 
     def enabled_sites
@@ -852,7 +849,7 @@ module Ai
       model = @rag['embeddingModel']
       embedded = 0
       docs.each_slice(EMBED_BATCH) do |batch|
-        response = openrouter.embeddings(model, batch.map { |d| d[:page_content] })
+        response = embedder.embeddings(model, batch.map { |d| d[:page_content] })
         data = response['data']
         raise "Embedding batch failed (expected #{batch.length}, got #{Array(data).length})" unless data.is_a?(Array) && data.length == batch.length
 
@@ -872,7 +869,7 @@ module Ai
       result = []
       total_tokens = 0
       docs.each_slice(EMBED_BATCH) do |batch|
-        response = openrouter.embeddings(model, batch.map { |d| d[:page_content] })
+        response = embedder.embeddings(model, batch.map { |d| d[:page_content] })
         data = response['data']
         raise "Embedding batch failed (expected #{batch.length}, got #{Array(data).length})" unless data.is_a?(Array) && data.length == batch.length
 

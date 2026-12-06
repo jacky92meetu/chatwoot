@@ -460,12 +460,14 @@
       "SINGULAR": "hub config",
       "FIXED_HINT": "These rows are system-defined. Filter by type, then edit the value; add/delete is disabled."
     },
+    "REINDEX_SETTINGS": {
+      "TITLE": "RAG re-indexing",
+      "DESCRIPTION": "Automatic re-indexing is checked every 15 minutes and skips accounts that are already indexing or out of credits.",
+      "SAVE": "Save re-index settings",
+      "SAVED": "Re-index settings saved."
+    },
     "REINDEX_SCHEDULE": {
-      "TITLE": "Automatic re-index schedule",
-      "DESCRIPTION": "How often this account's RAG sources are re-indexed automatically. The schedule is checked every 15 minutes and skips accounts that are already indexing or out of credits.",
-      "FREQUENCY": "Frequency",
-      "SAVE": "Save schedule",
-      "SAVED": "Re-index schedule saved.",
+      "FREQUENCY": "Automatic re-index frequency",
       "OPTIONS": {
         "off": "Off (manual only)",
         "hourly": "Hourly",
@@ -474,12 +476,47 @@
         "monthly": "Monthly"
       }
     },
+    "MODEL_PROVIDERS": {
+      "TITLE": "AI model providers",
+      "DESCRIPTION": "Choose the provider, API key and OpenRouter routing for each AI model role. Roles left on OpenRouter without a key use the account OpenRouter key. Keys are write-only.",
+      "ROLE": "Role",
+      "ROLES": {
+        "intent": "Intent / tool routing",
+        "chat": "Answer (chat)",
+        "embedding": "Embedding",
+        "gap": "Knowledge gap analysis"
+      },
+      "PROVIDER": "Provider",
+      "PROVIDERS": {
+        "openrouter": "OpenRouter",
+        "openai": "OpenAI",
+        "custom": "Custom (OpenAI-compatible)"
+      },
+      "ROUTING": "OpenRouter routing",
+      "ROUTING_OPTIONS": {
+        "default": "Default",
+        "floor": ":floor (cheapest)",
+        "flex": "flex tier (chat only)",
+        "nitro": ":nitro (fastest)"
+      },
+      "BASE_URL": "Base URL",
+      "API_KEY": "API key",
+      "KEY_SET": "Key saved - leave blank to keep",
+      "KEY_PLACEHOLDER": "Paste key",
+      "CLEAR_KEY": "Remove key",
+      "MODELS": "RAG retrieval",
+      "MODEL": "Model",
+      "MODEL_PLACEHOLDER": "e.g. openai/gpt-4o-mini",
+      "TOP_K": "Top K",
+      "CONFIRM_EMBEDDING": "Changing the embedding model or provider requires a full re-index, which will start automatically and may use credits. Continue?",
+      "SAVE": "Save model settings",
+      "SAVED": "Model settings saved.",
+      "REINDEX_STARTED": "Re-index started.",
+      "REINDEX_SKIPPED": "Re-index was not started: {reason}"
+    },
     "REINDEX_COOLDOWN": {
-      "TITLE": "Re-index wait time",
-      "DESCRIPTION": "Minutes an account must wait after a re-index run starts before \"Start indexing\" can start another one. Use 0 for no wait.",
-      "MINUTES": "Wait time (minutes)",
-      "SAVE": "Save wait time",
-      "SAVED": "Re-index wait time saved."
+      "DESCRIPTION": "Wait time: minutes an account must wait after a re-index run starts before \"Start indexing\" can start another one. Use 0 for no wait.",
+      "MINUTES": "Wait time between runs (minutes)"
     },
     "GAP_FEATURE": {
       "TITLE": "Knowledge gap fix",
@@ -488,6 +525,10 @@
       "FIX_ENABLED": "Enable knowledge gap fix",
       "AUTO_FIX_ENABLED": "Allow auto fix",
       "APPROVE_CHARGE": "Credits charged per AI analysis that suggests an answer (0 = free)",
+      "SECTION_ANALYSIS": "AI analysis",
+      "SECTION_DEEP": "Deep research",
+      "DEEP_MODEL_TITLE": "Deep research model",
+      "DEEP_MODEL_DEFAULT": "Same as the analysis model",
       "SAVE": "Save gap fix settings",
       "SAVED": "Gap fix settings saved.",
       "DISABLED_NOTICE": "Knowledge gap fixing is turned off for this account. Contact your administrator."

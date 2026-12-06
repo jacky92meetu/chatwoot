@@ -11,7 +11,12 @@ module Ai
 
     DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1'
 
-    def initialize(api_key: nil, base_url: nil, debug: false, account_id: nil)
+    ROUTING_SUFFIXES = %w[floor nitro].freeze
+
+    # routing (OpenRouter only): 'floor'/'nitro' append the model variant suffix, 'flex' sends
+    # service_tier: flex on chat requests. nil/'default' leaves requests untouched.
+    def initialize(api_key: nil, base_url: nil, debug: false, account_id: nil, routing: nil)
+      @routing = routing.to_s
       @api_key = api_key.presence || ENV.fetch('OPENROUTER_API_KEY')
       @base_url = (base_url.presence || ENV.fetch('OPENROUTER_BASE_URL', DEFAULT_BASE_URL)).to_s.sub(%r{/+\z}, '')
       @debug = debug
@@ -29,6 +34,7 @@ module Ai
     private
 
     def post(path, body)
+      body = apply_routing(path, body)
       uri = URI.parse("#{@base_url}#{path}")
       http = Net::HTTP.new(uri.host, uri.port)
       http.use_ssl = uri.scheme == 'https'
@@ -42,6 +48,23 @@ module Ai
       data = JSON.parse(response.body)
       log_usage(path, body, data) if @debug
       data
+    end
+
+    def apply_routing(path, body)
+      return body if @routing.blank? || @routing == 'default'
+
+      if ROUTING_SUFFIXES.include?(@routing)
+        body = body.merge(model: with_variant(body[:model])) if body[:model].present?
+        body = body.merge(models: Array(body[:models]).map { |m| with_variant(m) }) if body[:models].present?
+      elsif @routing == 'flex' && path.include?('chat')
+        body = body.merge(service_tier: 'flex')
+      end
+      body
+    end
+
+    def with_variant(model)
+      model = model.to_s
+      model.include?(':') ? model : "#{model}:#{@routing}"
     end
 
     # Logs model + token/cost usage when the account's is_debug setting is enabled.

@@ -56,6 +56,19 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
+  def model_providers
+    render json: Ai::ModelProviders.payload(Account.find(params[:id]).id)
+  end
+
+  def update_model_providers
+    account = Account.find(params[:id])
+    result = Ai::ModelProviders.update!(account.id, roles: params[:roles]&.to_unsafe_h, engine: params[:engine]&.to_unsafe_h)
+    result[:reindex] = restart_embeddings(account) if result.delete(:embedding_changed)
+    render json: result
+  rescue Ai::ModelProviders::InvalidError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
   def reindex_schedule
     render json: Ai::ReindexSchedule.payload(Account.find(params[:id]).id)
   end
@@ -186,5 +199,13 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     return rows if @filters[:alert].blank?
 
     rows.select { |row| row.alert_codes.map(&:to_s).include?(@filters[:alert]) }
+  end
+
+  # Vectors from a different embedding model/provider are not comparable, so rebuild them.
+  def restart_embeddings(account)
+    N8n::RagIndexer.new(account, nil).start!
+    'started'
+  rescue N8n::RagIndexer::Error, N8n::Limits::LimitError => e
+    e.message
   end
 end

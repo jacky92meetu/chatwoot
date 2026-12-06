@@ -22,8 +22,8 @@ import PackageLimitPanel from './PackageLimitPanel.vue';
 import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
 import AiCachePanel from './AiCachePanel.vue';
 import GapFeaturePanel from './GapFeaturePanel.vue';
-import ReindexCooldownPanel from './ReindexCooldownPanel.vue';
-import ReindexSchedulePanel from './ReindexSchedulePanel.vue';
+import ModelProvidersPanel from './ModelProvidersPanel.vue';
+import ReindexSettingsPanel from './ReindexSettingsPanel.vue';
 import PiiGuardPanel from './PiiGuardPanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
@@ -275,13 +275,17 @@ onMounted(fetchRecords);
   >
     <template #header>
       <OpenRouterKeyPanel
-        v-if="resourceConfig.showOpenRouter && resourceConfig.panel !== 'rag'"
+        v-if="
+          resourceConfig.showOpenRouter &&
+          resourceConfig.panel !== 'rag' &&
+          !isHubConfigs
+        "
         @saved="fetchRecords"
       />
+      <ModelProvidersPanel v-if="isHubConfigs" />
       <PackageLimitPanel v-if="isHubConfigs" />
       <AiCachePanel v-if="isHubConfigs" />
-      <ReindexSchedulePanel v-if="isHubConfigs" />
-      <ReindexCooldownPanel v-if="isHubConfigs" />
+      <ReindexSettingsPanel v-if="isHubConfigs" />
       <GapFeaturePanel v-if="isHubConfigs" />
       <BaseSettingsHeader
         v-model:search-query="searchQuery"
