@@ -5,7 +5,7 @@
 class Ai::GapFeature
   FIX = 'gapFixEnabled'.freeze
   AUTO_FIX = 'gapAutoFixEnabled'.freeze
-  ADMIN_SETTING_KEYS = %w[model hybridSearch deepResearch deepModel maxAutoPerDay].freeze
+  ADMIN_SETTING_KEYS = %w[model hybridSearch deepResearch deepModel maxAnalysesPerDay maxAnalysesPerQuestion].freeze
 
   class InvalidError < StandardError; end
 
@@ -22,7 +22,8 @@ class Ai::GapFeature
       { gap_fix_enabled: fix_enabled?(account_id),
         gap_auto_fix_enabled: read(account_id, AUTO_FIX),
         approve_charge_credits: Ai::GapSettings.for(account_id)['approveChargeCredits'],
-        settings: Ai::GapSettings.for(account_id).slice(*ADMIN_SETTING_KEYS) }
+        settings: Ai::GapSettings.for(account_id).slice(*ADMIN_SETTING_KEYS),
+        daily_analysis: N8nAiUnansweredQuery.daily_analysis_limit(account_id) }
     end
 
     def update!(account_id, fix_enabled: nil, auto_fix_enabled: nil, approve_charge_credits: nil, settings: nil)

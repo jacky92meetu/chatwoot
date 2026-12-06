@@ -11,7 +11,9 @@ const limits = ref([]);
 const isLoading = ref(false);
 
 const visible = computed(() =>
-  limits.value.filter(limit => props.keys.includes(limit.key) && !limit.unlimited)
+  limits.value.filter(
+    limit => props.keys.includes(limit.key) && !limit.unlimited
+  )
 );
 
 const percent = limit => {
@@ -61,7 +63,10 @@ onMounted(load);
             :style="{ width: `${percent(limit)}%` }"
           />
         </div>
-        <p v-if="limit.remaining === 0" class="mt-1 mb-0 text-xs text-n-ruby-11">
+        <p
+          v-if="limit.remaining === 0"
+          class="mt-1 mb-0 text-xs text-n-ruby-11"
+        >
           {{ t('N8N_SETTINGS.LIMITS.REACHED', { label: limit.label }) }}
         </p>
       </div>

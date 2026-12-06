@@ -342,12 +342,13 @@ Rails.application.routes.draw do
             collection do
               get :settings
               patch :settings, action: :update_settings
-              post :analyze_all
             end
             member do
               post :analyze
               post :approve
               post :manual_fix
+              post :approve_spoke
+              post :test_spoke
               post :reject
             end
           end
@@ -794,6 +795,7 @@ Rails.application.routes.draw do
       resources :platform_apps, only: [:index, :new, :create, :show, :edit, :update, :destroy]
       resources :platform_banners
       resources :ai_packages, only: [:index] do
+        get :usage_report, on: :collection
         post :renew, on: :member
         post :set_credits, on: :member
         get :ai_hub, on: :member

@@ -18,6 +18,7 @@ const IDLE_POLL_MS = 15000;
 const runs = ref([]);
 const stats = ref({ chunks: 0, pages: 0, sites: [] });
 const reindexQuota = ref({});
+const dailyLimit = ref({});
 const isRunning = ref(false);
 const isBusy = ref(false);
 const busyByOther = ref(false);
@@ -64,6 +65,7 @@ const reindexLabel = computed(() => {
   if (quota.tokens_used === undefined || quota.tokens_used === null) {
     return '';
   }
+  if (quota.free) return '';
   const key =
     quota.mode === 'credit'
       ? 'N8N_SETTINGS.RAG.PANEL.REINDEX_TOKENS_CREDIT'
@@ -88,6 +90,7 @@ const load = async () => {
     runs.value = data.runs;
     stats.value = data.stats;
     reindexQuota.value = data.reindex_quota || {};
+    dailyLimit.value = data.daily_limit || {};
     isRunning.value = data.running;
     isBusy.value = data.busy;
     busyByOther.value = data.busy_by_other;
@@ -143,6 +146,29 @@ onBeforeUnmount(stopPolling);
 
 <template>
   <div class="flex flex-col gap-4 p-4 mb-4 border rounded-xl border-n-weak">
+    <p
+      v-if="dailyLimit.reached"
+      class="p-3 mb-0 text-xs rounded-lg bg-n-amber-2 outline outline-1 outline-n-amber-6 text-n-amber-11"
+      role="alert"
+    >
+      {{
+        t('N8N_SETTINGS.REINDEX_COOLDOWN.DAILY_LIMIT_REACHED', {
+          used: dailyLimit.used,
+          limit: dailyLimit.limit,
+        })
+      }}
+    </p>
+    <p
+      v-else-if="dailyLimit.limit > 0"
+      class="p-3 mb-0 text-xs rounded-lg outline outline-1 outline-n-weak text-n-slate-12"
+    >
+      {{
+        t('N8N_SETTINGS.REINDEX_COOLDOWN.DAILY_REMAINING', {
+          remaining: Math.max(dailyLimit.limit - dailyLimit.used, 0),
+          limit: dailyLimit.limit,
+        })
+      }}
+    </p>
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div class="flex gap-8">
         <div>

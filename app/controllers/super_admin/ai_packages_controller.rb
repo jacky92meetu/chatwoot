@@ -19,6 +19,17 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     end
   end
 
+  def usage_report
+    @report = Ai::UsageCostReport.new(month: params[:month])
+    @month = @report.month_start.strftime('%Y-%m')
+    @price = params[:price].to_s.strip.presence&.to_f
+
+    respond_to do |format|
+      format.html
+      format.csv { send_data usage_report_csv, filename: "ai-usage-#{@month}.csv", type: 'text/csv' }
+    end
+  end
+
   def ai_hub
     @account = Account.find(params[:id])
     @row = N8n::PackageMonitor.new(Account.where(id: @account.id)).rows.first
@@ -51,7 +62,9 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   end
 
   def update_reindex_cooldown
-    render json: Ai::ReindexCooldown.update!(Account.find(params[:id]).id, params[:reindex_cooldown_minutes])
+    account_id = Account.find(params[:id]).id
+    Ai::ReindexCooldown.update_max_runs!(account_id, params[:reindex_max_runs_per_day]) if params.key?(:reindex_max_runs_per_day)
+    render json: Ai::ReindexCooldown.update!(account_id, params[:reindex_cooldown_minutes])
   rescue Ai::ReindexCooldown::InvalidError => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
@@ -207,5 +220,17 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     'started'
   rescue N8n::RagIndexer::Error, N8n::Limits::LimitError => e
     e.message
+  end
+
+  def usage_report_csv
+    require 'csv'
+    CSV.generate do |csv|
+      csv << ['Account ID', 'Account', 'Replies', 'Credits charged', 'LLM calls', 'Input tokens', 'Output tokens',
+              'Reply LLM cost USD', 'RAG index cost USD', 'Gap analysis cost USD', 'Total cost USD']
+      (@report.rows + [@report.totals]).each do |r|
+        csv << [r.account_id, r.account_name, r.replies, r.credits, r.llm_calls, r.input_tokens, r.output_tokens,
+                r.reply_cost.round(6), r.rag_cost.round(6), r.gap_cost.round(6), r.total_cost.round(6)]
+      end
+    end
   end
 end

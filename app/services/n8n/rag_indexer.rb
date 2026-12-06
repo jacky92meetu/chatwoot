@@ -57,6 +57,12 @@ class N8n::RagIndexer
       raise Error.new('An indexing run is already in progress for this account.', status: :conflict)
     end
 
+    daily = Ai::ReindexCooldown.daily_status(@account.id)
+    if daily[:reached]
+      raise Error.new("Daily re-index limit reached (#{daily[:used]} of #{daily[:limit]} runs in the last 24 hours).",
+                      status: :too_many_requests)
+    end
+
     last = N8nRagRun.where(account_id: @account.id).latest_first.first
     interval = Ai::ReindexCooldown.duration(@account.id)
     return unless last && last.started_at > interval.ago

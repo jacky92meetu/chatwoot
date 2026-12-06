@@ -1,5 +1,5 @@
 # Analyses one knowledge gap with Ai::GapAnalyzer and stores the suggested fix for admin review.
-# It never changes the knowledge base. Credits are charged here, only when the analysis produced a FAQ answer.
+# It never changes the knowledge base. Credits are charged here, only when the analysis produced a FAQ answer or a spoke draft.
 class Ai::GapAnalysisJob < ApplicationJob
   queue_as :low
   sidekiq_options timeout: 300
@@ -18,9 +18,11 @@ class Ai::GapAnalysisJob < ApplicationJob
     ensure_credits!(query, amount)
     query.update!(fix_status: 'analyzing')
     analysis = Ai::GapAnalyzer.new(query).call
-    charged = analysis['faq_answer'].to_s.strip.empty? ? 0 : charge!(query, amount)
+    usable = analysis['faq_answer'].to_s.strip.present? || analysis['spoke_draft'].present?
+    charged = usable ? charge!(query, amount) : 0
     query.update!(ai_analysis: analysis, fix_status: 'ready', analysed_at: Time.current,
-                  analysis_cost_usd: analysis['cost_usd'], fix_credits_charged: charged)
+                  analysis_cost_usd: query.analysis_cost_usd.to_f + analysis['cost_usd'].to_f,
+                  fix_credits_charged: query.fix_credits_charged + charged)
   rescue StandardError => e
     Rails.logger.warn("[Ai::GapAnalysisJob] gap=#{query_id} #{e.class}: #{e.message}")
     query&.update(fix_status: 'failed', ai_analysis: { 'error' => e.message.to_s.first(300) }, analysed_at: Time.current)

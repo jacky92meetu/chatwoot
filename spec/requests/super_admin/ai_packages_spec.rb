@@ -45,6 +45,19 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(response.body).to include('AI Packages', account.name, 'Renew now')
   end
 
+  it 'renders the usage & cost report and CSV for super admins' do
+    sign_in(super_admin, scope: :super_admin)
+    N8nAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.0123, created_at: Time.current)
+
+    get '/super_admin/ai_packages/usage_report', params: { price: 0.05 }
+    expect(response).to have_http_status(:success)
+    expect(response.body).to include('AI Usage', account.name, '$0.0123', 'Margin')
+
+    get '/super_admin/ai_packages/usage_report.csv'
+    expect(response.media_type).to eq('text/csv')
+    expect(response.body).to include('Total cost USD', account.name, 'Total')
+  end
+
   it 'returns the package monitor as JSON' do
     sign_in(super_admin, scope: :super_admin)
 
@@ -205,9 +218,9 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     end
 
     it 'saves the analysis settings' do
-      patch feature_url, params: { settings: { model: 'x/y', maxAutoPerDay: 7, hybridSearch: true } }, as: :json
+      patch feature_url, params: { settings: { model: 'x/y', maxAnalysesPerDay: 7, hybridSearch: true } }, as: :json
 
-      expect(response.parsed_body['settings']).to include('model' => 'x/y', 'maxAutoPerDay' => 7, 'hybridSearch' => true)
+      expect(response.parsed_body['settings']).to include('model' => 'x/y', 'maxAnalysesPerDay' => 7, 'hybridSearch' => true)
     end
 
     it 'rejects an invalid charge' do
@@ -228,6 +241,14 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
       patch url, params: { reindex_cooldown_minutes: 15 }, as: :json
       expect(response.parsed_body['reindex_cooldown_minutes']).to eq(15)
+    end
+
+    it 'saves the daily re-index run limit, defaulting to no limit' do
+      get url
+      expect(response.parsed_body['reindex_max_runs_per_day']).to eq(0)
+
+      patch url, params: { reindex_cooldown_minutes: 5, reindex_max_runs_per_day: 3 }, as: :json
+      expect(response.parsed_body['reindex_max_runs_per_day']).to eq(3)
     end
 
     it 'rejects an invalid value' do

@@ -1,12 +1,11 @@
 class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::BaseController
   before_action :check_admin_authorization?
-  before_action :fetch_query, only: [:update, :destroy, :analyze, :approve, :manual_fix, :reject]
-  before_action :ensure_fix_enabled, only: [:analyze, :analyze_all, :manual_fix]
+  before_action :fetch_query, only: [:update, :destroy, :analyze, :approve, :manual_fix, :reject, :approve_spoke, :test_spoke]
+  before_action :ensure_fix_enabled, only: [:analyze, :manual_fix, :approve_spoke, :test_spoke]
 
   PER_PAGE = 25
   # The approve charge is superadmin-only (see SuperAdmin::AiPackagesController#update_gap_feature).
   ACCOUNT_SETTING_KEYS = %w[autoFix].freeze
-  ANALYZE_ALL_LIMIT = 50
 
   def index
     scope = filtered_scope
@@ -15,7 +14,10 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     render json: {
       payload: serialize(records),
       meta: { count: scope.count, open_count: base_scope.where(status: 'open').count,
-              suggested_count: base_scope.where(fix_status: 'ready', status: 'open').count, page: page, per_page: PER_PAGE }
+              suggested_count: base_scope.where(fix_status: 'ready', status: 'open').count, page: page, per_page: PER_PAGE,
+              daily_analysis: N8nAiUnansweredQuery.daily_analysis_limit(Current.account.id),
+              fix_credits_total: base_scope.sum(:fix_credits_charged).to_i,
+              fix_credits_month: base_scope.where(analysed_at: Time.current.beginning_of_month..).sum(:fix_credits_charged).to_i }
     }
   end
 
@@ -30,17 +32,10 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
 
   def analyze
     return render json: { error: 'This gap type cannot be fixed with more knowledge-base content.' }, status: :unprocessable_entity unless @query.analyzable?
-    return render json: { error: 'An analysis is already running or approved.' }, status: :unprocessable_entity unless @query.queue_analysis!
+    return render json: { error: 'The daily limit of AI analyses has been reached.' }, status: :unprocessable_entity if @query.daily_analysis_cap_reached?
+    return render json: { error: 'An analysis is already running or approved.' }, status: :unprocessable_entity unless @query.queue_analysis!(data_url: params[:data_url])
 
     render json: serialize([@query.reload]).first
-  end
-
-  def analyze_all
-    candidates = base_scope.where(status: 'open', reason: N8nAiUnansweredQuery::ANALYZABLE_REASONS)
-                           .where(fix_status: [nil, 'failed']).where("outcome IS NULL OR outcome <> 'quota_blocked'")
-                           .latest_first.limit(ANALYZE_ALL_LIMIT * 2).to_a.uniq(&:question_normalized).first(ANALYZE_ALL_LIMIT)
-    queued = candidates.count(&:queue_analysis!)
-    render json: { queued: queued }
   end
 
   def approve
@@ -54,6 +49,19 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     Ai::GapFaqWriter.new(@query, user: Current.user, question: params[:question], answer: params[:answer], url: params[:url], manual: true).call
     render json: serialize([@query.reload]).first
   rescue Ai::GapFaqWriter::Error => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def approve_spoke
+    Ai::GapSpokeWriter.new(@query, user: Current.user, draft: spoke_params).call
+    render json: serialize([@query.reload]).first
+  rescue Ai::GapSpokeWriter::Error => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def test_spoke
+    render json: Ai::GapSpokeTester.new(@query, draft: spoke_params).call
+  rescue Ai::GapSpokeTester::Error => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
@@ -82,6 +90,10 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
   end
 
   private
+
+  def spoke_params
+    params.permit(:name, :description, :url, :ai_output_instruction).to_h
+  end
 
   def ensure_fix_enabled
     return if Ai::GapFeature.fix_enabled?(Current.account.id)
@@ -119,9 +131,10 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     records.map do |record|
       record.as_json(only: %i[id origin conversation_id inbox_id question reason outcome intent route source model attempts
                               context_count rag_sources handoff_requested status resolved_at created_at fix_status
-                              ai_analysis analysed_at fix_approved_at fix_credits_charged fix_auto])
+                              ai_analysis analysed_at fix_approved_at fix_credits_charged fix_auto fix_analysis_count])
             .merge('occurrences' => occurrences.fetch(record.question_normalized, 1),
                    'analyzable' => record.analyzable?,
+                   'can_analyse' => record.analysis_allowed?,
                    'ai_analysis' => record.ai_analysis.to_h.except('cost_usd'))
     end
   end

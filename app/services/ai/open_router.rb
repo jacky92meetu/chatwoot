@@ -15,12 +15,13 @@ module Ai
 
     # routing (OpenRouter only): 'floor'/'nitro' append the model variant suffix, 'flex' sends
     # service_tier: flex on chat requests. nil/'default' leaves requests untouched.
-    def initialize(api_key: nil, base_url: nil, debug: false, account_id: nil, routing: nil)
+    def initialize(api_key: nil, base_url: nil, debug: false, account_id: nil, routing: nil, role: nil)
       @routing = routing.to_s
       @api_key = api_key.presence || ENV.fetch('OPENROUTER_API_KEY')
       @base_url = (base_url.presence || ENV.fetch('OPENROUTER_BASE_URL', DEFAULT_BASE_URL)).to_s.sub(%r{/+\z}, '')
       @debug = debug
       @account_id = account_id
+      @role = role
     end
 
     def chat(body)
@@ -47,6 +48,7 @@ module Ai
 
       data = JSON.parse(response.body)
       log_usage(path, body, data) if @debug
+      record_usage(path, body, data)
       data
     end
 
@@ -65,6 +67,21 @@ module Ai
     def with_variant(model)
       model = model.to_s
       model.include?(':') ? model : "#{model}:#{@routing}"
+    end
+
+    # Persists usage for the superadmin cost report; must never break the AI call itself.
+    def record_usage(path, body, data)
+      usage = data['usage'] || {}
+      N8nAiLlmUsage.create!(
+        account_id: @account_id, role: @role, kind: path.include?('embedding') ? 'embeddings' : 'chat',
+        model: (data['model'].presence || body[:model] || body['model']).to_s.presence,
+        input_tokens: usage['prompt_tokens'].to_i, output_tokens: usage['completion_tokens'].to_i,
+        cached_tokens: usage.dig('prompt_tokens_details', 'cached_tokens').to_i,
+        reasoning_tokens: usage.dig('completion_tokens_details', 'reasoning_tokens').to_i,
+        cost_usd: usage['cost'], created_at: Time.current
+      )
+    rescue StandardError => e
+      Rails.logger.warn("[Ai::LLM] usage not recorded: #{e.message}")
     end
 
     # Logs model + token/cost usage when the account's is_debug setting is enabled.

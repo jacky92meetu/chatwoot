@@ -16,7 +16,7 @@ class Ai::LlmClients
       base_url = entry['base_url'].presence || (openrouter ? default[:base_url] : nil)
       base_url ||= OPENAI_BASE_URL if provider == 'openai'
       Ai::OpenRouter.new(api_key: api_key, base_url: base_url, debug: debug, account_id: account_id,
-                         routing: openrouter ? entry['routing'] : nil)
+                         routing: openrouter ? entry['routing'] : nil, role: role.to_s)
     end
   end
 end

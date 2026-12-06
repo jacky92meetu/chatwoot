@@ -24,7 +24,7 @@ const findRow = name =>
 
 const settingValue = row => {
   const config = row?.value ?? row?.default_value;
-  return config && typeof config === 'object' ? config.value ?? '' : '';
+  return config && typeof config === 'object' ? (config.value ?? '') : '';
 };
 
 const load = async () => {
@@ -101,11 +101,7 @@ const clear = async () => {
     const keyRow = findRow(KEY_NAME);
     const urlRow = findRow(URL_NAME);
     if (keyRow) {
-      await upsert(
-        KEY_NAME,
-        'Per-account OpenRouter API key (BYOK)',
-        ''
-      );
+      await upsert(KEY_NAME, 'Per-account OpenRouter API key (BYOK)', '');
     }
     if (urlRow) {
       await upsert(URL_NAME, 'Per-account OpenRouter base URL', '');

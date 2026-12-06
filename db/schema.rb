@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_22_000000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_24_000000) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1325,6 +1325,20 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_22_000000) do
     t.index ["account_id"], name: "index_n8n_ai_intent_rules_on_account_id"
   end
 
+  create_table "n8n_ai_llm_usages", force: :cascade do |t|
+    t.bigint "account_id"
+    t.string "role"
+    t.string "kind", default: "chat", null: false
+    t.string "model"
+    t.bigint "input_tokens", default: 0, null: false
+    t.bigint "output_tokens", default: 0, null: false
+    t.bigint "cached_tokens", default: 0, null: false
+    t.bigint "reasoning_tokens", default: 0, null: false
+    t.decimal "cost_usd", precision: 12, scale: 8
+    t.datetime "created_at", null: false
+    t.index ["account_id", "created_at"], name: "index_n8n_ai_llm_usages_on_account_created"
+  end
+
   create_table "n8n_ai_package_renewals", force: :cascade do |t|
     t.bigint "account_id", null: false
     t.bigint "actor_id"
@@ -1380,6 +1394,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_22_000000) do
     t.bigint "fix_approved_by_id"
     t.integer "fix_credits_charged", default: 0, null: false
     t.string "origin", default: "conversation", null: false
+    t.integer "fix_analysis_count", default: 0, null: false
     t.index ["account_id", "created_at"], name: "index_n8n_ai_unanswered_on_account_created"
     t.index ["account_id", "fix_status"], name: "index_n8n_ai_unanswered_on_account_fix_status"
     t.index ["account_id", "origin"], name: "index_n8n_ai_unanswered_on_account_origin"

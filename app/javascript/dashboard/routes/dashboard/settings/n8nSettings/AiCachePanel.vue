@@ -123,10 +123,12 @@ onMounted(load);
       />
     </div>
     <p class="mt-2 mb-0 text-xs text-n-slate-11">
-      {{ t('N8N_SETTINGS.AI_CACHE.ENTRIES', {
+      {{
+        t('N8N_SETTINGS.AI_CACHE.ENTRIES', {
           count: entries,
           size: formatSize(sizeBytes),
-        }) }}
+        })
+      }}
     </p>
   </div>
 </template>

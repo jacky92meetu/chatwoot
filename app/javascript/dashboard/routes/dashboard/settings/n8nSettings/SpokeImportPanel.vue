@@ -13,7 +13,12 @@ const isLoading = ref(false);
 const isSaving = ref(false);
 const showForm = ref(false);
 const syncingId = ref(null);
-const form = reactive({ name: '', url: '', spec_type: 'openapi', is_active: true });
+const form = reactive({
+  name: '',
+  url: '',
+  spec_type: 'openapi',
+  is_active: true,
+});
 
 const load = async () => {
   isLoading.value = true;
@@ -75,7 +80,12 @@ const sync = async row => {
 
 const remove = async row => {
   // eslint-disable-next-line no-alert
-  if (!window.confirm(t('N8N_SETTINGS.IMPORTS.DELETE_CONFIRM', { name: row.name }))) return;
+  if (
+    !window.confirm(
+      t('N8N_SETTINGS.IMPORTS.DELETE_CONFIRM', { name: row.name })
+    )
+  )
+    return;
   try {
     await n8nSpokeImportsAPI.delete(row.id);
     await load();
@@ -134,12 +144,27 @@ onMounted(load);
         </div>
       </label>
       <div class="flex items-end justify-end gap-2">
-        <Button type="button" faded slate size="sm" :label="t('N8N_SETTINGS.FORM.CANCEL')" @click="resetForm" />
-        <Button type="submit" size="sm" :is-loading="isSaving" :label="t('N8N_SETTINGS.IMPORTS.SAVE')" />
+        <Button
+          type="button"
+          faded
+          slate
+          size="sm"
+          :label="t('N8N_SETTINGS.FORM.CANCEL')"
+          @click="resetForm"
+        />
+        <Button
+          type="submit"
+          size="sm"
+          :is-loading="isSaving"
+          :label="t('N8N_SETTINGS.IMPORTS.SAVE')"
+        />
       </div>
     </form>
 
-    <p v-if="!isLoading && !rows.length" class="mt-3 mb-0 text-xs text-n-slate-11">
+    <p
+      v-if="!isLoading && !rows.length"
+      class="mt-3 mb-0 text-xs text-n-slate-11"
+    >
       {{ t('N8N_SETTINGS.IMPORTS.EMPTY') }}
     </p>
     <ul v-else class="flex flex-col gap-2 pl-0 mt-3 mb-0 list-none">
@@ -151,14 +176,20 @@ onMounted(load);
         <div class="min-w-0">
           <p class="mb-1 font-medium text-n-slate-12">
             {{ row.name }}
-            <span class="px-1.5 py-0.5 text-xs rounded bg-n-alpha-2 text-n-slate-11">
+            <span
+              class="px-1.5 py-0.5 text-xs rounded bg-n-alpha-2 text-n-slate-11"
+            >
               {{ row.spec_type }}
             </span>
           </p>
           <p class="mb-1 text-xs break-all text-n-slate-11">{{ row.url }}</p>
           <p class="mb-0 text-xs text-n-slate-11">
             {{ row.spoke_count }} APIs ·
-            {{ row.last_synced_at ? new Date(row.last_synced_at).toLocaleString() : t('N8N_SETTINGS.IMPORTS.NEVER') }}
+            {{
+              row.last_synced_at
+                ? new Date(row.last_synced_at).toLocaleString()
+                : t('N8N_SETTINGS.IMPORTS.NEVER')
+            }}
           </p>
           <p v-if="row.last_error" class="mt-1 mb-0 text-xs text-n-ruby-11">
             {{ row.last_error }}

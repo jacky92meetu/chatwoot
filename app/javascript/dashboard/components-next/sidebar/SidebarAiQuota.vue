@@ -67,6 +67,7 @@ const tooltip = computed(() => {
     );
   } else if (
     ragQuota.value &&
+    !ragQuota.value.free &&
     ragQuota.value.tokens_used !== undefined &&
     ragQuota.value.tokens_used !== null
   ) {
@@ -79,6 +80,21 @@ const tooltip = computed(() => {
         tokens: formatNumber(ragQuota.value.tokens_used),
         credits: formatNumber(ragQuota.value.credits_used),
         per: formatNumber(ragQuota.value.tokens_per_credit),
+      })
+    );
+  }
+  if (!isCreditMode.value && quota.value.used !== null) {
+    const gapCredits = Number(quota.value.gap_fix_credits_used || 0);
+    parts.push(
+      t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_CHARGED', {
+        replies: formatNumber(Math.max(quota.value.used - gapCredits, 0)),
+        gap: formatNumber(gapCredits),
+      })
+    );
+  } else if (quota.value.gap_fix_credits_used > 0) {
+    parts.push(
+      t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_GAP_FIX', {
+        credits: formatNumber(quota.value.gap_fix_credits_used),
       })
     );
   }

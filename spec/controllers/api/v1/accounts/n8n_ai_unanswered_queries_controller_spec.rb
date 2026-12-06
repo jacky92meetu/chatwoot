@@ -25,6 +25,25 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
     expect(response.parsed_body.dig('meta', 'open_count')).to eq(1)
   end
 
+  it 'returns the gap fix credits charged this month and in total' do
+    record.update!(fix_credits_charged: 2, analysed_at: Time.current)
+    create_other = record.dup.tap { |r| r.assign_attributes(fix_credits_charged: 3, analysed_at: 2.months.ago) }
+    create_other.save!
+
+    get "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries", headers: admin.create_new_auth_token
+
+    expect(response.parsed_body['meta']).to include('fix_credits_month' => 2, 'fix_credits_total' => 5)
+  end
+
+  it 'reports the daily AI analysis limit in the index meta' do
+    Ai::GapSettings.update!(account.id, 'maxAnalysesPerDay' => 1)
+    record.update!(fix_queued_at: 1.hour.ago)
+
+    get "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries", headers: admin.create_new_auth_token
+
+    expect(response.parsed_body.dig('meta', 'daily_analysis')).to include('limit' => 1, 'used' => 1, 'reached' => true)
+  end
+
   it 'filters by status' do
     record.update!(status: 'resolved')
 
@@ -170,24 +189,15 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
       expect(record.reload.fix_status).to eq('ready')
     end
 
-    it 'allows only one AI analysis per gap, except a retry after a failure' do
-      record.update!(reason: 'model_no_answer', fix_status: 'rejected')
+    it 'enforces the per-question analysis cap, except a retry after a failure' do
+      Ai::GapSettings.update!(account.id, 'maxAnalysesPerQuestion' => 1)
+      record.update!(reason: 'model_no_answer', fix_status: 'rejected', fix_analysis_count: 1)
       post "#{base_url}/#{record.id}/analyze", headers: admin.create_new_auth_token
       expect(response).to have_http_status(:unprocessable_entity)
 
       record.update!(fix_status: 'failed')
       post "#{base_url}/#{record.id}/analyze", headers: admin.create_new_auth_token
       expect(response).to have_http_status(:ok)
-    end
-
-    it 'queues one analysis per distinct open question with analyze_all' do
-      record.update!(reason: 'model_no_answer')
-      N8nAiUnansweredQuery.create!(account: account, question: 'what is ron?', question_normalized: 'what is ron?',
-                                   reason: 'no_context')
-
-      post "#{base_url}/analyze_all", headers: admin.create_new_auth_token
-
-      expect(response.parsed_body['queued']).to eq(1)
     end
   end
 end

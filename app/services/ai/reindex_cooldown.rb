@@ -3,6 +3,8 @@
 class Ai::ReindexCooldown
   NAME = 'ragReindexCooldownMinutes'.freeze
   DEFAULT_MINUTES = 5
+  MAX_RUNS_NAME = 'ragReindexMaxRunsPerDay'.freeze
+  MAX_RUNS_LIMIT = 1000
   MAX_MINUTES = 1440
 
   class InvalidError < StandardError; end
@@ -19,7 +21,31 @@ class Ai::ReindexCooldown
     end
 
     def payload(account_id)
-      { reindex_cooldown_minutes: minutes(account_id) }
+      { reindex_cooldown_minutes: minutes(account_id), reindex_max_runs_per_day: max_runs_per_day(account_id),
+        reindex_daily: daily_status(account_id) }
+    end
+
+    # Re-index runs allowed in a rolling 24 hours. 0 means no limit.
+    def max_runs_per_day(account_id)
+      row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: MAX_RUNS_NAME, is_active: true)
+      value = row && (row.value.presence || row.default_value).to_h['value']
+      value.to_s.match?(/\A\d+\z/) ? value.to_i.clamp(0, MAX_RUNS_LIMIT) : 0
+    end
+
+    def daily_status(account_id)
+      limit = max_runs_per_day(account_id)
+      used = limit.positive? ? N8nRagRun.where(account_id: account_id).where('started_at >= ?', 1.day.ago).count : 0
+      { limit: limit, used: used, reached: limit.positive? && used >= limit }
+    end
+
+    def update_max_runs!(account_id, value)
+      unless value.to_s.match?(/\A\d{1,4}\z/) && value.to_i <= MAX_RUNS_LIMIT
+        raise InvalidError, "Daily re-index limit must be a whole number from 0 to #{MAX_RUNS_LIMIT}"
+      end
+
+      row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: MAX_RUNS_NAME)
+      config = { 'name' => MAX_RUNS_NAME, 'type' => 'setting', 'value' => value.to_i }
+      row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
     end
 
     def update!(account_id, value)

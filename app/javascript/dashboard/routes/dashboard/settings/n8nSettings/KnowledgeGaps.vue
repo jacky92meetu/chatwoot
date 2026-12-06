@@ -34,7 +34,20 @@ const reviewQuestion = ref('');
 const reviewAnswer = ref('');
 const reviewUrl = ref('');
 const isReviewBusy = ref(false);
-const isAnalyzingAll = ref(false);
+const dataUrl = ref('');
+const analyseRecord = ref(null);
+const spokeForm = ref({
+  name: '',
+  description: '',
+  url: '',
+  ai_output_instruction: '',
+});
+const spokeTest = ref(null);
+const isTestingSpoke = ref(false);
+
+const isSpokeReview = computed(
+  () => !isManualReview.value && !!reviewRecord.value?.ai_analysis?.spoke_draft
+);
 let pollTimer = null;
 
 const hasMore = computed(() => (meta.value.count || 0) > records.value.length);
@@ -95,11 +108,7 @@ const fixStatusClass = status =>
 const isFixBusy = record => ['queued', 'analyzing'].includes(record.fix_status);
 
 const showAnalyse = record =>
-  record.status === 'open' &&
-  record.analyzable &&
-  !['queued', 'analyzing', 'ready', 'approved', 'rejected'].includes(
-    record.fix_status
-  );
+  record.status === 'open' && record.analyzable && record.can_analyse;
 
 const apiError = error =>
   error?.response?.data?.error || t('N8N_SETTINGS.KNOWLEDGE_GAPS.UPDATE_ERROR');
@@ -244,30 +253,22 @@ const saveSettings = async changes => {
 
 const toggleAutoFix = event => saveSettings({ autoFix: event.target.checked });
 
-const analyse = async record => {
+const openAnalyse = record => {
+  dataUrl.value = '';
+  analyseRecord.value = record;
+};
+
+const analyse = async () => {
+  const record = analyseRecord.value;
+  analyseRecord.value = null;
   updatingId.value = record.id;
   try {
-    await n8nAiUnansweredQueriesAPI.analyze(record.id);
+    await n8nAiUnansweredQueriesAPI.analyze(record.id, dataUrl.value.trim());
     await refresh();
   } catch (error) {
     useAlert(apiError(error));
   } finally {
     updatingId.value = null;
-  }
-};
-
-const analyseAll = async () => {
-  isAnalyzingAll.value = true;
-  try {
-    const { data } = await n8nAiUnansweredQueriesAPI.analyzeAll();
-    useAlert(
-      t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.QUEUED_COUNT', { count: data.queued })
-    );
-    await refresh();
-  } catch (error) {
-    useAlert(apiError(error));
-  } finally {
-    isAnalyzingAll.value = false;
   }
 };
 
@@ -277,6 +278,16 @@ const openReview = record => {
   reviewQuestion.value = record.ai_analysis?.faq_question || record.question;
   reviewAnswer.value = record.ai_analysis?.faq_answer || '';
   reviewUrl.value = '';
+  spokeTest.value = null;
+  const draft = record.ai_analysis?.spoke_draft;
+  if (draft) {
+    spokeForm.value = {
+      name: draft.name || '',
+      description: draft.description || '',
+      url: draft.url || '',
+      ai_output_instruction: draft.ai_output_instruction || '',
+    };
+  }
 };
 
 const openManualFix = record => {
@@ -293,6 +304,39 @@ const showManualFix = record =>
 
 const closeReview = () => {
   reviewRecord.value = null;
+};
+
+const testSpoke = async () => {
+  isTestingSpoke.value = true;
+  spokeTest.value = null;
+  try {
+    const { data } = await n8nAiUnansweredQueriesAPI.testSpoke(
+      reviewRecord.value.id,
+      spokeForm.value
+    );
+    spokeTest.value = data;
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    isTestingSpoke.value = false;
+  }
+};
+
+const approveSpoke = async () => {
+  isReviewBusy.value = true;
+  try {
+    await n8nAiUnansweredQueriesAPI.approveSpoke(
+      reviewRecord.value.id,
+      spokeForm.value
+    );
+    useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.CREATED_ALERT'));
+    closeReview();
+    await refresh();
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    isReviewBusy.value = false;
+  }
 };
 
 const approveFix = async () => {
@@ -365,6 +409,31 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             }}
           </span>
         </template>
+        <template #meta>
+          <span
+            v-if="feature.gap_fix_enabled && meta.daily_analysis?.limit > 0"
+            class="mr-3 text-body-main"
+            :class="meta.daily_analysis.reached ? 'text-n-amber-11' : ''"
+          >
+            {{
+              t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_REMAINING', {
+                remaining: Math.max(
+                  meta.daily_analysis.limit - meta.daily_analysis.used,
+                  0
+                ),
+                limit: meta.daily_analysis.limit,
+              })
+            }}
+          </span>
+          <span v-if="feature.gap_fix_enabled" class="text-body-main">
+            {{
+              t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.CREDITS_SUMMARY', {
+                month: meta.fix_credits_month || 0,
+                total: meta.fix_credits_total || 0,
+              })
+            }}
+          </span>
+        </template>
         <template #actions>
           <label
             v-if="feature.gap_fix_enabled && feature.gap_auto_fix_enabled"
@@ -379,16 +448,6 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             />
             {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.AUTO_FIX') }}
           </label>
-          <Button
-            v-if="feature.gap_fix_enabled"
-            faded
-            slate
-            sm
-            icon="i-lucide-sparkles"
-            :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE_ALL')"
-            :is-loading="isAnalyzingAll"
-            @click="analyseAll"
-          />
           <label class="flex items-center gap-2 text-xs text-n-slate-11">
             {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.STATUS_FILTER') }}
             <select
@@ -433,6 +492,18 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
         class="p-3 mb-4 text-xs rounded-lg outline outline-1 outline-n-weak text-n-slate-11"
       >
         {{ t('N8N_SETTINGS.GAP_FEATURE.DISABLED_NOTICE') }}
+      </p>
+      <p
+        v-if="feature.gap_fix_enabled && meta.daily_analysis?.reached"
+        class="p-3 mb-4 text-xs rounded-lg bg-n-amber-2 outline outline-1 outline-n-amber-6 text-n-amber-11"
+        role="alert"
+      >
+        {{
+          t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_LIMIT_REACHED', {
+            used: meta.daily_analysis.used,
+            limit: meta.daily_analysis.limit,
+          })
+        }}
       </p>
       <BaseTable
         :headers="headers"
@@ -509,9 +580,19 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                 :class="fixStatusClass(record.fix_status)"
               >
                 {{ fixStatusLabel(record.fix_status) }}
+                <template v-if="record.fix_credits_charged">
+                  ·
+                  {{
+                    t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ROW_CREDITS', {
+                      count: record.fix_credits_charged,
+                    })
+                  }}
+                </template>
               </span>
               <p
-                v-if="record.fix_status === 'failed' && record.ai_analysis?.error"
+                v-if="
+                  record.fix_status === 'failed' && record.ai_analysis?.error
+                "
                 class="mt-1 mb-0 text-xs text-n-ruby-11 [overflow-wrap:anywhere]"
               >
                 {{ record.ai_analysis.error }}
@@ -533,18 +614,22 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                   slate
                   sm
                   :is-loading="updatingId === record.id"
-                  @click="analyse(record)"
+                  @click="openAnalyse(record)"
                 />
                 <Button
                   v-if="showManualFix(record) && feature.gap_fix_enabled"
-                  v-tooltip.top="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MANUAL_FIX')"
+                  v-tooltip.top="
+                    t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MANUAL_FIX')
+                  "
                   icon="i-lucide-pencil-line"
                   slate
                   sm
                   @click="openManualFix(record)"
                 />
                 <Button
-                  v-if="record.fix_status === 'ready' && feature.gap_fix_enabled"
+                  v-if="
+                    record.fix_status === 'ready' && feature.gap_fix_enabled
+                  "
                   v-tooltip.top="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REVIEW')"
                   icon="i-lucide-clipboard-check"
                   blue
@@ -611,6 +696,41 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
     </template>
   </SettingsLayout>
 
+  <woot-modal :show="!!analyseRecord" :on-close="() => (analyseRecord = null)">
+    <div v-if="analyseRecord" class="flex flex-col gap-3 p-6">
+      <h3 class="mb-0 text-lg font-medium text-n-slate-12">
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE') }}
+      </h3>
+      <p class="mb-0 text-sm font-medium text-n-slate-11">
+        {{ analyseRecord.question }}
+      </p>
+      <label class="text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DATA_URL') }}
+        <input
+          v-model="dataUrl"
+          type="url"
+          placeholder="https://example.com/data.json"
+        />
+      </label>
+      <p class="mb-0 text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DATA_URL_HELP') }}
+      </p>
+      <div class="flex justify-end gap-2">
+        <Button
+          faded
+          slate
+          :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.CANCEL')"
+          @click="analyseRecord = null"
+        />
+        <Button
+          icon="i-lucide-sparkles"
+          :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE')"
+          @click="analyse"
+        />
+      </div>
+    </div>
+  </woot-modal>
+
   <woot-modal :show="!!reviewRecord" :on-close="closeReview">
     <div v-if="reviewRecord" class="flex flex-col gap-3 p-6">
       <h3 class="mb-0 text-lg font-medium text-n-slate-12">
@@ -646,15 +766,59 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
           {{ reviewRecord.ai_analysis.admin_notes }}
         </p>
       </div>
-      <label class="text-xs text-n-slate-11">
+      <template v-if="isSpokeReview">
+        <p class="mb-0 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.INTRO') }}
+        </p>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.NAME') }}
+          <input v-model="spokeForm.name" type="text" />
+        </label>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DESCRIPTION') }}
+          <textarea v-model="spokeForm.description" rows="3" />
+        </label>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.URL') }}
+          <input v-model="spokeForm.url" type="text" />
+        </label>
+        <p
+          v-if="reviewRecord.ai_analysis.spoke_draft.payload_warning"
+          class="mb-0 text-xs text-n-amber-11"
+        >
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.SIZE_WARNING') }}
+        </p>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.OUTPUT') }}
+          <textarea v-model="spokeForm.ai_output_instruction" rows="5" />
+        </label>
+        <div class="flex items-center gap-2">
+          <Button
+            faded
+            slate
+            sm
+            :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.TEST')"
+            :is-loading="isTestingSpoke"
+            @click="testSpoke"
+          />
+          <span class="text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.TEST_NOTICE') }}
+          </span>
+        </div>
+        <pre
+          v-if="spokeTest"
+          class="p-3 mb-0 text-xs whitespace-pre-wrap rounded-lg bg-n-alpha-black2 text-n-slate-12"
+          >{{ spokeTest.reply }}</pre>
+      </template>
+      <label v-if="!isSpokeReview" class="text-xs text-n-slate-11">
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_QUESTION') }}
         <input v-model="reviewQuestion" type="text" />
       </label>
-      <label class="text-xs text-n-slate-11">
+      <label v-if="!isSpokeReview" class="text-xs text-n-slate-11">
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_ANSWER') }}
         <textarea v-model="reviewAnswer" rows="6" />
       </label>
-      <label class="text-xs text-n-slate-11">
+      <label v-if="!isSpokeReview" class="text-xs text-n-slate-11">
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.URL_LABEL') }}
         <input
           v-model="reviewUrl"
@@ -662,16 +826,24 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
           :placeholder="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.URL_PLACEHOLDER')"
         />
       </label>
-      <p v-if="reviewUrl.trim()" class="mb-0 text-xs text-n-slate-11">
+      <p
+        v-if="!isSpokeReview && reviewUrl.trim()"
+        class="mb-0 text-xs text-n-slate-11"
+      >
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.URL_NOTICE') }}
       </p>
       <p
-        v-if="!isManualReview && !reviewAnswer.trim() && !reviewUrl.trim()"
+        v-if="
+          !isManualReview &&
+          !isSpokeReview &&
+          !reviewAnswer.trim() &&
+          !reviewUrl.trim()
+        "
         class="mb-0 text-xs text-n-amber-11"
       >
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.NO_DRAFT') }}
       </p>
-      <p class="mb-0 text-xs text-n-slate-11">
+      <p v-if="!isSpokeReview" class="mb-0 text-xs text-n-slate-11">
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FREE_NOTICE') }}
       </p>
       <div class="flex justify-end gap-2">
@@ -687,11 +859,17 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
           :label="
             isManualReview
               ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MANUAL_SAVE')
-              : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVE')
+              : isSpokeReview
+                ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.APPROVE')
+                : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVE')
           "
           :is-loading="isReviewBusy"
-          :disabled="!reviewAnswer.trim() && !reviewUrl.trim()"
-          @click="approveFix"
+          :disabled="
+            isSpokeReview
+              ? !spokeForm.name.trim() || !spokeForm.url.trim()
+              : !reviewAnswer.trim() && !reviewUrl.trim()
+          "
+          @click="isSpokeReview ? approveSpoke() : approveFix()"
         />
       </div>
     </div>

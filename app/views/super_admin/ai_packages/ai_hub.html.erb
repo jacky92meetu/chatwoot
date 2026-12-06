@@ -17,8 +17,10 @@
 <section class="main-content__body">
   <% quota = @row.ai_quota %>
   <% rag = @row.rag_quota %>
+  <% gap_daily = N8nAiUnansweredQuery.daily_analysis_limit(@row.account.id) %>
+  <% reindex_daily = Ai::ReindexCooldown.daily_status(@row.account.id) %>
 
-  <div class="grid grid-cols-1 gap-3 pb-6 md:grid-cols-3">
+  <div class="grid grid-cols-1 gap-3 pb-6 md:grid-cols-4">
     <div class="p-3 border border-slate-200 rounded">
       <div class="text-xs uppercase text-slate-500">Package mode</div>
       <div class="text-lg"><%= @row.credit_mode? ? 'Credit' : 'Cycle' %></div>
@@ -32,13 +34,37 @@
           <%= quota[:used].to_i %> / <%= quota[:limit] || '∞' %> used
         <% end %>
       </div>
+      <% unless @row.credit_mode? %>
+        <div class="text-xs text-slate-500">
+          <%= @row.reply_credits_used %> for AI replies · <%= @row.gap_fix_credits_used %> for gap fixes
+        </div>
+      <% end %>
+    </div>
+    <div class="p-3 border border-slate-200 rounded">
+      <div class="text-xs uppercase text-slate-500">Knowledge gap fix</div>
+      <div class="text-lg"><%= @row.gap_fix_credits_used %> <%= @row.credit_mode? ? 'credits' : 'AI replies' %> charged</div>
+      <div class="text-xs text-slate-500"><%= @row.credit_mode? ? 'this month' : 'this period' %></div>
+      <% if gap_daily[:limit].positive? %>
+        <div class="text-xs <%= gap_daily[:reached] ? 'text-amber-700' : 'text-slate-500' %>">
+          <%= [gap_daily[:limit] - gap_daily[:used], 0].max %> of <%= gap_daily[:limit] %> analyses left today
+        </div>
+      <% end %>
     </div>
     <div class="p-3 border border-slate-200 rounded">
       <div class="text-xs uppercase text-slate-500">RAG embedding</div>
       <div class="text-lg"><%= rag[:tokens_used].to_i %> tokens</div>
+      <% if reindex_daily[:limit].positive? %>
+        <div class="text-xs <%= reindex_daily[:reached] ? 'text-amber-700' : 'text-slate-500' %>">
+          <%= [reindex_daily[:limit] - reindex_daily[:used], 0].max %> of <%= reindex_daily[:limit] %> re-index runs left today
+        </div>
+      <% end %>
       <div class="text-xs text-slate-500">
-        <%= rag[:credits_used].to_i %> <%= @row.credit_mode? ? 'credits' : 'AI replies' %> used
-        · <%= rag[:pending_tokens].to_i %> / <%= rag[:tokens_per_credit].to_i %> toward next
+        <% if rag[:free] %>
+          Not charged
+        <% else %>
+          <%= rag[:credits_used].to_i %> <%= @row.credit_mode? ? 'credits' : 'AI replies' %> used
+          · <%= rag[:pending_tokens].to_i %> / <%= rag[:tokens_per_credit].to_i %> toward next
+        <% end %>
       </div>
     </div>
   </div>

@@ -346,14 +346,14 @@ onMounted(fetchRecords);
 
       <div
         v-if="isSpokeConfigs"
-        class="flex flex-wrap items-end gap-3 p-4 mb-4 border rounded-xl border-n-weak"
+        class="grid grid-cols-1 gap-3 p-4 mb-4 border sm:grid-cols-2 rounded-xl border-n-weak"
       >
-        <label class="flex flex-col gap-1 text-xs text-n-slate-11">
+        <label class="flex flex-col min-w-0 gap-1 text-xs text-n-slate-11">
           {{ t('N8N_SETTINGS.FIELDS.SOURCE') }}
           <div class="relative">
             <select
               v-model="spokeSourceFilter"
-              class="appearance-none w-full pl-3 py-2 pr-9 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+              class="block w-full min-w-0 py-2 pl-3 m-0 text-sm truncate rounded-lg appearance-none pr-9 outline outline-1 outline-n-weak bg-n-alpha-black2"
             >
               <option value="all">
                 {{ t('N8N_SETTINGS.SPOKE_CONFIGS.ALL_SOURCES') }}
@@ -366,16 +366,16 @@ onMounted(fetchRecords);
               </option>
             </select>
             <span
-              class="absolute inset-y-0 my-auto pointer-events-none right-3 i-lucide-chevron-down size-4 text-n-slate-11"
+              class="absolute -translate-y-1/2 pointer-events-none right-3 top-1/2 i-lucide-chevron-down size-4 text-n-slate-11"
             />
           </div>
         </label>
-        <label class="flex flex-col gap-1 text-xs text-n-slate-11">
+        <label class="flex flex-col min-w-0 gap-1 text-xs text-n-slate-11">
           {{ t('N8N_SETTINGS.SPOKE_CONFIGS.IMPORT') }}
           <div class="relative">
             <select
               v-model="spokeImportFilter"
-              class="appearance-none w-full pl-3 py-2 pr-9 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+              class="block w-full min-w-0 py-2 pl-3 m-0 text-sm truncate rounded-lg appearance-none pr-9 outline outline-1 outline-n-weak bg-n-alpha-black2"
             >
               <option value="all">
                 {{ t('N8N_SETTINGS.SPOKE_CONFIGS.ALL_IMPORTS') }}
@@ -389,7 +389,7 @@ onMounted(fetchRecords);
               </option>
             </select>
             <span
-              class="absolute inset-y-0 my-auto pointer-events-none right-3 i-lucide-chevron-down size-4 text-n-slate-11"
+              class="absolute -translate-y-1/2 pointer-events-none right-3 top-1/2 i-lucide-chevron-down size-4 text-n-slate-11"
             />
           </div>
         </label>

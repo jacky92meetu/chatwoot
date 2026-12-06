@@ -11,9 +11,9 @@ RSpec.describe Ai::GapSettings do
   end
 
   it 'persists sanitized values and treats a blank charge as free' do
-    described_class.update!(account.id, 'autoFix' => 'true', 'approveChargeCredits' => '3', 'maxAutoPerDay' => 5000)
+    described_class.update!(account.id, 'autoFix' => 'true', 'approveChargeCredits' => '3', 'maxAnalysesPerDay' => 50000)
 
-    expect(described_class.for(account.id)).to include('autoFix' => true, 'approveChargeCredits' => 3, 'maxAutoPerDay' => 1000)
+    expect(described_class.for(account.id)).to include('autoFix' => true, 'approveChargeCredits' => 3, 'maxAnalysesPerDay' => 10_000)
 
     described_class.update!(account.id, 'approveChargeCredits' => '')
     expect(described_class.charge_credits(described_class.for(account.id))).to eq(0)

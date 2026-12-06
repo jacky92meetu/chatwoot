@@ -10,7 +10,8 @@ module Ai
       'deepModel' => '',
       'approveChargeCredits' => 0,
       'hybridSearch' => false,
-      'maxAutoPerDay' => 50
+      'maxAnalysesPerDay' => 0,
+      'maxAnalysesPerQuestion' => 0
     }.freeze
 
     class << self
@@ -51,7 +52,8 @@ module Ai
           'deepModel' => values['deepModel'].to_s.strip.first(120),
           'approveChargeCredits' => charge_credits(values),
           'hybridSearch' => bool(values['hybridSearch']),
-          'maxAutoPerDay' => values['maxAutoPerDay'].to_i.clamp(1, 1000)
+          'maxAnalysesPerDay' => values['maxAnalysesPerDay'].to_i.clamp(0, 10_000),
+          'maxAnalysesPerQuestion' => values['maxAnalysesPerQuestion'].to_i.clamp(0, 100)
         }
       end
 

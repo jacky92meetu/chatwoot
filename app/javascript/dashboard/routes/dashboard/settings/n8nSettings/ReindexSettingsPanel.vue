@@ -13,6 +13,8 @@ const { t } = useI18n();
 const schedule = ref('off');
 const options = ref(['off', 'hourly', 'daily', 'weekly', 'monthly']);
 const minutes = ref(5);
+const maxRuns = ref(0);
+const daily = ref({});
 const isLoading = ref(false);
 const isSaving = ref(false);
 
@@ -33,6 +35,8 @@ const load = async () => {
     ]);
     applySchedule(scheduleResponse.data);
     minutes.value = cooldownResponse.data.reindex_cooldown_minutes;
+    maxRuns.value = cooldownResponse.data.reindex_max_runs_per_day;
+    daily.value = cooldownResponse.data.reindex_daily || {};
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -49,10 +53,13 @@ const save = async () => {
       }),
       n8nReindexCooldownAPI.updateSettings({
         reindex_cooldown_minutes: minutes.value === '' ? 5 : minutes.value,
+        reindex_max_runs_per_day: maxRuns.value === '' ? 0 : maxRuns.value,
       }),
     ]);
     applySchedule(scheduleResponse.data);
     minutes.value = cooldownResponse.data.reindex_cooldown_minutes;
+    maxRuns.value = cooldownResponse.data.reindex_max_runs_per_day;
+    daily.value = cooldownResponse.data.reindex_daily || {};
     useAlert(t('N8N_SETTINGS.REINDEX_SETTINGS.SAVED'));
   } catch (error) {
     useAlert(apiError(error));
@@ -103,6 +110,17 @@ onMounted(load);
           class="!mb-0 w-40"
         />
       </label>
+      <label class="text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.REINDEX_COOLDOWN.MAX_RUNS') }}
+        <input
+          v-model.number="maxRuns"
+          type="number"
+          min="0"
+          max="1000"
+          step="1"
+          class="!mb-0 w-40"
+        />
+      </label>
       <Button
         sm
         :label="t('N8N_SETTINGS.REINDEX_SETTINGS.SAVE')"
@@ -111,6 +129,18 @@ onMounted(load);
         @click="save"
       />
     </div>
+    <p
+      v-if="daily.limit > 0"
+      class="mt-2 mb-0 text-xs"
+      :class="daily.reached ? 'text-n-amber-11' : 'text-n-slate-11'"
+    >
+      {{
+        t('N8N_SETTINGS.REINDEX_COOLDOWN.DAILY_REMAINING', {
+          remaining: Math.max(daily.limit - daily.used, 0),
+          limit: daily.limit,
+        })
+      }}
+    </p>
     <p class="mt-2 mb-0 text-xs text-n-slate-11">
       {{ t('N8N_SETTINGS.REINDEX_COOLDOWN.DESCRIPTION') }}
     </p>

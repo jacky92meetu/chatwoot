@@ -58,15 +58,16 @@ const reset = () => {
   form.api_method = record.api_method || 'GET';
   form.api_url = record.api_url || '';
   form.api_body = record.api_body || '';
-  form.ai_data_request_instruction =
-    record.ai_data_request_instruction || '';
+  form.ai_data_request_instruction = record.ai_data_request_instruction || '';
   form.output_template = record.output_template || '';
   form.ai_output_instruction = record.ai_output_instruction || '';
   form.is_active = record.is_active !== false;
-  headers.value = Object.entries(record.api_headers || {}).map(([name, value]) => ({
-    name,
-    value: valueText(value),
-  }));
+  headers.value = Object.entries(record.api_headers || {}).map(
+    ([name, value]) => ({
+      name,
+      value: valueText(value),
+    })
+  );
   const existing = record.parameters || {};
   const names = new Set([
     ...Object.keys(existing),
@@ -86,7 +87,11 @@ const reset = () => {
 watch(() => props.record, reset, { immediate: true });
 
 watch(
-  [() => form.api_url, () => form.api_body, () => headers.value.map(row => row.value)],
+  [
+    () => form.api_url,
+    () => form.api_body,
+    () => headers.value.map(row => row.value),
+  ],
   () => {
     const names = placeholders(
       form.api_url,
@@ -111,7 +116,8 @@ const canSubmit = computed(() => !props.isSaving);
 const submit = () => {
   Object.keys(errors).forEach(key => delete errors[key]);
   if (!form.name.trim()) errors.name = t('N8N_SETTINGS.VALIDATION.REQUIRED');
-  if (!form.api_url.trim()) errors.api_url = t('N8N_SETTINGS.VALIDATION.REQUIRED');
+  if (!form.api_url.trim())
+    errors.api_url = t('N8N_SETTINGS.VALIDATION.REQUIRED');
   if (Object.keys(errors).length) return;
 
   const apiHeaders = {};
@@ -251,7 +257,6 @@ const submit = () => {
         />
       </section>
 
-
       <section class="flex flex-col gap-3">
         <h3 class="mb-0 text-sm font-medium text-n-slate-12">
           {{ t('N8N_SETTINGS.SPOKE_CONFIGS.PARAMETERS') }}
@@ -355,4 +360,3 @@ const submit = () => {
     </form>
   </div>
 </template>
-

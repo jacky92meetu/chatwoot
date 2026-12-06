@@ -32,6 +32,17 @@ RSpec.describe N8n::RagReindexQuota do
     described_class.ensure_usage_rows!(account.id, run, sources).first
   end
 
+  describe 'tokens per credit set to 0' do
+    before { create_limits('ai_quota_mode' => 'cycle', 'ai_replies_month' => 10, 'rag_reindex_tokens_per_credit' => 0) }
+
+    it 'never charges and reports the account as free' do
+      result = described_class.record_tokens!(account_id: account.id, tokens: 200_000, usage: usage)
+
+      expect(result[:charged]).to eq(0)
+      expect(described_class.status(account.id)).to include(free: true, tokens_per_credit: 0, tokens_used: 200_000, credits_used: 0)
+    end
+  end
+
   describe 'shared cycle bucket' do
     before do
       create_limits('ai_quota_mode' => 'cycle', 'ai_replies_month' => 10)

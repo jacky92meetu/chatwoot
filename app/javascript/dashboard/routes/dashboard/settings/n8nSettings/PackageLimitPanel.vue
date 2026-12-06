@@ -35,6 +35,7 @@ const defaultTokensPerCredit = computed(
 );
 const effectiveTokensPerCredit = computed(() => {
   const entered = Number(form.rag_reindex_tokens_per_credit);
+  if (form.rag_reindex_tokens_per_credit !== '' && entered === 0) return 0;
   return entered > 0 ? entered : defaultTokensPerCredit.value;
 });
 const formatTokens = value =>
@@ -63,7 +64,12 @@ const load = async () => {
     rows.value = data || [];
     const values = settingValues();
     LIMIT_KEYS.forEach(key => {
-      form[key] = values[key] === 0 || values[key] == null ? '' : values[key];
+      const keepZero =
+        key === 'rag_reindex_tokens_per_credit' && values[key] === 0;
+      form[key] =
+        (values[key] === 0 && !keepZero) || values[key] == null
+          ? ''
+          : values[key];
     });
     form.ai_quota_mode = values.ai_quota_mode || 'cycle';
     form.credit_expiry_days = values.credit_expiry_days || '';
@@ -82,7 +88,12 @@ const buildValues = () => {
   const values = { ...settingValues() };
   LIMIT_KEYS.forEach(key => {
     const number = Number(form[key]);
-    if (Number.isFinite(number) && number > 0) values[key] = number;
+    const isZeroAllowed =
+      key === 'rag_reindex_tokens_per_credit' &&
+      form[key] !== '' &&
+      number === 0;
+    if (Number.isFinite(number) && (number > 0 || isZeroAllowed))
+      values[key] = number;
     else delete values[key];
   });
   values.ai_quota_mode = form.ai_quota_mode;
@@ -231,7 +242,7 @@ onMounted(load);
         <input
           v-model="form[key]"
           type="number"
-          :min="key === 'rag_reindex_tokens_per_credit' ? 1 : 0"
+          :min="0"
           step="1"
           class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
           :placeholder="
@@ -249,7 +260,10 @@ onMounted(load);
         })
       }}
     </p>
-    <p class="mt-1 mb-0 text-xs text-n-slate-11">
+    <p
+      v-if="effectiveTokensPerCredit !== 0"
+      class="mt-1 mb-0 text-xs text-n-slate-11"
+    >
       {{
         t('N8N_SETTINGS.LIMITS.REINDEX_HINT', {
           per: formatTokens(effectiveTokensPerCredit),

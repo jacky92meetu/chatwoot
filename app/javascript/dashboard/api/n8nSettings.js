@@ -79,12 +79,8 @@ class N8nAiUnansweredQueriesAPI extends N8nSettingsAPI {
     return axios.patch(`${this.url}/settings`, { settings });
   }
 
-  analyze(id) {
-    return axios.post(`${this.url}/${id}/analyze`);
-  }
-
-  analyzeAll() {
-    return axios.post(`${this.url}/analyze_all`);
+  analyze(id, dataUrl) {
+    return axios.post(`${this.url}/${id}/analyze`, { data_url: dataUrl });
   }
 
   approve(id, payload) {
@@ -93,6 +89,14 @@ class N8nAiUnansweredQueriesAPI extends N8nSettingsAPI {
 
   manualFix(id, payload) {
     return axios.post(`${this.url}/${id}/manual_fix`, payload);
+  }
+
+  approveSpoke(id, payload) {
+    return axios.post(`${this.url}/${id}/approve_spoke`, payload);
+  }
+
+  testSpoke(id, payload) {
+    return axios.post(`${this.url}/${id}/test_spoke`, payload);
   }
 
   reject(id) {

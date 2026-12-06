@@ -1,0 +1,75 @@
+<% content_for(:title) do %>
+  AI Usage &amp; Cost
+<% end %>
+
+<% usd = ->(v) { v.to_f.zero? ? '—' : format('$%.4f', v.to_f) } %>
+<% roles = @report.role_names %>
+
+<header class="main-content__header" role="banner">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="main-content__page-title"><%= raw content_for(:title) %></h1>
+      <p class="mt-1 mb-0 text-sm text-slate-600">
+        Provider cost per account for the selected month. Reply cost is recorded from each LLM call; RAG index and gap analysis cost come from their own records.
+      </p>
+    </div>
+    <%= link_to 'Back to AI Packages', super_admin_ai_packages_path, class: 'button' %>
+  </div>
+</header>
+
+<section class="main-content__body">
+  <%= form_with url: usage_report_super_admin_ai_packages_path, method: :get, local: true, class: 'flex flex-wrap items-end gap-3 pb-4' do %>
+    <label class="text-sm">Month<br><input type="month" name="month" value="<%= @month %>"></label>
+    <label class="text-sm">Price per credit (USD, optional)<br><input type="number" name="price" step="0.0001" min="0" value="<%= @price %>"></label>
+    <button type="submit" class="button">Show</button>
+    <%= link_to 'Export CSV', usage_report_super_admin_ai_packages_path(format: :csv, month: @month), class: 'button' %>
+  <% end %>
+
+  <% totals = @report.totals %>
+  <div class="grid grid-cols-2 gap-3 pb-6 md:grid-cols-5">
+    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Total cost</div><div class="text-2xl"><%= usd.call(totals.total_cost) %></div></div>
+    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Reply LLM</div><div class="text-2xl"><%= usd.call(totals.reply_cost) %></div></div>
+    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">RAG index</div><div class="text-2xl"><%= usd.call(totals.rag_cost) %></div></div>
+    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Gap analysis</div><div class="text-2xl"><%= usd.call(totals.gap_cost) %></div></div>
+    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">AI replies</div><div class="text-2xl"><%= totals.replies %></div></div>
+  </div>
+
+  <div class="overflow-x-auto">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-left">
+          <th>Account</th><th class="text-right">Replies</th><th class="text-right">Credits</th>
+          <th class="text-right">LLM calls</th><th class="text-right">Tokens in / out</th>
+          <% roles.each do |role| %><th class="text-right"><%= role %></th><% end %>
+          <th class="text-right">Reply cost</th><th class="text-right">RAG</th><th class="text-right">Gap</th>
+          <th class="text-right">Total cost</th><th class="text-right">Cost / reply</th>
+          <% if @price %><th class="text-right">Revenue</th><th class="text-right">Margin</th><% end %>
+        </tr>
+      </thead>
+      <tbody>
+        <% (@report.rows + [totals]).each do |r| %>
+          <tr class="<%= 'font-bold border-t border-slate-300' if r.account_id.nil? %>">
+            <td><%= r.account_id ? link_to("#{r.account_name} (##{r.account_id})", ai_hub_super_admin_ai_package_path(r.account_id)) : r.account_name %></td>
+            <td class="text-right"><%= r.replies %></td>
+            <td class="text-right"><%= r.credits %></td>
+            <td class="text-right"><%= r.llm_calls %></td>
+            <td class="text-right"><%= number_with_delimiter(r.input_tokens) %> / <%= number_with_delimiter(r.output_tokens) %></td>
+            <% roles.each do |role| %><td class="text-right"><%= usd.call(r.roles[role]) %></td><% end %>
+            <td class="text-right"><%= usd.call(r.reply_cost) %></td>
+            <td class="text-right"><%= usd.call(r.rag_cost) %></td>
+            <td class="text-right"><%= usd.call(r.gap_cost) %></td>
+            <td class="text-right"><%= usd.call(r.total_cost) %></td>
+            <td class="text-right"><%= r.replies.positive? ? usd.call(r.total_cost / r.replies) : '—' %></td>
+            <% if @price %>
+              <td class="text-right"><%= format('$%.2f', r.revenue(@price)) %></td>
+              <td class="text-right <%= r.margin(@price).negative? ? 'text-red-600' : 'text-green-700' %>"><%= format('$%.2f', r.margin(@price)) %></td>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+  <p class="pt-3 text-xs text-slate-500">
+    Credits: ledger usage for credit accounts, monthly cycle counter for cycle accounts. Reply cost is only available for calls made after usage recording was enabled; earlier months show "—".
+  </p>
+</section>

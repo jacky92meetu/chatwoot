@@ -685,7 +685,10 @@
       "CREDITS_GRANTED": "AI credits granted",
       "CREDITS_EXPIRED": "AI credits expired",
       "CREDIT_BALANCE": "AI credit balance",
+      "CYCLE_CHARGED": "Credits charged this period",
+      "CYCLE_CHARGED_VALUE": "{total} ({replies} replies · {gap} gap fixes)",
       "CYCLE_REMAINING": "Credits left this period",
+      "GAP_FIX_CREDITS": "Knowledge gap fix credits",
       "RAG_REINDEX": "Knowledge base indexing tokens",
       "RAG_TOKENS": "Knowledge base indexing tokens",
       "RAG_TOKENS_VALUE": "{tokens} tokens · {credits} AI credits",
@@ -700,6 +703,7 @@
       "TITLE": "Usage over time",
       "REPLIES": "AI replies sent",
       "CREDITS_USED": "AI credits used",
+      "GAP_FIX_CREDITS": "Knowledge gap fix credits",
       "RAG_REINDEX_TOKENS": "Knowledge base indexing tokens",
       "ARIA": "AI usage chart"
     },

@@ -92,12 +92,17 @@
                 <%= quota[:used].to_i %> / <%= quota[:limit] || '∞' %>
                 <div class="text-xs text-slate-500"><%= quota[:remaining].nil? ? 'Unlimited' : "#{quota[:remaining]} left" %></div>
               <% end %>
+              <div class="text-xs text-slate-500">Gap fixes: <%= row.gap_fix_credits_used %> <%= row.credit_mode? ? 'credits' : 'AI replies' %></div>
             </td>
             <td>
               <%= rag[:tokens_used].to_i %> tokens
               <div class="text-xs text-slate-500">
-                <%= rag[:credits_used].to_i %> <%= row.credit_mode? ? 'credits' : 'AI replies' %> ·
-                <%= rag[:pending_tokens].to_i %> / <%= rag[:tokens_per_credit].to_i %> toward next
+                <% if rag[:free] %>
+                  Not charged
+                <% else %>
+                  <%= rag[:credits_used].to_i %> <%= row.credit_mode? ? 'credits' : 'AI replies' %> ·
+                  <%= rag[:pending_tokens].to_i %> / <%= rag[:tokens_per_credit].to_i %> toward next
+                <% end %>
               </div>
               <% if rag[:paused] %>
                 <div class="text-xs text-amber-700">Paused: <%= rag[:pending_pages].to_i %> pages pending</div>

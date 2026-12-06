@@ -50,13 +50,14 @@ class V2::Reports::AiUsageBuilder
       rag_reindex_paused: rag_status[:paused],
       rag_reindex_pending_pages: rag_status[:pending_pages].to_i,
       rag_reindex_pending_chunks: rag_status[:pending_chunks].to_i,
-      rag_tokens_per_credit: rag_status[:tokens_per_credit]
+      rag_tokens_per_credit: rag_status[:tokens_per_credit],
+      gap_fix_credits_used: series.sum { |row| row[:gap_fix_credits_used].to_i }
     }
   end
 
   def series
     @series ||= begin
-      buckets = (reply_rows.keys | credit_rows.keys | rag_token_rows.keys).sort
+      buckets = (reply_rows.keys | credit_rows.keys | rag_token_rows.keys | gap_rows.keys).sort
       buckets.map do |bucket|
         {
           date: bucket,
@@ -65,6 +66,7 @@ class V2::Reports::AiUsageBuilder
           credits_granted: credit_rows.dig(bucket, :granted).to_i,
           credits_expired: credit_rows.dig(bucket, :expired).to_i,
           rag_reindex_credits_used: credit_rows.dig(bucket, :rag_used).to_i,
+          gap_fix_credits_used: gap_rows.fetch(bucket, 0),
           rag_reindex_tokens: rag_token_rows.fetch(bucket, 0)
         }
       end
@@ -97,7 +99,7 @@ class V2::Reports::AiUsageBuilder
     @credit_rows = connection.select_all(
       sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time, offset_minutes: timezone_offset_minutes)
         SELECT to_char(date_trunc('#{group_by}', created_at + make_interval(mins => :offset_minutes)), 'YYYY-MM-DD') AS bucket,
-               COALESCE(SUM(CASE WHEN reason IN ('usage', 'rag_reindex') THEN -delta ELSE 0 END), 0) AS used,
+               COALESCE(SUM(CASE WHEN reason IN ('usage', 'rag_reindex', 'knowledge_gap_fix') THEN -delta ELSE 0 END), 0) AS used,
                COALESCE(SUM(CASE WHEN reason = 'rag_reindex' THEN -delta ELSE 0 END), 0) AS rag_used,
                COALESCE(SUM(CASE WHEN reason = 'grant' THEN delta ELSE 0 END), 0) AS granted,
                COALESCE(SUM(CASE WHEN reason = 'expiry' THEN -delta ELSE 0 END), 0) AS expired
@@ -116,6 +118,27 @@ class V2::Reports::AiUsageBuilder
         expired: row['expired'].to_i
       }
     end
+  end
+
+  # Gap-fix charges are recorded on the gap itself, which also covers cycle mode where there is no credit ledger.
+  def gap_rows
+    return @gap_rows if defined?(@gap_rows)
+
+    @gap_rows = rows_to_hash(
+      connection.select_all(
+        sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time, offset_minutes: timezone_offset_minutes)
+          SELECT to_char(date_trunc('#{group_by}', analysed_at + make_interval(mins => :offset_minutes)), 'YYYY-MM-DD') AS bucket,
+                 COALESCE(SUM(fix_credits_charged), 0) AS credits
+          FROM n8n_ai_unanswered_queries
+          WHERE account_id = :account_id
+            AND fix_credits_charged > 0
+            AND analysed_at >= :since
+            AND analysed_at < :until
+          GROUP BY 1
+          ORDER BY 1
+        SQL
+      )
+    ) { |row| [row['bucket'], row['credits'].to_i] }
   end
 
   def periods

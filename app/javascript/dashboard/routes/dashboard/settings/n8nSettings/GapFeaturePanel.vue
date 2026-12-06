@@ -11,13 +11,15 @@ const fixEnabled = ref(true);
 const autoFixEnabled = ref(true);
 const approveCharge = ref(0);
 const fix = ref({
-  maxAutoPerDay: 50,
+  maxAnalysesPerDay: 0,
+  maxAnalysesPerQuestion: 0,
   hybridSearch: false,
   deepResearch: false,
   deepModel: '',
 });
 const analysisModel = ref('');
 const spend = ref(null);
+const daily = ref({});
 const isLoading = ref(false);
 const isSaving = ref(false);
 
@@ -32,6 +34,7 @@ const apply = data => {
   const { model, ...settings } = data.settings || {};
   analysisModel.value = model || '';
   fix.value = { ...fix.value, ...settings };
+  daily.value = data.daily_analysis || {};
 };
 
 const load = async () => {
@@ -121,11 +124,33 @@ onMounted(load);
           />
         </label>
         <label class="text-xs text-n-slate-11">
-          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MAX_AUTO') }}
+          {{ t('N8N_SETTINGS.GAP_FEATURE.MAX_PER_DAY') }}
           <input
-            v-model.number="fix.maxAutoPerDay"
+            v-model.number="fix.maxAnalysesPerDay"
             type="number"
-            min="1"
+            min="0"
+            class="!mb-0 w-32"
+          />
+          <span
+            v-if="daily.limit > 0"
+            class="block mt-1"
+            :class="daily.reached ? 'text-n-amber-11' : ''"
+          >
+            {{
+              t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_REMAINING', {
+                remaining: Math.max(daily.limit - daily.used, 0),
+                limit: daily.limit,
+              })
+            }}
+          </span>
+        </label>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.GAP_FEATURE.MAX_ANALYSES') }}
+          <input
+            v-model.number="fix.maxAnalysesPerQuestion"
+            type="number"
+            min="0"
+            max="100"
             class="!mb-0 w-32"
           />
         </label>

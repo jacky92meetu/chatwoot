@@ -26,6 +26,29 @@ RSpec.describe V2::Reports::AiUsageBuilder do
     N8nAiCreditAccount.create!(account_id: account.id, balance: 7)
   end
 
+  it 'reports knowledge gap fix credits separately and includes them in credits used' do
+    N8nAiCreditTransaction.create!(account_id: account.id, delta: -3, balance_after: 7, reason: 'knowledge_gap_fix', created_at: Time.utc(2026, 12, 3, 10))
+    N8nAiCreditTransaction.create!(account_id: account.id, delta: -1, balance_after: 6, reason: 'usage', created_at: Time.utc(2026, 12, 3, 11))
+
+    N8nAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
+                                 fix_credits_charged: 3, analysed_at: Time.utc(2026, 12, 3, 10))
+
+    summary = described_class.new(account, params).build[:summary]
+
+    expect(summary).to include(gap_fix_credits_used: 3, credits_used: 4)
+  end
+
+  it 'reports knowledge gap fix credits in cycle mode, where there is no credit ledger' do
+    N8nHubConfig.where(account_id: account.id, name: 'package_limit').destroy_all
+    N8nAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
+                                 fix_credits_charged: 2, analysed_at: Time.utc(2026, 12, 4, 10))
+
+    result = described_class.new(account, params).build
+
+    expect(result[:summary][:gap_fix_credits_used]).to eq(2)
+    expect(result[:series].map { |row| row[:gap_fix_credits_used] }).to eq([2])
+  end
+
   it 'summarizes credit activity and AI replies for the selected range' do
     N8nAiCreditTransaction.create!(account_id: account.id, delta: 10, balance_after: 10, reason: 'grant', created_at: Time.utc(2026, 12, 2, 10))
     N8nAiCreditTransaction.create!(account_id: account.id, delta: -1, balance_after: 9, reason: 'usage', created_at: Time.utc(2026, 12, 3, 10))

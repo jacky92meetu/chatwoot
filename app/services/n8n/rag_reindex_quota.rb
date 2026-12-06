@@ -20,9 +20,10 @@ module N8n
           default_tokens_per_credit: DEFAULT_TOKENS_PER_CREDIT,
           tokens_used: bucket.tokens_used.to_i,
           credits_used: bucket.credits_charged.to_i,
-          credits_due: bucket.tokens_used.to_i / per_credit,
-          pending_tokens: bucket.tokens_used.to_i % per_credit,
-          tokens_until_next_credit: per_credit - (bucket.tokens_used.to_i % per_credit),
+          free: per_credit.zero?,
+          credits_due: per_credit.zero? ? 0 : bucket.tokens_used.to_i / per_credit,
+          pending_tokens: per_credit.zero? ? 0 : bucket.tokens_used.to_i % per_credit,
+          tokens_until_next_credit: per_credit.zero? ? nil : per_credit - (bucket.tokens_used.to_i % per_credit),
           used: bucket.credits_charged.to_i,
           limit: ai[:limit], remaining: ai[:remaining], unlimited: ai[:unlimited],
           period_start: bucket.period_start&.iso8601, period_end: ai[:period_end],
@@ -32,8 +33,11 @@ module N8n
       end
 
       def tokens_per_credit(account_id)
-        value = N8n::Limits.setting_values(account_id)[KEY].to_i
-        value.positive? ? value : DEFAULT_TOKENS_PER_CREDIT
+        raw = N8n::Limits.setting_values(account_id)[KEY]
+        return DEFAULT_TOKENS_PER_CREDIT if raw.blank?
+
+        # An explicit 0 means knowledge-base indexing is never charged.
+        [raw.to_i, 0].max
       end
 
       def available?(account_id)
@@ -90,8 +94,8 @@ module N8n
           result = charge_completed_blocks!(account_id, bucket, usage)
           result = result.merge(
             tokens_used: bucket.tokens_used.to_i,
-            credits_due: bucket.tokens_used.to_i / tokens_per_credit(account_id),
-            pending_tokens: bucket.tokens_used.to_i % tokens_per_credit(account_id)
+            credits_due: status_blocks(account_id, bucket)[:due],
+            pending_tokens: status_blocks(account_id, bucket)[:pending]
           )
         end
         result
@@ -126,8 +130,17 @@ module N8n
 
       private
 
+      def status_blocks(account_id, bucket)
+        per_credit = tokens_per_credit(account_id)
+        return { due: 0, pending: 0 } if per_credit.zero?
+
+        { due: bucket.tokens_used.to_i / per_credit, pending: bucket.tokens_used.to_i % per_credit }
+      end
+
       def charge_completed_blocks!(account_id, bucket, usage)
         per_credit = tokens_per_credit(account_id)
+        return { ok: true, charged: 0, credits_charged: bucket.credits_charged.to_i } if per_credit.zero?
+
         credits_due = bucket.tokens_used.to_i / per_credit
         new_credits = credits_due - bucket.credits_charged.to_i
         return { ok: true, charged: 0, credits_charged: bucket.credits_charged.to_i } unless new_credits.positive?

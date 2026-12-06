@@ -102,11 +102,32 @@ const summaryCards = computed(() => {
     );
   } else {
     cards.push({
+      key: 'charged',
+      label: t('AI_USAGE_REPORTS.CARDS.CYCLE_CHARGED'),
+      value: t('AI_USAGE_REPORTS.CARDS.CYCLE_CHARGED_VALUE', {
+        total: formatNumber(summary.value.cycle_used),
+        replies: formatNumber(
+          Math.max(
+            (summary.value.cycle_used || 0) -
+              (summary.value.gap_fix_credits_used || 0),
+            0
+          )
+        ),
+        gap: formatNumber(summary.value.gap_fix_credits_used),
+      }),
+    });
+    cards.push({
       key: 'balance',
       label: t('AI_USAGE_REPORTS.CARDS.CYCLE_REMAINING'),
       value: currentLimitLabel.value,
     });
   }
+
+  cards.push({
+    key: 'gap_fix',
+    label: t('AI_USAGE_REPORTS.CARDS.GAP_FIX_CREDITS'),
+    value: formatNumber(summary.value.gap_fix_credits_used),
+  });
 
   cards.push(
     {
@@ -148,6 +169,13 @@ const chartData = computed(() => {
   }
 
   chartSeries.push({
+    id: 'gap_fix_credits_used',
+    label: t('AI_USAGE_REPORTS.CHART.GAP_FIX_CREDITS'),
+    color: 'rgb(var(--iris-9))',
+    data: series.value.map(item => item.gap_fix_credits_used || 0),
+  });
+
+  chartSeries.push({
     id: 'rag_reindex_tokens',
     label: t('AI_USAGE_REPORTS.CHART.RAG_REINDEX_TOKENS'),
     color: 'rgb(var(--teal-9))',
@@ -165,6 +193,7 @@ const hasChartData = computed(() =>
     item =>
       item.replies > 0 ||
       item.rag_reindex_tokens > 0 ||
+      item.gap_fix_credits_used > 0 ||
       (isCreditMode.value &&
         (item.credits_used > 0 ||
           item.credits_granted > 0 ||
@@ -375,8 +404,7 @@ const onFilterChange = ({
         v-if="
           (isCreditMode
             ? report.transactions.length === 0
-            : report.periods.length === 0) &&
-          series.length === 0
+            : report.periods.length === 0) && series.length === 0
         "
         class="py-10 text-center text-n-slate-11"
       >

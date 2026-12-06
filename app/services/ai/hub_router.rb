@@ -591,9 +591,10 @@ module Ai
 
       gp = @cfg[:instructions]['global_system_prompt'].to_s
       rest = ((@intent_llm_body || {}).reject { |k, _| k.to_s == 'response_format' }).merge(max_tokens: 1200)
+      request_line = params.present? ? "Request parameters: #{JSON.generate(params)}\n" : ''
       out_body = rest.merge(messages: [
                               { role: 'system', content: "#{gp}\n\n#{ins}" },
-                              { role: 'user', content: "User message: #{@question}\nAPI response JSON: #{JSON.generate(data)}" }
+                              { role: 'user', content: "User message: #{@question}\n#{request_line}API response JSON: #{JSON.generate(data)}" }
                             ])
       out.call(nil, 'clear', need_out_llm: true, out_body: out_body, fallback_reply: fb)
     end

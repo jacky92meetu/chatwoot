@@ -37,6 +37,17 @@ module N8n
         mode == N8n::AiQuota::MODE_CYCLE
       end
 
+      # Credits charged for knowledge gap fixes in the current cycle period (month-to-date in credit mode).
+      def gap_fix_credits_used
+        since = ai_quota[:period_start].present? ? Time.zone.parse(ai_quota[:period_start]) : Time.current.beginning_of_month
+        N8nAiUnansweredQuery.where(account_id: account.id, analysed_at: since..).sum(:fix_credits_charged).to_i
+      end
+
+      # Credits charged for AI replies in the current cycle period. Credit mode keeps no per-period counter.
+      def reply_credits_used
+        [ai_quota[:used].to_i - gap_fix_credits_used, 0].max
+      end
+
       def credit_renewal_balance
         return credit_manual_target.to_i if credit_manual_target
 

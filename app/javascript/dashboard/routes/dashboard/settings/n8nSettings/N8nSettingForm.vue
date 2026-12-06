@@ -101,7 +101,10 @@ const handleFile = (field, event) => {
     .split(',')
     .map(extension => extension.trim().toLowerCase())
     .filter(Boolean);
-  if (accepted.length && !accepted.some(extension => name.endsWith(extension))) {
+  if (
+    accepted.length &&
+    !accepted.some(extension => name.endsWith(extension))
+  ) {
     clearFile();
     errors[field.key] = t('N8N_SETTINGS.VALIDATION.FILE_TYPE');
     return;
@@ -235,19 +238,13 @@ const submit = () => {
             class="block w-full text-sm text-n-slate-11 file:mr-3 file:rounded-md file:border-0 file:bg-n-alpha-2 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-n-slate-12"
             @change="handleFile(field, $event)"
           />
-          <p
-            v-if="errors[field.key]"
-            class="mb-0 text-xs text-n-ruby-9"
-          >
+          <p v-if="errors[field.key]" class="mb-0 text-xs text-n-ruby-9">
             {{ errors[field.key] }}
           </p>
           <p v-else-if="field.hint" class="mb-0 text-xs text-n-slate-11">
             {{ t(field.hint) }}
           </p>
-          <p
-            v-if="record?.has_content"
-            class="mb-0 text-xs text-n-slate-11"
-          >
+          <p v-if="record?.has_content" class="mb-0 text-xs text-n-slate-11">
             {{
               t('N8N_SETTINGS.RAG.FILE_KEEP', {
                 filename: record.filename || 'uploaded file',

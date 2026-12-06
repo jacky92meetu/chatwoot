@@ -9,7 +9,7 @@ module Ai
 
       settings = GapSettings.for(record.account_id)
       return false unless settings['autoFix']
-      return false if duplicate?(record) || daily_cap_reached?(record.account_id, settings)
+      return false if duplicate?(record)
 
       record.queue_analysis!(auto: true)
     rescue StandardError => e
@@ -20,11 +20,6 @@ module Ai
     def self.duplicate?(record)
       N8nAiUnansweredQuery.where(account_id: record.account_id, question_normalized: record.question_normalized,
                                  fix_status: ACTIVE_STATUSES).where.not(id: record.id).exists?
-    end
-
-    def self.daily_cap_reached?(account_id, settings)
-      N8nAiUnansweredQuery.where(account_id: account_id, fix_auto: true)
-                          .where('fix_queued_at >= ?', 1.day.ago).count >= settings['maxAutoPerDay'].to_i
     end
   end
 end

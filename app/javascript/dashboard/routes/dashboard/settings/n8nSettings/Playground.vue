@@ -23,7 +23,8 @@ const examples = computed(() => [
 
 const scrollToBottom = async () => {
   await nextTick();
-  if (messageList.value) messageList.value.scrollTop = messageList.value.scrollHeight;
+  if (messageList.value)
+    messageList.value.scrollTop = messageList.value.scrollHeight;
 };
 
 const historyPayload = () =>
@@ -56,7 +57,10 @@ const sendMessage = async () => {
       trace: { ...(data.trace || {}), latency_ms: data.latency_ms },
     });
   } catch (e) {
-    const message = e?.response?.data?.error || e?.message || t('N8N_SETTINGS.PLAYGROUND.ERROR');
+    const message =
+      e?.response?.data?.error ||
+      e?.message ||
+      t('N8N_SETTINGS.PLAYGROUND.ERROR');
     messages.value.push({ role: 'error', content: message });
   } finally {
     isLoading.value = false;
@@ -105,7 +109,9 @@ const clearChat = () => {
             v-if="!messages.length"
             class="flex flex-col items-center justify-center h-full gap-4 text-center"
           >
-            <div class="flex items-center justify-center w-12 h-12 rounded-full bg-n-brand/10">
+            <div
+              class="flex items-center justify-center w-12 h-12 rounded-full bg-n-brand/10"
+            >
               <span class="i-lucide-message-circle text-n-brand" />
             </div>
             <div>
@@ -201,10 +207,14 @@ const clearChat = () => {
             </div>
 
             <div v-if="isLoading" class="flex gap-2">
-              <div class="flex items-center justify-center w-7 h-7 rounded-full bg-n-brand/10">
+              <div
+                class="flex items-center justify-center w-7 h-7 rounded-full bg-n-brand/10"
+              >
                 <span class="i-lucide-bot text-n-brand" />
               </div>
-              <div class="px-3 py-2 text-sm rounded-xl bg-n-alpha-1 text-n-slate-11">
+              <div
+                class="px-3 py-2 text-sm rounded-xl bg-n-alpha-1 text-n-slate-11"
+              >
                 {{ t('N8N_SETTINGS.PLAYGROUND.THINKING') }}
               </div>
             </div>
@@ -235,4 +245,3 @@ const clearChat = () => {
     </template>
   </SettingsLayout>
 </template>
-

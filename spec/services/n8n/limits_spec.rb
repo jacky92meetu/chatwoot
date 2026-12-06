@@ -48,4 +48,15 @@ RSpec.describe N8n::Limits do
     expect(keys).not_to include('rag_reindex_attempts')
     expect(keys).to include('ai_replies_month')
   end
+
+  it 'counts inactive API spokes and OpenAPI imports as usage' do
+    before_count = described_class.usage(account.id)['spokes']
+    allow(N8n::SpokeUrlGuard).to receive(:allowed?).and_return(true)
+    N8nSpokeConfig.create!(account_id: account.id, name: 'on', api_template: '{}', is_active: true)
+    N8nSpokeConfig.create!(account_id: account.id, name: 'off', api_template: '{}', is_active: false)
+    N8nSpokeImport.create!(account_id: account.id, name: 'on', url: 'https://x.test/a.json', is_active: true)
+    N8nSpokeImport.create!(account_id: account.id, name: 'off', url: 'https://x.test/b.json', is_active: false)
+
+    expect(described_class.usage(account.id).slice('spokes', 'spoke_imports')).to eq('spokes' => before_count + 2, 'spoke_imports' => 2)
+  end
 end

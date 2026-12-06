@@ -10,6 +10,7 @@
 #  analysis_cost_usd   :decimal(12, 8)
 #  attempts            :integer
 #  context_count       :integer
+#  fix_analysis_count  :integer          default(0), not null
 #  fix_approved_at     :datetime
 #  fix_auto            :boolean          default(FALSE), not null
 #  fix_credits_charged :integer          default(0), not null
@@ -85,15 +86,38 @@ class N8nAiUnansweredQuery < ApplicationRecord
     ANALYZABLE_REASONS.include?(reason) && outcome != 'quota_blocked'
   end
 
-  # Returns true when the gap was queued. A gap that already had an AI analysis is never re-queued.
-  def queue_analysis!(auto: false)
+  # An uncharged analysis may be repeated once the admin supplies a data URL, so a spoke can be suggested.
+  # Whether another AI analysis may be queued. A superadmin cap of 0 means unlimited.
+  def analysis_allowed?
+    return true if fix_status.blank? || fix_status == 'failed'
+    return false unless %w[ready rejected].include?(fix_status)
+
+    limit = Ai::GapSettings.for(account_id)['maxAnalysesPerQuestion'].to_i
+    limit.zero? || fix_analysis_count < limit
+  end
+
+  # Analyses queued in the last 24 hours, manual and auto. A superadmin cap of 0 means no limit.
+  def daily_analysis_cap_reached?
+    self.class.daily_analysis_limit(account_id)[:reached]
+  end
+
+  def self.daily_analysis_limit(account_id)
+    limit = Ai::GapSettings.for(account_id)['maxAnalysesPerDay'].to_i
+    used = limit.positive? ? where(account_id: account_id).where('fix_queued_at >= ?', 1.day.ago).count : 0
+    { limit: limit, used: used, reached: limit.positive? && used >= limit }
+  end
+
+  # Returns true when the gap was queued, subject to the per-question analysis cap.
+  def queue_analysis!(auto: false, data_url: nil)
     allowed = auto ? Ai::GapFeature.auto_fix_enabled?(account_id) : Ai::GapFeature.fix_enabled?(account_id)
-    return false unless allowed
+    return false if !allowed || daily_analysis_cap_reached?
 
     queued = false
     with_lock do
-      unless AI_FIX_USED_STATUSES.include?(fix_status)
-        update!(fix_status: 'queued', fix_auto: auto, fix_queued_at: Time.current)
+      if analysis_allowed?
+        attrs = { fix_status: 'queued', fix_auto: auto, fix_queued_at: Time.current, fix_analysis_count: fix_analysis_count + 1 }
+        attrs[:ai_analysis] = { 'data_url' => data_url.to_s.strip.first(2000) } if data_url.to_s.strip.present?
+        update!(attrs)
         queued = true
       end
     end
