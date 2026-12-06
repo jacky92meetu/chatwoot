@@ -95,6 +95,10 @@ class N8nAiUnansweredQueriesAPI extends N8nSettingsAPI {
     return axios.post(`${this.url}/${id}/approve_spoke`, payload);
   }
 
+  testFaq(id, payload) {
+    return axios.post(`${this.url}/${id}/test_faq`, payload);
+  }
+
   testSpoke(id, payload) {
     return axios.post(`${this.url}/${id}/test_spoke`, payload);
   }

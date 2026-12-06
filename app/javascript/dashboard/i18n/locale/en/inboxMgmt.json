@@ -1149,7 +1149,7 @@
       },
       "FOLLOWUP": {
         "TITLE": "Continue after keyword",
-        "DESCRIPTION": "One-to-one conversations only: after a direct message contains the required keyword, keep replying to follow-ups for 30 minutes even when they do not repeat the keyword. Groups always require the keyword on every message."
+        "DESCRIPTION": "In one-to-one chats, after a message contains the required keyword, keep replying to follow-ups for 30 minutes even when they do not repeat the keyword. In groups, also reply when a message is a reply to a previous AI reply, without needing the keyword."
       },
       "QUOTE": {
         "TITLE": "Quote the customer message",

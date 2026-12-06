@@ -16,7 +16,7 @@ module Ai
     attr_reader :trace, :unanswered
 
     def initialize(account_id:, conversation_id:, inbox_id:, question:, custom_attributes: {}, history: nil, dry_run: false,
-                   pending_spoke: nil, source_message_id: nil, gap_origin: nil)
+                   pending_spoke: nil, source_message_id: nil, gap_origin: nil, skip_intent: false)
       @account_id = account_id
       @conversation_id = conversation_id
       @inbox_id = inbox_id
@@ -25,6 +25,7 @@ module Ai
       @history_override = history
       @dry_run = dry_run
       @gap_origin = gap_origin
+      @skip_intent = skip_intent
       @pending_spoke_override = pending_spoke.presence
       @pending_spoke_after = @pending_spoke_override
       @source_message_id = source_message_id
@@ -141,7 +142,7 @@ module Ai
       has_unkeyworded_special = intents.any? do |i|
         !i['default'] && (i['keywords'] || []).empty? && (i['direct'] || i['spoke'])
       end
-      can_classify = @question.present? && @cfg[:intent_model].present?
+      can_classify = @question.present? && @cfg[:intent_model].present? && !@skip_intent
       is_slash_cmd = SLASH_CMD_REGEX.match?(@question.to_s.strip)
       @use_llm = @pending_spoke.blank? && !is_slash_cmd && hit.nil? && can_classify &&
                  (has_dynamic_spokes || has_unkeyworded_special)
@@ -642,11 +643,12 @@ module Ai
       vector = nil
 
       if cache_enabled
-        embedding = embed_question(@question)
+        cache_question = strip_leading_mentions(@question)
+        embedding = embed_question(cache_question)
         return empty_rag_fallback('empty_question') if embedding.nil?
 
         vector = embedding_vector(embedding)
-        @cache_key = cache_key(@question, embedding)
+        @cache_key = cache_key(cache_question, embedding)
         answer = check_cache(@cache_key[:hash], vector)
         return cached_result(answer) if answer.present?
       end
@@ -835,6 +837,12 @@ module Ai
       "[#{vector.map { |x| x.is_a?(Numeric) ? x : 0 }.join(',')}]"
     end
 
+    # "@bot what is X" and "what is X" are the same question, so mentions must not split the cache.
+    def strip_leading_mentions(question)
+      stripped = question.to_s.sub(/\A(\s*@\S+)+\s*/, '')
+      stripped.presence || question.to_s
+    end
+
     # Matches the JS FNV-1a-style 32-bit hash used by the old n8n cache key.
     def cache_key(question, embedding)
       normalized = question.to_s.strip.downcase.gsub(/\s+/, ' ')
@@ -864,10 +872,10 @@ module Ai
     def check_cache(hash, vector)
       expiry = settings['cacheExpiryHours'] || 168
       sql = <<~SQL.squish
-        SELECT c.answer
+        SELECT c.answer, c.question_hash
         FROM (SELECT 1) AS dummy
         LEFT JOIN LATERAL (
-          SELECT answer,
+          SELECT answer, question_hash,
             CASE WHEN question_hash = :hash THEN 0 ELSE (embedding <=> :vector::vector) END AS distance
           FROM n8n_qa_cache
           WHERE account_id = :account_id
@@ -876,7 +884,11 @@ module Ai
           ORDER BY distance ASC LIMIT 1
         ) c ON true
       SQL
-      connection.select_value(sanitize(sql, hash: hash, vector: vector_literal(vector), account_id: @account_id, expiry: expiry))
+      row = connection.select_one(sanitize(sql, hash: hash, vector: vector_literal(vector), account_id: @account_id, expiry: expiry))
+      return nil if row.blank? || row['answer'].blank?
+
+      bump_cache_hit(row['question_hash'])
+      row['answer']
     end
 
     def bump_cache_hit(hash)

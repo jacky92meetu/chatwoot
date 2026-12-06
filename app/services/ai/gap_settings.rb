@@ -10,8 +10,11 @@ module Ai
       'deepModel' => '',
       'approveChargeCredits' => 0,
       'hybridSearch' => false,
+      'fullVerify' => false,
       'maxAnalysesPerDay' => 0,
-      'maxAnalysesPerQuestion' => 0
+      'maxAnalysesPerQuestion' => 0,
+      'maxFaqTests' => 3,
+      'maxSpokeTests' => 5
     }.freeze
 
     class << self
@@ -52,9 +55,17 @@ module Ai
           'deepModel' => values['deepModel'].to_s.strip.first(120),
           'approveChargeCredits' => charge_credits(values),
           'hybridSearch' => bool(values['hybridSearch']),
+          'fullVerify' => bool(values['fullVerify']),
           'maxAnalysesPerDay' => values['maxAnalysesPerDay'].to_i.clamp(0, 10_000),
-          'maxAnalysesPerQuestion' => values['maxAnalysesPerQuestion'].to_i.clamp(0, 100)
+          'maxAnalysesPerQuestion' => values['maxAnalysesPerQuestion'].to_i.clamp(0, 100),
+          'maxFaqTests' => limit(values['maxFaqTests'], 3),
+          'maxSpokeTests' => limit(values['maxSpokeTests'], 5)
         }
+      end
+
+      # Blank falls back to the default; 0 means unlimited.
+      def limit(value, default)
+        value.to_s.strip.empty? ? default : value.to_i.clamp(0, 100)
       end
 
       def bool(value)

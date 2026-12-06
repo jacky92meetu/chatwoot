@@ -27,7 +27,7 @@ class AiReplyListener < BaseListener
     return if chat_id == 'whatsapp.integration'
 
     inbox = conversation.inbox
-    return unless ai_reply_allowed?(inbox, chat_id, message.content, conversation)
+    return unless ai_reply_allowed?(inbox, chat_id, message, conversation)
 
     account_id = message.account_id
     return unless N8nTenantRoute.exists?(account_id: account_id, is_active: true)
@@ -43,9 +43,11 @@ class AiReplyListener < BaseListener
 
   private
 
-  def ai_reply_allowed?(inbox, chat_id, content, conversation)
+  def ai_reply_allowed?(inbox, chat_id, message, conversation)
+    content = message.content
     if chat_id.end_with?('@g.us')
       return false unless inbox.ai_reply_group_allowed?(chat_id)
+      return true if inbox.ai_reply_followup_after_keyword? && Ai::QuotedAiReply.call(message)
       return false if inbox.ai_reply_settings_hash['keyword'].blank?
 
       return inbox.ai_reply_keyword_match?(content)

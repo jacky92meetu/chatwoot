@@ -140,6 +140,24 @@ RSpec.describe 'n8n settings APIs', type: :request do
       expect(response.parsed_body.first).not_to have_key('chunks')
     end
 
+    it 'exposes and updates the text of a small markdown file source' do
+      config = { 'type' => 'rag_site', 'source_type' => 'file', 'enabled' => true, 'source_key' => 'file://x' }
+      file_source = N8nRagSource.create!(account: account, name: 'Approved FAQ', default_value: config, value: config, is_active: true)
+      file_source.create_rag_file!(account_id: account.id, filename: 'faq.md', content_type: 'text/markdown', content: '## Q\nA', byte_size: 6)
+      allow(Ai::RagFileIndexJob).to receive(:perform_later)
+
+      get "/api/v1/accounts/#{account.id}/n8n_rag_sources", headers: admin_headers
+      row = response.parsed_body.find { |r| r['id'] == file_source.id }
+      expect(row).to include('content' => '## Q\nA', 'editable_text' => true)
+
+      patch "/api/v1/accounts/#{account.id}/n8n_rag_sources/#{file_source.id}", headers: admin_headers,
+                                                                                params: { n8n_rag_source: { name: 'Approved FAQ', source_type: 'file', content: '## Q\nB' } }
+
+      expect(response).to have_http_status(:ok)
+      expect(file_source.reload.rag_file).to have_attributes(content: '## Q\nB', filename: 'faq.md')
+      expect(Ai::RagFileIndexJob).to have_received(:perform_later).once
+    end
+
     it 'reports zero pages before any successful run' do
       get "/api/v1/accounts/#{account.id}/n8n_rag_sources", headers: admin_headers
 

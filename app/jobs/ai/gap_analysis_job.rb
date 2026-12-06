@@ -17,7 +17,7 @@ class Ai::GapAnalysisJob < ApplicationJob
     amount = charge_amount(query)
     ensure_credits!(query, amount)
     query.update!(fix_status: 'analyzing')
-    analysis = Ai::GapAnalyzer.new(query).call
+    analysis = reused_analysis(query) || Ai::GapAnalyzer.new(query).call
     usable = analysis['faq_answer'].to_s.strip.present? || analysis['spoke_draft'].present?
     charged = usable ? charge!(query, amount) : 0
     query.update!(ai_analysis: analysis, fix_status: 'ready', analysed_at: Time.current,
@@ -29,6 +29,20 @@ class Ai::GapAnalysisJob < ApplicationJob
   end
 
   private
+
+  # The same question may have several open gap rows. A suggestion already prepared for one of them is reused without an LLM call,
+  # unless an admin gave this row its own data URL.
+  def reused_analysis(query)
+    return if query.ai_analysis.to_h['data_url'].present?
+
+    sibling = N8nAiUnansweredQuery.where(account_id: query.account_id, question_normalized: query.question_normalized, fix_status: 'ready')
+                                  .where.not(id: query.id).order(analysed_at: :desc).detect do |row|
+      row.ai_analysis.to_h['faq_answer'].present? || row.ai_analysis.to_h['spoke_draft'].present?
+    end
+    return unless sibling
+
+    sibling.ai_analysis.to_h.except('verification').merge('reused_from' => sibling.id, 'cost_usd' => 0.0, 'tokens' => { 'in' => 0, 'out' => 0 })
+  end
 
   def charge_amount(query)
     return 0 unless N8n::AiQuota.active?(query.account_id)

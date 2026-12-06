@@ -125,7 +125,7 @@ onMounted(load);
           <div class="relative">
             <select
               v-model="roles[role].provider"
-              class="w-44 pl-3 py-2 pr-9 !mb-0 text-sm appearance-none"
+              class="w-44 pl-3 py-2 pr-9 !mb-0 text-sm appearance-none bg-none"
             >
               <option
                 v-for="provider in options.providers"
@@ -148,7 +148,7 @@ onMounted(load);
           <div class="relative">
             <select
               v-model="roles[role].routing"
-              class="w-48 pl-3 py-2 pr-9 !mb-0 text-sm appearance-none"
+              class="w-48 pl-3 py-2 pr-9 !mb-0 text-sm appearance-none bg-none"
             >
               <option
                 v-for="routing in options.routing"

@@ -4,12 +4,14 @@ module Ai
   class HubPlayground
     HISTORY_LIMIT = 20
 
-    def initialize(account:, message:, history: [], pending_spoke: nil, pending_handoff: false)
+    def initialize(account:, message:, history: [], pending_spoke: nil, pending_handoff: false, log_gaps: true, skip_intent: false)
       @account = account
       @message = message.to_s.strip
       @history = history
       @pending_spoke = pending_spoke.to_s.presence
       @pending_handoff = pending_handoff == true || pending_handoff.to_s == 'true'
+      @log_gaps = log_gaps
+      @skip_intent = skip_intent
     end
 
     def call
@@ -22,8 +24,9 @@ module Ai
         custom_attributes: { 'pending_handoff' => @pending_handoff },
         history: normalize_history,
         dry_run: true,
-        gap_origin: 'playground',
-        pending_spoke: @pending_spoke
+        gap_origin: @log_gaps ? 'playground' : nil,
+        pending_spoke: @pending_spoke,
+        skip_intent: @skip_intent
       )
       result = router.call
       trace = (router.trace || {}).symbolize_keys

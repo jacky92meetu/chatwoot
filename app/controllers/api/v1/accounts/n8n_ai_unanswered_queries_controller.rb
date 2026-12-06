@@ -1,7 +1,7 @@
 class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::BaseController
   before_action :check_admin_authorization?
-  before_action :fetch_query, only: [:update, :destroy, :analyze, :approve, :manual_fix, :reject, :approve_spoke, :test_spoke]
-  before_action :ensure_fix_enabled, only: [:analyze, :manual_fix, :approve_spoke, :test_spoke]
+  before_action :fetch_query, only: [:update, :destroy, :analyze, :approve, :manual_fix, :reject, :approve_spoke, :test_spoke, :test_faq]
+  before_action :ensure_fix_enabled, only: [:analyze, :manual_fix, :approve_spoke, :test_spoke, :test_faq]
 
   PER_PAGE = 25
   # The approve charge is superadmin-only (see SuperAdmin::AiPackagesController#update_gap_feature).
@@ -60,9 +60,22 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
   end
 
   def test_spoke
-    render json: Ai::GapSpokeTester.new(@query, draft: spoke_params).call
+    result = Ai::GapSpokeTester.new(@query, draft: spoke_params).call
+    render json: result.merge(tests: { used: @query.reload.ai_analysis.to_h['spoke_tests'].to_i, limit: test_limits[:spoke] })
   rescue Ai::GapSpokeTester::Error => e
     render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def test_faq
+    question = params[:question].to_s.strip.presence || @query.question
+    key = ['gap-test-faq', Current.account.id, Digest::SHA1.hexdigest(question)]
+    result = Rails.cache.read(key)
+    cached = result.present?
+    result ||= run_limited_faq_test(question, key)
+    return unless result
+
+    @query.reload
+    render json: result.merge(tests: faq_tests_status, answers: @query.ai_analysis.to_h['faq_answers'].to_a, cached: cached)
   end
 
   def reject
@@ -90,6 +103,37 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
   end
 
   private
+
+  def faq_tests_status
+    { used: @query.ai_analysis.to_h['faq_tests'].to_i, limit: Ai::GapSettings.for(Current.account.id)['maxFaqTests'].to_i }
+  end
+
+  # Only real LLM runs count towards the per-gap limit; the answer is kept so an earlier one can be picked again.
+  def run_limited_faq_test(question, key)
+    limit = Ai::GapSettings.for(Current.account.id)['maxFaqTests'].to_i
+    @query.with_lock do
+      analysis = @query.ai_analysis.to_h
+      used = analysis['faq_tests'].to_i
+      if limit.positive? && used >= limit
+        render json: { error: "Ask-the-AI limit reached (#{limit}).", tests: { used: used, limit: limit } }, status: :unprocessable_entity
+        return nil
+      end
+
+      result = run_faq_test(question)
+      Rails.cache.write(key, result, expires_in: 10.minutes)
+      entry = result.slice(:reply, :source, :usable).stringify_keys.merge('question' => question, 'at' => Time.current.iso8601)
+      @query.update!(ai_analysis: analysis.merge('faq_tests' => used + 1, 'faq_answers' => (analysis['faq_answers'].to_a + [entry]).last(10)))
+      result
+    end
+  end
+
+  # A FAQ question is always a knowledge-base question, so the intent LLM call is skipped.
+  def run_faq_test(question)
+    result = Ai::HubPlayground.new(account: Current.account, message: question, log_gaps: false, skip_intent: true).call
+    sources = Array(result.dig(:trace, :rag_sources))
+    { reply: result[:reply], source: result[:source], rag_sources: sources,
+      usable: result[:reply].present? && !result[:handoff] && sources.present? }
+  end
 
   def spoke_params
     params.permit(:name, :description, :url, :ai_output_instruction).to_h
@@ -125,6 +169,11 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
       feature: Ai::GapFeature.payload(Current.account.id) }
   end
 
+  def test_limits
+    settings = Ai::GapSettings.for(Current.account.id)
+    { faq: settings['maxFaqTests'].to_i, spoke: settings['maxSpokeTests'].to_i }
+  end
+
   def serialize(records)
     occurrences = base_scope.where(question_normalized: records.map(&:question_normalized).uniq)
                             .group(:question_normalized).count
@@ -135,6 +184,7 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
             .merge('occurrences' => occurrences.fetch(record.question_normalized, 1),
                    'analyzable' => record.analyzable?,
                    'can_analyse' => record.analysis_allowed?,
+                   'test_limits' => test_limits,
                    'ai_analysis' => record.ai_analysis.to_h.except('cost_usd'))
     end
   end

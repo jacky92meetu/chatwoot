@@ -79,6 +79,66 @@ describe AiReplyListener do
     listener.message_created(event)
   end
 
+  context 'when a group message replies to a previous message' do
+    let(:group_id) { '120363000000000000@g.us' }
+    let(:followup) { true }
+    let(:ai_message) do
+      create(:message, message_type: 'outgoing', account: account, inbox: inbox, conversation: conversation,
+                       content_attributes: { ai_generated: true })
+    end
+    let(:human_message) do
+      create(:message, message_type: 'outgoing', account: account, inbox: inbox, conversation: conversation)
+    end
+    let(:keyword) { '@bot' }
+
+    before do
+      message.sender.update!(custom_attributes: { whatsapp_chat_id: group_id })
+      inbox.update!(ai_reply_settings: { reply_in_groups: true, group_ids: [group_id], keyword: keyword,
+                                         followup_after_keyword: followup })
+      allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+    end
+
+    def reply_to(quoted)
+      message.update!(content: 'and then?', content_attributes: { in_reply_to: quoted.id })
+    end
+
+    it 'replies without the keyword when it quotes an AI reply' do
+      reply_to(ai_message)
+
+      expect(Ai::HubReplyJob).to receive(:perform_later)
+      listener.message_created(event)
+    end
+
+    context 'when no keyword is configured' do
+      let(:keyword) { '' }
+
+      it 'still replies to a quote of an AI reply' do
+        reply_to(ai_message)
+
+        expect(Ai::HubReplyJob).to receive(:perform_later)
+        listener.message_created(event)
+      end
+    end
+
+    it 'does not reply when it quotes a non-AI message' do
+      reply_to(human_message)
+
+      expect(Ai::HubReplyJob).not_to receive(:perform_later)
+      listener.message_created(event)
+    end
+
+    context 'when Continue after keyword is off' do
+      let(:followup) { false }
+
+      it 'does not reply to a quote of an AI reply' do
+        reply_to(ai_message)
+
+        expect(Ai::HubReplyJob).not_to receive(:perform_later)
+        listener.message_created(event)
+      end
+    end
+  end
+
   it 'does not reply for a suspended account' do
     message.update!(content: 'Hello')
     inbox.account.update_columns(status: :suspended)

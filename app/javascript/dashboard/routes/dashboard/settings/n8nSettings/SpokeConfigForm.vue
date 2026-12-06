@@ -307,6 +307,13 @@ const submit = () => {
         />
       </section>
 
+      <div class="flex items-center justify-between gap-4">
+        <p class="mb-0 text-sm font-medium text-n-slate-12">
+          {{ t('N8N_SETTINGS.FIELDS.IS_ACTIVE') }}
+        </p>
+        <Switch v-model="form.is_active" />
+      </div>
+
       <details class="flex flex-col gap-3 p-3 border rounded-lg border-n-weak">
         <summary class="text-sm font-medium cursor-pointer text-n-slate-12">
           {{ t('N8N_SETTINGS.SPOKE_CONFIGS.ADVANCED') }}
@@ -331,12 +338,6 @@ const submit = () => {
             min-height="4rem"
             max-height="12rem"
           />
-          <div class="flex items-center justify-between gap-4">
-            <p class="mb-0 text-sm font-medium text-n-slate-12">
-              {{ t('N8N_SETTINGS.FIELDS.IS_ACTIVE') }}
-            </p>
-            <Switch v-model="form.is_active" />
-          </div>
         </div>
       </details>
 

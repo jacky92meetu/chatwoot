@@ -44,6 +44,38 @@ const spokeForm = ref({
 });
 const spokeTest = ref(null);
 const isTestingSpoke = ref(false);
+const isTestingFaq = ref(false);
+const faqTestNote = ref('');
+const faqTests = ref({ used: 0, limit: 0 });
+const spokeTests = ref({ used: 0, limit: 0 });
+const faqAnswers = ref([]);
+const selectedAnswer = ref('');
+
+const loadTestState = record => {
+  const analysis = record.ai_analysis || {};
+  faqTests.value = {
+    used: analysis.faq_tests || 0,
+    limit: record.test_limits?.faq || 0,
+  };
+  spokeTests.value = {
+    used: analysis.spoke_tests || 0,
+    limit: record.test_limits?.spoke || 0,
+  };
+  faqAnswers.value = analysis.faq_answers || [];
+  selectedAnswer.value = '';
+};
+
+const limitReached = tests => tests.limit > 0 && tests.used >= tests.limit;
+
+const answerLabel = (entry, index) => {
+  const time = new Date(entry.at).toLocaleTimeString();
+  return `#${index + 1} · ${time} · ${(entry.reply || '').slice(0, 60)}`;
+};
+
+const pickAnswer = () => {
+  const entry = faqAnswers.value[selectedAnswer.value];
+  if (entry) reviewAnswer.value = entry.reply;
+};
 
 const isSpokeReview = computed(
   () => !isManualReview.value && !!reviewRecord.value?.ai_analysis?.spoke_draft
@@ -278,7 +310,9 @@ const openReview = record => {
   reviewQuestion.value = record.ai_analysis?.faq_question || record.question;
   reviewAnswer.value = record.ai_analysis?.faq_answer || '';
   reviewUrl.value = '';
+  faqTestNote.value = '';
   spokeTest.value = null;
+  loadTestState(record);
   const draft = record.ai_analysis?.spoke_draft;
   if (draft) {
     spokeForm.value = {
@@ -296,6 +330,8 @@ const openManualFix = record => {
   reviewQuestion.value = record.question;
   reviewAnswer.value = '';
   reviewUrl.value = '';
+  faqTestNote.value = '';
+  loadTestState(record);
 };
 
 const showManualFix = record =>
@@ -304,6 +340,36 @@ const showManualFix = record =>
 
 const closeReview = () => {
   reviewRecord.value = null;
+};
+
+const testFaq = async () => {
+  isTestingFaq.value = true;
+  faqTestNote.value = '';
+  try {
+    const { data } = await n8nAiUnansweredQueriesAPI.testFaq(
+      reviewRecord.value.id,
+      { question: reviewQuestion.value }
+    );
+    faqTests.value = data.tests;
+    faqAnswers.value = data.answers;
+    // Keep the list row in sync so reopening the dialog shows the saved state.
+    reviewRecord.value.ai_analysis = {
+      ...reviewRecord.value.ai_analysis,
+      faq_tests: data.tests.used,
+      faq_answers: data.answers,
+    };
+    selectedAnswer.value = String(data.answers.length - 1);
+    if (data.usable) {
+      reviewAnswer.value = data.reply;
+      faqTestNote.value = t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_FAQ_USED');
+    } else {
+      faqTestNote.value = t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_FAQ_FAILED');
+    }
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    isTestingFaq.value = false;
+  }
 };
 
 const testSpoke = async () => {
@@ -315,6 +381,11 @@ const testSpoke = async () => {
       spokeForm.value
     );
     spokeTest.value = data;
+    spokeTests.value = data.tests || spokeTests.value;
+    reviewRecord.value.ai_analysis = {
+      ...reviewRecord.value.ai_analysis,
+      spoke_tests: spokeTests.value.used,
+    };
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -799,8 +870,24 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             sm
             :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.TEST')"
             :is-loading="isTestingSpoke"
+            :disabled="limitReached(spokeTests)"
             @click="testSpoke"
           />
+          <span
+            v-if="spokeTests.limit > 0"
+            class="text-xs"
+            :class="
+              limitReached(spokeTests) ? 'text-n-amber-11' : 'text-n-slate-11'
+            "
+          >
+            {{
+              limitReached(spokeTests)
+                ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_LIMIT_REACHED', {
+                    limit: spokeTests.limit,
+                  })
+                : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_COUNTER', spokeTests)
+            }}
+          </span>
           <span class="text-xs text-n-slate-11">
             {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.TEST_NOTICE') }}
           </span>
@@ -814,10 +901,61 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_QUESTION') }}
         <input v-model="reviewQuestion" type="text" />
       </label>
+      <label
+        v-if="!isSpokeReview && faqAnswers.length"
+        class="text-xs text-n-slate-11"
+      >
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.PREVIOUS_ANSWERS') }}
+        <select v-model="selectedAnswer" @change="pickAnswer">
+          <option value="" disabled>
+            {{
+              t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.PREVIOUS_ANSWERS_PLACEHOLDER')
+            }}
+          </option>
+          <option
+            v-for="(entry, index) in faqAnswers"
+            :key="index"
+            :value="String(index)"
+          >
+            {{ answerLabel(entry, index) }}
+          </option>
+        </select>
+      </label>
       <label v-if="!isSpokeReview" class="text-xs text-n-slate-11">
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_ANSWER') }}
         <textarea v-model="reviewAnswer" rows="6" />
       </label>
+      <div v-if="!isSpokeReview" class="flex flex-wrap items-center gap-2">
+        <Button
+          faded
+          slate
+          sm
+          :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_FAQ')"
+          :is-loading="isTestingFaq"
+          :disabled="!reviewQuestion.trim() || limitReached(faqTests)"
+          @click="testFaq"
+        />
+        <span
+          v-if="faqTests.limit > 0"
+          class="text-xs"
+          :class="
+            limitReached(faqTests) ? 'text-n-amber-11' : 'text-n-slate-11'
+          "
+        >
+          {{
+            limitReached(faqTests)
+              ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_LIMIT_REACHED', {
+                  limit: faqTests.limit,
+                })
+              : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_COUNTER', faqTests)
+          }}
+        </span>
+        <span class="text-xs text-n-slate-11">
+          {{
+            faqTestNote || t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_FAQ_HINT')
+          }}
+        </span>
+      </div>
       <label v-if="!isSpokeReview" class="text-xs text-n-slate-11">
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.URL_LABEL') }}
         <input

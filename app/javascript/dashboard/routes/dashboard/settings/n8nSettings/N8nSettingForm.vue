@@ -33,6 +33,9 @@ const errors = reactive({});
 
 const isFieldVisible = field => {
   const condition = field.showWhen;
+  if (field.requiresRecordKey && !props.record?.[field.requiresRecordKey]) {
+    return false;
+  }
   if (!condition) return true;
   const value = form[condition.key];
   if (condition.in) return condition.in.includes(value);

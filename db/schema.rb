@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_24_000000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_25_000000) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1311,6 +1311,14 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_24_000000) do
     t.integer "target_balance"
     t.index ["account_id", "created_at"], name: "index_n8n_ai_credit_transactions_on_account_created"
     t.index ["account_id", "reference_type", "reference_id"], name: "index_n8n_ai_credit_transactions_on_reference", unique: true, where: "(reference_id IS NOT NULL)"
+  end
+
+  create_table "n8n_ai_gap_analysis_runs", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "query_id"
+    t.boolean "auto", default: false, null: false
+    t.datetime "created_at", null: false
+    t.index ["account_id", "created_at"], name: "index_n8n_ai_gap_analysis_runs_on_account_created"
   end
 
   create_table "n8n_ai_intent_rules", force: :cascade do |t|

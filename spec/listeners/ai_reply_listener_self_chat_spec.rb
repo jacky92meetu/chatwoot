@@ -119,6 +119,44 @@ describe AiReplyListener do
     listener.message_created(event)
   end
 
+  context 'when an own-number group message quotes an AI reply' do
+    let(:group_id) { '120363000000000000@g.us' }
+    let(:followup) { true }
+    let(:group_conversation) do
+      group_contact = create(:contact, account: account, name: 'Test Group (GROUP)', identifier: group_id)
+      group_contact.update!(custom_attributes: { whatsapp_chat_id: group_id })
+      create(:conversation, account: account, inbox: inbox, contact: group_contact, status: 'pending').tap do |conv|
+        conv.contact_inbox.update!(source_id: group_id)
+      end
+    end
+    let(:ai_message) do
+      create(:message, message_type: 'outgoing', account: account, inbox: inbox, conversation: group_conversation,
+                       content_attributes: { ai_generated: true })
+    end
+
+    before do
+      enable_self_chat
+      inbox.update!(ai_reply_settings: { reply_to_self: true, reply_in_groups: true, group_ids: [group_id],
+                                         keyword: '@bot', followup_after_keyword: followup })
+      message.update!(message_type: 'outgoing', conversation: group_conversation, sender: group_conversation.contact,
+                      content: 'and then?', content_attributes: { in_reply_to: ai_message.id }, source_id: 'quote-1')
+    end
+
+    it 'replies without the keyword' do
+      expect(Ai::HubReplyJob).to receive(:perform_later).once
+      listener.message_created(event)
+    end
+
+    context 'when Continue after keyword is off' do
+      let(:followup) { false }
+
+      it 'does not reply' do
+        expect(Ai::HubReplyJob).not_to receive(:perform_later)
+        listener.message_created(event)
+      end
+    end
+  end
+
   it 'ignores ordinary outgoing messages without an own-number conversation' do
     enable_self_chat
     other_contact = create(:contact, account: account, phone_number: '+60199999999')

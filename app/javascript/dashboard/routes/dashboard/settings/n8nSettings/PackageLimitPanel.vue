@@ -204,7 +204,7 @@ onMounted(load);
         <div class="relative">
           <select
             v-model="form.ai_quota_mode"
-            class="appearance-none w-full pl-3 py-2 pr-9 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+            class="appearance-none bg-none w-full pl-3 py-2 pr-9 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
           >
             <option value="cycle">
               {{ t('N8N_SETTINGS.LIMITS.MODE_CYCLE') }}

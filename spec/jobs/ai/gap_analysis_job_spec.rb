@@ -19,6 +19,16 @@ RSpec.describe Ai::GapAnalysisJob do
     expect(record.ai_analysis['verdict']).to eq('content_missing')
   end
 
+  it 'reuses a ready suggestion for the same question without an LLM call' do
+    N8nAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?', reason: 'no_context',
+                                 fix_status: 'ready', ai_analysis: { 'faq_answer' => 'RON is points.', 'cost_usd' => 0.01 })
+
+    described_class.perform_now(record.id)
+
+    expect(Ai::GapAnalyzer).not_to have_received(:new)
+    expect(record.reload.ai_analysis).to include('faq_answer' => 'RON is points.', 'cost_usd' => 0.0, 'reused_from' => be_present)
+  end
+
   it 'marks the gap failed instead of raising' do
     allow(analyzer).to receive(:call).and_raise('boom')
 

@@ -103,7 +103,7 @@ class N8nAiUnansweredQuery < ApplicationRecord
 
   def self.daily_analysis_limit(account_id)
     limit = Ai::GapSettings.for(account_id)['maxAnalysesPerDay'].to_i
-    used = limit.positive? ? where(account_id: account_id).where('fix_queued_at >= ?', 1.day.ago).count : 0
+    used = limit.positive? ? N8nAiGapAnalysisRun.where(account_id: account_id).where('created_at >= ?', 1.day.ago).count : 0
     { limit: limit, used: used, reached: limit.positive? && used >= limit }
   end
 
@@ -118,6 +118,7 @@ class N8nAiUnansweredQuery < ApplicationRecord
         attrs = { fix_status: 'queued', fix_auto: auto, fix_queued_at: Time.current, fix_analysis_count: fix_analysis_count + 1 }
         attrs[:ai_analysis] = { 'data_url' => data_url.to_s.strip.first(2000) } if data_url.to_s.strip.present?
         update!(attrs)
+        N8nAiGapAnalysisRun.create!(account_id: account_id, query_id: id, auto: auto, created_at: attrs[:fix_queued_at])
         queued = true
       end
     end

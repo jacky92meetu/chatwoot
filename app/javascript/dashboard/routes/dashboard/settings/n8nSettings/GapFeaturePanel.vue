@@ -13,7 +13,10 @@ const approveCharge = ref(0);
 const fix = ref({
   maxAnalysesPerDay: 0,
   maxAnalysesPerQuestion: 0,
+  maxFaqTests: 3,
+  maxSpokeTests: 5,
   hybridSearch: false,
+  fullVerify: false,
   deepResearch: false,
   deepModel: '',
 });
@@ -154,9 +157,33 @@ onMounted(load);
             class="!mb-0 w-32"
           />
         </label>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.GAP_FEATURE.MAX_FAQ_TESTS') }}
+          <input
+            v-model.number="fix.maxFaqTests"
+            type="number"
+            min="0"
+            max="100"
+            class="!mb-0 w-32"
+          />
+        </label>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.GAP_FEATURE.MAX_SPOKE_TESTS') }}
+          <input
+            v-model.number="fix.maxSpokeTests"
+            type="number"
+            min="0"
+            max="100"
+            class="!mb-0 w-32"
+          />
+        </label>
         <label class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
           <input v-model="fix.hybridSearch" type="checkbox" class="!mb-0" />
           {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.HYBRID_SEARCH') }}
+        </label>
+        <label class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
+          <input v-model="fix.fullVerify" type="checkbox" class="!mb-0" />
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FULL_VERIFY') }}
         </label>
       </div>
     </section>

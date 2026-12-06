@@ -10,7 +10,7 @@ class Ai::GapFixIndexJob < ApplicationJob
     return if skip_if_account_suspended(query.account_id)
 
     index_faq_source(query) if index_faq
-    record_verification(query, verify(query))
+    record_verification(query, verify_with(query, index_faq))
   rescue StandardError => e
     Rails.logger.warn("[Ai::GapFixIndexJob] gap=#{query_id} #{e.class}: #{e.message}")
     record_verification(query, { 'passed' => false, 'error' => e.message.to_s.first(300) }) if query
@@ -25,9 +25,35 @@ class Ai::GapFixIndexJob < ApplicationJob
     Ai::RagIndexer.index_file(query.account, source, force: true)
   end
 
+  # FAQ fixes are verified by retrieval alone (one embedding, no chat LLM call) unless the full replay is enabled in the gap settings.
+  def verify_with(query, index_faq)
+    return verify(query) if !index_faq || Ai::GapSettings.for(query.account_id)['fullVerify']
+
+    verify_retrieval(query)
+  end
+
+  def verify_retrieval(query)
+    cfg = Ai::HubConfig.load(query.account_id)
+    rag = cfg[:n8n_rag] || {}
+    source = N8nRagSource.find_by(account_id: query.account_id, name: Ai::GapFaqWriter::SOURCE_NAME)
+    key = (source.value.presence || source.default_value).to_h['source_key'].to_s
+    client = Ai::LlmClients.for(cfg, 'embedding', account_id: query.account_id)
+    vector = Ai::EmbeddingNormalizer.normalize(client.embeddings(rag['embeddingModel'], query.question).dig('data', 0, 'embedding'))
+    sources = top_sites(rag, query.account_id, vector)
+    { 'passed' => key.present? && sources.include?(key), 'source' => 'retrieval', 'mode' => 'retrieval', 'top_sources' => sources.first(4) }
+  end
+
+  def top_sites(rag, account_id, vector)
+    literal = "[#{vector.map { |x| x.is_a?(Numeric) ? x : 0 }.join(',')}]"
+    sql = "SELECT metadata->>'site' AS site FROM #{ActiveRecord::Base.connection.quote_table_name(rag['table'].presence || 'n8n_docs')} " \
+          'WHERE account_id = :a ORDER BY embedding <=> :vector::vector LIMIT :k'
+    binds = { a: account_id, vector: literal, k: (rag['topK'] || 4).to_i }
+    ActiveRecord::Base.connection.select_values(ActiveRecord::Base.sanitize_sql_array([sql, binds])).compact
+  end
+
   def verify(query)
     router = Ai::HubRouter.new(account_id: query.account_id, conversation_id: "gap-verify-#{query.id}", inbox_id: nil,
-                               question: query.question, custom_attributes: {}, history: [], dry_run: true)
+                               question: query.question, custom_attributes: {}, history: [], dry_run: true, skip_intent: true)
     result = router.call
     passed = router.unanswered.blank? && result[:handoff] != true && result[:source].to_s.in?(%w[n8n-rag cache])
     { 'passed' => passed, 'source' => result[:source], 'reply' => result[:reply].to_s.first(400) }

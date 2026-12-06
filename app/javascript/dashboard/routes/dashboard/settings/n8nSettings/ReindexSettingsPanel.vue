@@ -88,7 +88,7 @@ onMounted(load);
         <div class="relative">
           <select
             v-model="schedule"
-            class="appearance-none w-48 pl-3 py-2 pr-9 !mb-0 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+            class="appearance-none bg-none w-48 pl-3 py-2 pr-9 !mb-0 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
           >
             <option v-for="option in options" :key="option" :value="option">
               {{ t(`N8N_SETTINGS.REINDEX_SCHEDULE.OPTIONS.${option}`) }}

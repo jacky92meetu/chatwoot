@@ -2,12 +2,14 @@ require 'base64'
 
 class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSettingsController
   MAX_SOURCES = 10
+  EDITABLE_TEXT_BYTES = 200_000
   SOURCE_TYPES = N8nRagSource::SOURCE_TYPES
 
   def index
     @file_metadata = N8nRagFile.where(hub_config_id: record_scope.select(:id))
                                .select(:hub_config_id, :filename, :content_type, :byte_size)
                                .index_by(&:hub_config_id)
+    @editable_text = editable_text_files
     render json: record_scope.order(:name).map { |record| serialize(record) }
   end
 
@@ -68,6 +70,7 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
   def serialize(record)
     config = record.value.presence || record.default_value
     file = @file_metadata ? @file_metadata[record.id] : record.rag_file
+    editable = @editable_text&.dig(record.id)
     {
       id: record.id, name: record.name, source_type: source_type(config),
       url: config['url'], filename: file&.filename, content_type: file&.content_type,
@@ -75,7 +78,14 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
       enabled: config['enabled'] != false, exclude: Array(config['exclude']),
       max_pages: config['maxPages'], selector: config['selector'].to_s,
       pages: page_counts.fetch(record.id, 0), updated_at: record.updated_at
-    }
+    }.merge(editable ? { content: editable.content, editable_text: true } : {})
+  end
+
+  # Small text/markdown files can be edited in place, for example the approved knowledge gap FAQ.
+  def editable_text_files
+    N8nRagFile.where(hub_config_id: record_scope.select(:id)).where(byte_size: ..EDITABLE_TEXT_BYTES)
+              .where("filename ~* '\\.(md|markdown|txt)$'")
+              .select(:hub_config_id, :content).index_by(&:hub_config_id)
   end
 
   def source_type(config)
@@ -172,6 +182,7 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     file_data = raw[:file_data].to_s
     plain_text = raw[:content].to_s
     return false if file_data.blank? && plain_text.blank? && record.rag_file.present?
+    return false if file_data.blank? && record.rag_file && plain_text == record.rag_file.content
 
     if file_data.blank? && plain_text.blank?
       record.errors.add(:base, 'Upload a supported document or text file for this source.')
@@ -184,7 +195,7 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
       raise ActiveRecord::RecordInvalid, record
     end
 
-    filename = File.basename(raw[:filename].to_s.tr('\\', '/').presence || 'uploaded.txt')
+    filename = File.basename(raw[:filename].to_s.tr('\\', '/').presence || record.rag_file&.filename || 'uploaded.txt')
     unless N8nRagFile.text_filename?(filename)
       record.errors.add(:base, 'Unsupported file type. Upload a PDF, DOC, DOCX, PPTX, XLSX, ODT, TXT, MD, CSV, JSON, XML, YAML, LOG or HTML file.')
       raise ActiveRecord::RecordInvalid, record

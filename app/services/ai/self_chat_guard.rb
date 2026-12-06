@@ -39,7 +39,7 @@ class Ai::SelfChatGuard
   def trigger_message?
     return false if @message.private? || generated_by_ai?
     return false unless @message.incoming? || @message.outgoing? || @message.content_attributes.to_h['external_echo'].present?
-    return true if followup_active?
+    return true if followup_active? || quoted_ai_reply_in_group?
 
     bot_mentioned?
   end
@@ -48,6 +48,10 @@ class Ai::SelfChatGuard
     return false if group_chat?
 
     @inbox.ai_reply_followup_after_keyword? && Ai::ReplySession.new(@conversation).active?
+  end
+
+  def quoted_ai_reply_in_group?
+    group_chat? && @inbox.ai_reply_followup_after_keyword? && Ai::QuotedAiReply.call(@message)
   end
 
   def generated_by_ai?

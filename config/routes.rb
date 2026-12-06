@@ -345,6 +345,7 @@ Rails.application.routes.draw do
             end
             member do
               post :analyze
+              post :test_faq
               post :approve
               post :manual_fix
               post :approve_spoke

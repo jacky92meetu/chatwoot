@@ -4,7 +4,6 @@ module Ai
   class GapSpokeTester
     class Error < StandardError; end
 
-    MAX_TESTS = 5
     MAX_JSON_CHARS = 120_000
 
     def initialize(query, draft:)
@@ -42,7 +41,9 @@ module Ai
       @query.with_lock do
         analysis = @query.ai_analysis.to_h
         used = analysis['spoke_tests'].to_i
-        raise Error, "Test limit reached (#{MAX_TESTS})." if used >= MAX_TESTS
+        limit = GapSettings.for(@account_id)['maxSpokeTests'].to_i
+        raise Error, "Test limit reached (#{limit})." if limit.positive? && used >= limit
+
 
         @query.update!(ai_analysis: analysis.merge('spoke_tests' => used + 1))
       end

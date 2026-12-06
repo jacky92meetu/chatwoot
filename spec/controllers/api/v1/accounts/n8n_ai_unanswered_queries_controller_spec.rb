@@ -37,11 +37,81 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
 
   it 'reports the daily AI analysis limit in the index meta' do
     Ai::GapSettings.update!(account.id, 'maxAnalysesPerDay' => 1)
-    record.update!(fix_queued_at: 1.hour.ago)
+    N8nAiGapAnalysisRun.create!(account_id: account.id, query_id: record.id, created_at: 1.hour.ago)
 
     get "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries", headers: admin.create_new_auth_token
 
     expect(response.parsed_body.dig('meta', 'daily_analysis')).to include('limit' => 1, 'used' => 1, 'reached' => true)
+  end
+
+  it 'counts every analysis of the same gap, with or without a data URL' do
+    Ai::GapSettings.update!(account.id, 'maxAnalysesPerDay' => 5)
+    allow(Ai::GapAnalysisJob).to receive(:perform_later)
+
+    record.queue_analysis!
+    record.update!(fix_status: 'ready')
+    record.queue_analysis!(data_url: 'https://example.com/api.json')
+
+    expect(N8nAiUnansweredQuery.daily_analysis_limit(account.id)).to include(limit: 5, used: 2, reached: false)
+  end
+
+  describe 'POST test_faq' do
+    before { allow(Ai::GapFeature).to receive(:fix_enabled?).and_return(true) }
+
+    it 'returns the real AI reply as a usable FAQ answer without logging a new gap' do
+      playground = instance_double(Ai::HubPlayground, call: { reply: 'It eats grass.', source: 'rag', handoff: false,
+                                                              trace: { rag_sources: ['https://x.test/a'] } })
+      allow(Ai::HubPlayground).to receive(:new).with(hash_including(message: 'What does it eat?', log_gaps: false, skip_intent: true)).and_return(playground)
+
+      expect do
+        post "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries/#{record.id}/test_faq",
+             params: { question: 'What does it eat?' }, headers: admin.create_new_auth_token
+      end.not_to change(N8nAiUnansweredQuery, :count)
+
+      expect(response.parsed_body).to include('reply' => 'It eats grass.', 'usable' => true)
+    end
+
+    it 'flags a handoff reply as not usable' do
+      playground = instance_double(Ai::HubPlayground, call: { reply: 'Let me get a human.', handoff: true, trace: { rag_sources: [] } })
+      allow(Ai::HubPlayground).to receive(:new).and_return(playground)
+
+      post "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries/#{record.id}/test_faq", headers: admin.create_new_auth_token
+
+      expect(response.parsed_body['usable']).to be(false)
+    end
+
+    context 'with a per-gap limit' do
+      let(:playground) { instance_double(Ai::HubPlayground, call: { reply: 'Answer', handoff: false, trace: { rag_sources: ['s'] } }) }
+      let(:path) { "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries/#{record.id}/test_faq" }
+
+      before { allow(Ai::HubPlayground).to receive(:new).and_return(playground) }
+
+      it 'saves each answer and blocks once the limit is reached' do
+        allow(Ai::GapSettings).to receive(:for).and_return(Ai::GapSettings::DEFAULTS.merge('maxFaqTests' => 2))
+
+        2.times { |i| post path, params: { question: "Q#{i}" }, headers: admin.create_new_auth_token }
+        expect(response.parsed_body).to include('tests' => { 'used' => 2, 'limit' => 2 })
+        expect(response.parsed_body['answers'].pluck('reply')).to eq(%w[Answer Answer])
+
+        post path, params: { question: 'Q3' }, headers: admin.create_new_auth_token
+        expect(response).to have_http_status(:unprocessable_entity)
+        expect(record.reload.ai_analysis['faq_tests']).to eq(2)
+      end
+
+      it 'is unlimited when the limit is 0' do
+        allow(Ai::GapSettings).to receive(:for).and_return(Ai::GapSettings::DEFAULTS.merge('maxFaqTests' => 0))
+
+        4.times { |i| post path, params: { question: "Q#{i}" }, headers: admin.create_new_auth_token }
+
+        expect(response).to have_http_status(:ok)
+      end
+    end
+
+    it 'is not available to agents' do
+      post "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries/#{record.id}/test_faq", headers: agent.create_new_auth_token
+
+      expect(response).to have_http_status(:unauthorized)
+    end
   end
 
   it 'filters by status' do
