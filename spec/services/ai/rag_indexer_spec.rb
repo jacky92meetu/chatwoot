@@ -108,4 +108,36 @@ RSpec.describe Ai::RagIndexer do
 
     expect { indexer.perform }.to raise_error(RuntimeError, /No page content extracted/)
   end
+
+  describe '#index_url_source' do
+    let(:url_source) do
+      N8nRagSource.create!(
+        account: account, name: 'Gap fix: RON', is_active: true,
+        default_value: { 'type' => 'rag_site', 'source_type' => 'url', 'url' => 'https://example.com/ron', 'enabled' => true }
+      )
+    end
+
+    it 'replaces only that source\'s docs and ledger rows' do
+      conn = ActiveRecord::Base.connection
+      vector = "[#{Array.new(4096, 0.1).join(',')}]"
+      %w[https://example.com https://example.com/ron].each do |site|
+        conn.execute("INSERT INTO n8n_docs (account_id, \"pageContent\", metadata, embedding) VALUES (#{account.id}, 'old', '{\"site\":\"#{site}\"}'::jsonb, '#{vector}'::vector)")
+      end
+      page = { site: 'https://example.com/ron', url: 'https://example.com/ron', text: 'RON stands for remote online notarization.' }
+      allow(indexer).to receive(:url_source_page).and_return(page)
+      allow(indexer).to receive(:build_page_records).and_call_original
+      allow(indexer).to receive(:embed_vectors) { |docs| [docs.map { |doc| [doc, Array.new(4096, 0.2)] }, 0] }
+
+      expect(indexer.index_url_source(url_source)).to be(true)
+
+      sites = conn.select_values("SELECT metadata->>'site' FROM n8n_docs WHERE account_id = #{account.id}")
+      expect(sites).to include('https://example.com')
+      expect(sites.count('https://example.com/ron')).to be >= 1
+      expect(conn.select_values("SELECT \"pageContent\" FROM n8n_docs WHERE metadata->>'site' = 'https://example.com/ron' AND account_id = #{account.id}")).not_to include('old')
+    end
+
+    it 'ignores non-URL sources' do
+      expect(indexer.index_url_source(source)).to be(false)
+    end
+  end
 end

@@ -35,6 +35,10 @@ module Ai
       new(account, nil).index_file(hub_config, force: force)
     end
 
+    def self.index_url_source(account, hub_config)
+      new(account, nil).index_url_source(hub_config)
+    end
+
     # Removes a file's docs/ledger entries. Used when a file source is deleted
     # or changed to a website/URL source.
     def self.cleanup_file(account_id, source_key)
@@ -105,6 +109,38 @@ module Ai
       true
     end
 
+    # Re-fetches and replaces only one URL source's docs, without a full re-index run.
+    # Callers must not run this while a full run is active: its swap would replace these docs.
+    def index_url_source(hub_config)
+      config = hub_config.value.presence || hub_config.default_value
+      return false unless config['source_type'].to_s == 'url' && config['enabled'] != false
+
+      source = config.merge('id' => hub_config.id)
+      key = source_key(source)
+      page = url_source_page(source)
+      rec = build_page_records([page]).first
+      return false unless rec
+
+      docs = rec[:chunks].map { |piece| { page_content: piece, metadata: { 'source' => page[:url], 'site' => key } } }
+      vectors, tokens = embed_vectors(docs)
+
+      connection.transaction do
+        connection.execute(sanitize(
+          "DELETE FROM n8n_docs WHERE account_id = :a AND metadata->>'site' = :site", a: @account_id, site: key
+        ))
+        vectors.each { |doc, vector| insert_row(doc, vector, 'n8n_docs') }
+        update_ledger([rec], [])
+      end
+      if tokens.positive?
+        usage = N8n::RagReindexQuota.file_usage_for(@account_id, hub_config, key, source_type: 'url')
+        N8n::RagReindexQuota.record_tokens!(account_id: @account_id, tokens: tokens, usage: usage)
+      end
+      clear_qa_cache
+
+      Rails.logger.info("[Ai::RagIndexer] account=#{@account_id} url=#{page[:url]} chunks=#{docs.length} key=#{key}")
+      true
+    end
+
     def perform
       return if @account.suspended?
 
@@ -123,6 +159,8 @@ module Ai
       update_progress('crawling', pages_total: 0, pages_done: 0, pages_changed: 0, pages_reused: 0,
                                    chunks_embedded: 0, chunks_reused: 0, force: true)
       pages = crawl_sites
+      # A source can be deleted (for example a reverted gap fix) while the crawl runs; its pages must not be indexed.
+      pages = pages.select { |page| hub_config_id_for(page[:site]) }
       records = build_page_records(pages)
       raise 'No page content extracted - aborting so the live index is kept' if records.empty?
       N8n::Limits.check_rag_pages!(@account_id, records.length)
@@ -384,8 +422,9 @@ module Ai
     end
 
     def crawlable_sources
+      live_ids = N8nRagSource.where(account_id: @account_id).pluck(:id)
       enabled_sites.filter_map do |source|
-        next unless source['id'].present?
+        next unless source['id'].present? && live_ids.include?(source['id'])
 
         { hub_config_id: source['id'], source_key: source_key(source) }
       end

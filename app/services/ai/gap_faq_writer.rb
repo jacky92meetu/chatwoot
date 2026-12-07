@@ -3,7 +3,7 @@
 # The source is a file-type source, so website re-indexes keep it (the swap only deletes chunks of
 # non-file sources) and the FAQ text stays in the database as the source of truth.
 # Saving is always free; credits are charged when the AI analysis produces an answer (Ai::GapAnalysisJob).
-# A pasted `url` is saved as a URL source instead and re-indexed by Ai::GapUrlIndexJob.
+# A pasted `url` is saved as a URL source instead and indexed on its own by Ai::GapUrlIndexJob (no full re-index).
 # `manual: true` saves an admin-written answer for any open gap without needing an analysis.
 module Ai
   class GapFaqWriter

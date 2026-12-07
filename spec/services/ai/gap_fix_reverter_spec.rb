@@ -22,6 +22,21 @@ RSpec.describe Ai::GapFixReverter do
     expect(record.ai_analysis).not_to include('approved_keyword')
   end
 
+  it 'keeps the consumed analysis, test and credit counts' do
+    N8nAiGapAnalysisRun.create!(account_id: account.id, query_id: record.id)
+    approve('approved_keyword' => 'ron', 'approved_rule' => 'ron_rule', 'faq_tests' => 2, 'draft_tests' => 1, 'spoke_tests' => 3)
+    record.update!(fix_analysis_count: 2, fix_credits_charged: 5)
+
+    described_class.new(record).call
+
+    record.reload
+    expect(record.ai_analysis).to include('faq_tests' => 2, 'draft_tests' => 1, 'spoke_tests' => 3)
+    expect([record.fix_analysis_count, record.fix_credits_charged]).to eq([2, 5])
+    expect(N8nAiGapAnalysisRun.where(account_id: account.id).count).to eq(1)
+    allow(Ai::GapSettings).to receive(:for).and_return('maxAnalysesPerQuestion' => 2)
+    expect(record.analysis_allowed?).to be(false)
+  end
+
   it 'removes only the approved entry from the FAQ source and reopens a resolved gap' do
     source = Ai::GapFaqWriter.new(record, user: nil, question: 'What is RON?', answer: 'Fuel.', manual: true).send(:faq_source)
     source.create_rag_file!(account_id: account.id, filename: 'f.md', content_type: 'text/markdown', byte_size: 1,

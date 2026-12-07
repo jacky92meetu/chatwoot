@@ -89,11 +89,16 @@ class N8nAiUnansweredQuery < ApplicationRecord
   # An uncharged analysis may be repeated once the admin supplies a data URL, so a spoke can be suggested.
   # Whether another AI analysis may be queued. A superadmin cap of 0 means unlimited.
   def analysis_allowed?
-    return true if fix_status.blank? || fix_status == 'failed'
-    return false unless %w[ready rejected].include?(fix_status)
+    return true if fix_status == 'failed'
+    return false unless fix_status.blank? || %w[ready rejected].include?(fix_status)
 
     limit = Ai::GapSettings.for(account_id)['maxAnalysesPerQuestion'].to_i
-    limit.zero? || fix_analysis_count < limit
+    limit.zero? || question_analysis_count < limit
+  end
+
+  # Analyses already used on this question, across its duplicate rows, so reverting or reopening a fix never refunds them.
+  def question_analysis_count
+    self.class.where(account_id: account_id, question_normalized: question_normalized).sum(:fix_analysis_count)
   end
 
   # Analyses queued in the last 24 hours, manual and auto. A superadmin cap of 0 means no limit.

@@ -101,11 +101,11 @@ module N8n
         result
       end
 
-      def file_usage_for(account_id, hub_config, source_key)
+      def file_usage_for(account_id, hub_config, source_key, source_type: 'file')
         mode = N8n::AiQuota.mode_for(account_id)
         N8nRagReindexUsage.create!(
           account_id: account_id, hub_config_id: hub_config.id, run_id: nil,
-          source_key: source_key, source_type: 'file', mode: mode,
+          source_key: source_key, source_type: source_type, mode: mode,
           period_start: mode == N8n::AiQuota::MODE_CYCLE ? current_period_start(account_id) : nil
         )
       end
