@@ -563,7 +563,7 @@
     },
     "INTENTS": {
       "TITLE": "Keyword Rules",
-      "DESCRIPTION": "When a customer message contains one of your keywords, the AI uses this rule right away. Add a reply to answer with fixed text for free, or leave it empty to only guide the AI. Greeting and handoff replies are managed separately.",
+      "DESCRIPTION": "When a customer message contains one of your keywords, the AI uses this rule right away. Add a reply to answer with fixed text for free, or leave it empty to only guide the AI.",
       "ADD": "Add keyword rule",
       "EDIT_TITLE": "Edit keyword rule",
       "MATCH_HELP": "Keywords match whole words or phrases, case-insensitive (so \"hi\" does not match \"this\"). Chinese and other non-Latin keywords match as text anywhere in the message.",
@@ -607,6 +607,7 @@
       "SINGULAR": "global variable"
     },
     "KNOWLEDGE_GAPS": {
+      "KEYWORD_RAG_NOTE": "If a keyword rule matched, its description guided the knowledge search and the answer. If the answer is missing, make sure the rule description matches the topic of its keywords, or enable an API spoke for it.",
       "TITLE": "AI Knowledge Gaps",
       "DESCRIPTION": "Questions the AI could not answer from the knowledge base. Add missing information to RAG sources and mark gaps resolved.",
       "STATUS_FILTER": "Status",
@@ -773,6 +774,7 @@
       "HANDOFF": "Handoff",
       "LATENCY": "Latency",
       "RAG_SOURCES": "Knowledge sources",
+      "KEYWORD_RAG_NOTE": "A keyword rule matched, so the rule description guides the knowledge search and the answer. If the answer is wrong or missing, make sure the rule description matches the topic of its keywords, or enable an API spoke for it.",
       "YES": "Yes",
       "NO": "No",
       "ERROR": "The playground request failed.",

@@ -196,6 +196,15 @@ const clearChat = () => {
                       {{ (message.trace.rag_sources || []).join(', ') || '—' }}
                     </span>
                   </div>
+                  <p
+                    v-if="
+                      message.trace.intent_source === 'keyword' &&
+                      message.trace.route === 'rag'
+                    "
+                    class="mt-2 mb-0"
+                  >
+                    {{ t('N8N_SETTINGS.PLAYGROUND.KEYWORD_RAG_NOTE') }}
+                  </p>
                 </details>
               </div>
               <div

@@ -211,5 +211,34 @@ RSpec.describe Ai::HubRouter do
 
       expect(prompt[:reasoning]).to eq(enabled: false)
     end
+
+    it 'adds the matched keyword rule description as a topic hint' do
+      router.instance_variable_set(:@intent_source, 'keyword')
+      router.instance_variable_set(:@keyword_intent, 'pay')
+      allow(router).to receive(:intents).and_return([{ 'name' => 'pay', 'description' => 'Salary questions' }])
+
+      content = router.send(:build_rag_prompt, 'context')[:messages].first[:content]
+
+      expect(content).to include('TOPIC OF THE QUESTION (pay): Salary questions')
+    end
+
+    it 'adds no topic hint without a keyword match' do
+      expect(router.send(:build_rag_prompt, 'context')[:messages].first[:content]).not_to include('TOPIC OF THE QUESTION')
+    end
+  end
+  describe '#rag_search_query' do
+    it 'uses the keyword rule name and description instead of the message' do
+      router.instance_variable_set(:@intent_source, 'keyword')
+      router.instance_variable_set(:@keyword_intent, 'salary_enquiry')
+      allow(router).to receive(:intents).and_return([{ 'name' => 'salary_enquiry', 'description' => 'Salary and pay questions' }])
+
+      expect(router.send(:rag_search_query)).to eq('salary enquiry: Salary and pay questions')
+    end
+
+    it 'keeps the customer question without a keyword match' do
+      router.instance_variable_set(:@question, 'hi')
+
+      expect(router.send(:rag_search_query)).to eq('hi')
+    end
   end
 end

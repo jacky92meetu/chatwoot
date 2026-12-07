@@ -764,6 +764,12 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
               >
                 {{ intentRouteLabel(record) }}
               </p>
+              <p
+                v-if="record.intent && record.route === 'rag'"
+                class="mt-1 mb-0 text-xs text-n-slate-10"
+              >
+                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.KEYWORD_RAG_NOTE') }}
+              </p>
             </BaseTableCell>
             <BaseTableCell class="align-top">
               <span class="block text-sm text-n-slate-12">{{
@@ -1138,7 +1144,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FREE_NOTICE') }}
       </p>
       <div
-        v-if="isManualReview"
+        v-if="!isSpokeReview"
         class="flex flex-col gap-2 p-3 rounded-lg outline outline-1 outline-n-weak"
       >
         <div class="flex items-center justify-between gap-2">

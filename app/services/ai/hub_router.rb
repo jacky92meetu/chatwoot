@@ -154,7 +154,7 @@ module Ai
       @spoke_list = @cfg[:spoke_configs].map { |name, s| "- #{name}: #{s['description']}" }.join("\n")
       @intent_llm_body = {
         models: intent_models,
-        temperature: 0, max_tokens: 200, reasoning: { exclude: true }
+        temperature: 0, max_tokens: 200, reasoning: { enabled: false }
       }
     end
 
@@ -387,10 +387,9 @@ module Ai
         return { need_match: false, spoke: all.key?(selected) ? selected : '', pending: '' }
       end
 
-      return { need_match: false, spoke: '', pending: '' } if @intent_source == 'keyword'
-
       list = all.map { |n, s| "- #{n}: #{s['description']}" }.join("\n")
-      msgs = [{ role: 'system', content: "You route user messages to API tools. Available tools:\n#{list}\nIf the latest user message clearly asks for something one tool does, answer JSON {\"spoke\":\"<tool name>\"}; otherwise {\"spoke\":\"none\"}. Reply with JSON only." }] +
+      rule_hint = keyword_intent_description.present? ? "\nThe message matched topic \"#{@keyword_intent}\": #{keyword_intent_description}\n" : ''
+      msgs = [{ role: 'system', content: "You route user messages to API tools. Choose by reading each tool description, not its name. Available tools:\n#{list}\n#{rule_hint}If the latest user message clearly asks for something one tool does, answer JSON {\"spoke\":\"<tool name>\"}; otherwise {\"spoke\":\"none\"}. Reply with JSON only." }] +
              (@history || []).last(2) + [{ role: 'user', content: @question }]
       rest = (@intent_llm_body || {}).reject { |k, _| k.to_s == 'response_format' }
       { need_match: true, spoke: '', pending: '', match_body: rest.merge(messages: msgs, response_format: { type: 'json_object' }) }
@@ -657,8 +656,24 @@ module Ai
 
       return empty_rag_fallback('no_docs') unless rag_docs_exist?
 
-      vector ||= embedding_vector(embed_question(@question))
+      query = rag_search_query
+      vector = nil if query != @question
+      vector ||= embedding_vector(embed_question(query))
       rag_answer_with_retry(vector)
+    end
+
+    # Retrieval text: the matched rule's name and description replace the customer's wording.
+    def rag_search_query
+      hint = keyword_intent_description
+      hint ? "#{@keyword_intent.to_s.tr('_', ' ')}: #{hint}" : @question
+    end
+
+    # Description of the keyword rule that matched; guides retrieval and the answer.
+    def keyword_intent_description
+      return nil unless @intent_source == 'keyword'
+
+      rule = intents.find { |i| i['name'] == @keyword_intent }
+      rule && rule['description'].to_s.strip.presence
     end
 
     def rag_docs_exist?
@@ -721,7 +736,7 @@ module Ai
 
     # Adds up to two exact-keyword chunks that vector ranking missed (names, codes, numbers).
     def merge_keyword_rows(rows, table, sites)
-      keyword = Ai::KeywordSearch.search(account_id: @account_id, question: @question, table: table, sites: sites, limit: 4)
+      keyword = Ai::KeywordSearch.search(account_id: @account_id, question: rag_search_query, table: table, sites: sites, limit: 4)
       extra = keyword.reject { |r| rows.any? { |row| row['content'] == r['content'] } }.first(2)
       rows + extra.map { |r| r.slice('content', 'source') }
     end
@@ -729,7 +744,9 @@ module Ai
     def build_rag_prompt(context)
       global_instr = @cfg[:instructions]['global_system_prompt'] || 'You are the customer assistant replying on WhatsApp.'
       rag_rules = @cfg[:instructions]['rag_answer_rules'] || 'Answer ONLY with information found in the CONTEXT below, which comes from our knowledge sources.'
-      system_prompt = "#{global_instr}\n\nSTRICT RULES:\n#{rag_rules}\n\nCONTEXT:\n------------\n#{context}\n------------"
+      hint = keyword_intent_description
+      intent_line = hint ? "\n\nTOPIC OF THE QUESTION (#{@keyword_intent}): #{hint}" : ''
+      system_prompt = "#{global_instr}\n\nSTRICT RULES:\n#{rag_rules}#{intent_line}\n\nCONTEXT:\n------------\n#{context}\n------------"
       {
         model: @cfg[:n8n_rag]['chatModel'],
         temperature: 0,

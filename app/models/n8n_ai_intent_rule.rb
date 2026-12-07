@@ -30,6 +30,8 @@ class N8nAiIntentRule < ApplicationRecord
   belongs_to :account
 
   before_validation :normalize_keywords
+  # Cached RAG answers may have been produced under the old rule.
+  after_commit -> { Ai::QaCache.clear!(account_id) }
 
   validates :name, presence: true, length: { maximum: 100 },
                    format: { with: /\A[a-z_]+\z/, message: 'may only contain lowercase letters and underscores' },

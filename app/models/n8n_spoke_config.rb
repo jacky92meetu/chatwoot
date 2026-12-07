@@ -38,6 +38,8 @@ class N8nSpokeConfig < ApplicationRecord
   belongs_to :spoke_import, class_name: 'N8nSpokeImport', foreign_key: :import_id,
                             optional: true, inverse_of: :spokes
 
+  after_commit -> { Ai::QaCache.clear!(account_id) }
+
   validates :name, presence: true, length: { maximum: 100 }, uniqueness: { scope: :account_id }
   validates :api_template, presence: true
   validates :is_active, inclusion: { in: [true, false] }

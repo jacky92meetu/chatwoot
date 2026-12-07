@@ -39,4 +39,9 @@ RSpec.describe N8nAiIntentRule do
     expect(rule.to_router_intent).to include('direct' => true, 'directReply' => 'We open 9-5.')
     expect(described_class.new(name: 'x', keywords: []).to_router_intent).not_to include('direct')
   end
+  it 'clears the account QA cache when a rule changes' do
+    expect(Ai::QaCache).to receive(:clear!).with(account.id).at_least(:once)
+
+    described_class.create!(account: account, name: 'pay', keywords: ['salary'])
+  end
 end
