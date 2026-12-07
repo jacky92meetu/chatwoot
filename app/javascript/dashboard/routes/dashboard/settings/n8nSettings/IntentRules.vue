@@ -26,6 +26,7 @@ const form = ref({
   name: '',
   description: '',
   keywordsText: '',
+  reply: '',
   is_active: true,
 });
 const recordToDelete = ref(null);
@@ -81,6 +82,7 @@ const openForm = record => {
     name: record?.name || '',
     description: record?.description || '',
     keywordsText: (record?.keywords || []).join('\n'),
+    reply: record?.reply || '',
     is_active: record ? record.is_active : true,
   };
   showForm.value = true;
@@ -98,6 +100,7 @@ const save = async () => {
       name: form.value.name.trim(),
       description: form.value.description,
       keywords: form.value.keywordsText.split('\n'),
+      reply: form.value.reply,
       is_active: form.value.is_active,
     },
   };
@@ -265,6 +268,14 @@ onMounted(fetchRecords);
         <span class="block mt-1">{{
           t('N8N_SETTINGS.INTENTS.DESCRIPTION_HINT')
         }}</span>
+      </label>
+      <label class="text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.INTENTS.REPLY_LABEL') }}
+        <textarea
+          v-model="form.reply"
+          rows="3"
+          :placeholder="t('N8N_SETTINGS.INTENTS.REPLY_HINT')"
+        />
       </label>
       <label class="text-xs text-n-slate-11">
         {{ t('N8N_SETTINGS.INTENTS.KEYWORDS_LABEL') }}

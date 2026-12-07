@@ -346,8 +346,12 @@ Rails.application.routes.draw do
             member do
               post :analyze
               post :test_faq
+              post :test_draft
               post :approve
               post :manual_fix
+              post :add_intent_keyword
+              get :duplicates
+              post :revert
               post :approve_spoke
               post :test_spoke
               post :reject

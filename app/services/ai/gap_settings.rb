@@ -14,7 +14,8 @@ module Ai
       'maxAnalysesPerDay' => 0,
       'maxAnalysesPerQuestion' => 0,
       'maxFaqTests' => 3,
-      'maxSpokeTests' => 5
+      'maxSpokeTests' => 5,
+      'draftTestSkipIntent' => false
     }.freeze
 
     class << self
@@ -59,7 +60,8 @@ module Ai
           'maxAnalysesPerDay' => values['maxAnalysesPerDay'].to_i.clamp(0, 10_000),
           'maxAnalysesPerQuestion' => values['maxAnalysesPerQuestion'].to_i.clamp(0, 100),
           'maxFaqTests' => limit(values['maxFaqTests'], 3),
-          'maxSpokeTests' => limit(values['maxSpokeTests'], 5)
+          'maxSpokeTests' => limit(values['maxSpokeTests'], 5),
+          'draftTestSkipIntent' => bool(values['draftTestSkipIntent'])
         }
       end
 

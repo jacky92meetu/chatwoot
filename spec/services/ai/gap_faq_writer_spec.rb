@@ -87,6 +87,14 @@ RSpec.describe Ai::GapFaqWriter do
       expect(record.reload.ai_analysis['approved_url']).to eq(url)
     end
 
+    it 'refuses a URL that a spoke already calls' do
+      N8nSpokeConfig.create!(account_id: account.id, name: 'loyalty_api', is_active: true, parameters: {},
+                             api_template: %({"url":"#{url}.json"}))
+
+      expect { described_class.new(record, user: user, answer: '', url: "#{url}.json").call }
+        .to raise_error(described_class::Error, /JSON API/)
+    end
+
     it 'reuses an existing source for the same URL' do
       2.times do
         gap = N8nAiUnansweredQuery.create!(account: account, question: 'Q', question_normalized: 'q', reason: 'no_context')

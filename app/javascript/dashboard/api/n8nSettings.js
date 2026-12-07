@@ -91,12 +91,28 @@ class N8nAiUnansweredQueriesAPI extends N8nSettingsAPI {
     return axios.post(`${this.url}/${id}/manual_fix`, payload);
   }
 
+  addIntentKeyword(id, payload) {
+    return axios.post(`${this.url}/${id}/add_intent_keyword`, payload);
+  }
+
+  revert(id) {
+    return axios.post(`${this.url}/${id}/revert`);
+  }
+
+  duplicates(id, params) {
+    return axios.get(`${this.url}/${id}/duplicates`, { params });
+  }
+
   approveSpoke(id, payload) {
     return axios.post(`${this.url}/${id}/approve_spoke`, payload);
   }
 
   testFaq(id, payload) {
     return axios.post(`${this.url}/${id}/test_faq`, payload);
+  }
+
+  testDraft(id, payload) {
+    return axios.post(`${this.url}/${id}/test_draft`, payload);
   }
 
   testSpoke(id, payload) {

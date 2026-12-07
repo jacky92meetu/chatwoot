@@ -31,4 +31,12 @@ RSpec.describe N8nAiIntentRule do
   it 'rejects over-long keywords' do
     expect(described_class.new(account: account, name: 'x', keywords: ['a' * 101])).not_to be_valid
   end
+
+  it 'answers directly with its reply when one is set' do
+    rule = described_class.new(account: account, name: 'hours', keywords: ['open'], reply: ' We open 9-5. ')
+    rule.valid?
+
+    expect(rule.to_router_intent).to include('direct' => true, 'directReply' => 'We open 9-5.')
+    expect(described_class.new(name: 'x', keywords: []).to_router_intent).not_to include('direct')
+  end
 end

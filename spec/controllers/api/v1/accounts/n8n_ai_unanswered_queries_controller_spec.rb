@@ -55,6 +55,135 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
     expect(N8nAiUnansweredQuery.daily_analysis_limit(account.id)).to include(limit: 5, used: 2, reached: false)
   end
 
+  describe 'GET duplicates' do
+    let(:path) { "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries/#{record.id}/duplicates" }
+
+    before { allow(Ai::GapFeature).to receive(:fix_enabled?).and_return(true) }
+
+    it 'reports keyword rules, same-name spokes and same-URL sources that already exist' do
+      N8nAiIntentRule.create!(account_id: account.id, name: 'ron_rule', keywords: ['ron'], reply: 'x')
+      config = { 'source_type' => 'url', 'url' => 'https://example.com/page' }
+      N8nRagSource.create!(account_id: account.id, name: 'Page', default_value: config, value: config)
+
+      get path, params: { kind: 'faq', url: 'https://example.com/page/' }, headers: admin.create_new_auth_token
+
+      found = response.parsed_body['duplicates']
+      expect(found.pluck('kind')).to contain_exactly('rag', 'keyword')
+    end
+
+    it 'returns nothing when nothing overlaps' do
+      get path, params: { kind: 'spoke', name: 'brand_new' }, headers: admin.create_new_auth_token
+
+      expect(response.parsed_body['duplicates']).to be_empty
+    end
+  end
+
+  describe 'POST add_intent_keyword' do
+    let(:path) { "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries/#{record.id}/add_intent_keyword" }
+
+    before { allow(Ai::GapFeature).to receive(:fix_enabled?).and_return(true) }
+
+    it 'creates a rule with a fixed reply and approves the gap' do
+      post path, params: { keyword: 'Opening Hours', reply: 'We open 9-5.' }, headers: admin.create_new_auth_token
+
+      expect(response).to have_http_status(:ok)
+      rule = N8nAiIntentRule.where(account_id: account.id).find { |r| r.keywords == ['opening hours'] }
+      expect(rule).to have_attributes(keywords: ['opening hours'], reply: 'We open 9-5.')
+      expect(record.reload.fix_status).to eq('approved')
+    end
+
+    it 'appends the keyword to an existing rule' do
+      rule = N8nAiIntentRule.create!(account: account, name: 'hours', keywords: ['open'])
+
+      post path, params: { keyword: 'closing', rule_id: rule.id }, headers: admin.create_new_auth_token
+
+      expect(rule.reload.keywords).to eq(%w[open closing])
+    end
+
+    it 'requires a reply for a new rule' do
+      post path, params: { keyword: 'x' }, headers: admin.create_new_auth_token
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+  end
+
+  describe 'POST test_draft' do
+    let(:path) { "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries/#{record.id}/test_draft" }
+    let(:playground) { instance_double(Ai::HubPlayground, call: { reply: 'Draft reply', handoff: false, source: 'n8n-rag', route: 'rag', intent: 'simple_chat' }) }
+
+    before do
+      allow(Ai::GapFeature).to receive(:fix_enabled?).and_return(true)
+      allow(Ai::HubPlayground).to receive(:new).and_return(playground)
+    end
+
+    it 'injects the draft as context, counts the test and enforces maxFaqTests' do
+      allow(Ai::GapSettings).to receive(:for).and_return(Ai::GapSettings::DEFAULTS.merge('maxFaqTests' => 1))
+      params = { question: 'Q?', answer: 'A.', url: 'https://x.test' }
+
+      post path, params: params, headers: admin.create_new_auth_token
+
+      expect(Ai::HubPlayground).to have_received(:new).with(hash_including(extra_context: "Q: Q?\nA: A.\nSource: https://x.test"))
+      expect(response.parsed_body).to include('reply' => 'Draft reply', 'usable' => true, 'tests' => { 'used' => 1, 'limit' => 1 })
+
+      post path, params: params, headers: admin.create_new_auth_token
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'accumulates the test count across gap rows with the same question' do
+      allow(Ai::GapSettings).to receive(:for).and_return(Ai::GapSettings::DEFAULTS.merge('maxFaqTests' => 2))
+      record.update!(ai_analysis: { 'draft_tests' => 1 })
+      twin = N8nAiUnansweredQuery.create!(account: account, conversation_id: 13, inbox_id: 3, question: record.question,
+                                          question_normalized: record.question_normalized, reason: 'no_context', status: 'open')
+      params = { question: 'Q?', answer: 'A.' }
+
+      post "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries/#{twin.id}/test_draft", params: params, headers: admin.create_new_auth_token
+      expect(response.parsed_body['tests']).to eq('used' => 2, 'limit' => 2)
+
+      post "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries/#{twin.id}/test_draft", params: params, headers: admin.create_new_auth_token
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'requires a question and an answer or a URL' do
+      post path, params: { question: 'Q?' }, headers: admin.create_new_auth_token
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'uses the page text when only a URL is given' do
+      allow(Ai::GapPageText).to receive(:fetch).with('https://x.test').and_return('Page says hello')
+
+      post path, params: { question: 'Q?', url: 'https://x.test' }, headers: admin.create_new_auth_token
+
+      expect(Ai::HubPlayground).to have_received(:new).with(hash_including(extra_context: "Q: Q?\nA: Page says hello\nSource: https://x.test"))
+    end
+
+    it 'does not consume a test when the page cannot be read' do
+      allow(Ai::GapPageText).to receive(:fetch).and_raise(Ai::GapPageText::Error, 'Could not read the page')
+
+      post path, params: { question: 'Q?', url: 'https://x.test' }, headers: admin.create_new_auth_token
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(record.reload.ai_analysis.to_h['draft_tests'].to_i).to eq(0)
+    end
+
+    it 'reports that the draft was not used when another route answered' do
+      other = instance_double(Ai::HubPlayground, call: { reply: 'Hello!', handoff: false, source: 'direct', route: 'direct', intent: 'greeting' })
+      allow(Ai::HubPlayground).to receive(:new).and_return(other)
+
+      post path, params: { question: 'Q?', answer: 'A.' }, headers: admin.create_new_auth_token
+
+      expect(response.parsed_body).to include('uses_draft' => false, 'usable' => false, 'intent' => 'greeting')
+    end
+
+    it 'passes the superadmin skip-intent setting to the playground' do
+      allow(Ai::GapSettings).to receive(:for).and_return(Ai::GapSettings::DEFAULTS.merge('draftTestSkipIntent' => true))
+
+      post path, params: { question: 'Q?', answer: 'A.' }, headers: admin.create_new_auth_token
+
+      expect(Ai::HubPlayground).to have_received(:new).with(hash_including(skip_intent: true))
+    end
+  end
+
   describe 'POST test_faq' do
     before { allow(Ai::GapFeature).to receive(:fix_enabled?).and_return(true) }
 

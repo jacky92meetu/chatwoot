@@ -1,0 +1,75 @@
+# Lists existing knowledge-base content, spokes and keyword rules that already cover what a gap fix is about to save,
+# so the admin can confirm before creating a duplicate. Read-only.
+module Ai
+  class GapDuplicateCheck
+    # `fields` may hold :question, :url, :name and :keyword; `kind` is faq, spoke or keyword.
+    def initialize(query, kind:, **fields)
+      @account_id = query.account_id
+      @kind = kind.to_s
+      @question = (fields[:question].presence || query.question).to_s.squish
+      @url = fields[:url].to_s.strip
+      @name = fields[:name].to_s.strip.downcase
+      @keyword = fields[:keyword].to_s.strip.downcase
+    end
+
+    def call
+      found = []
+      found.concat(rag_matches) if @kind == 'faq'
+      found.concat(spoke_matches) if @kind == 'spoke'
+      found.concat(keyword_matches)
+      found
+    end
+
+    private
+
+    def rag_matches
+      found = []
+      sources = N8nRagSource.where(account_id: @account_id).includes(:rag_file)
+      sources.each do |source|
+        config = source.value.presence || source.default_value
+        found << match('rag', source.name, 'Same URL is already indexed.') if same_url?(config['url'])
+        found << match('rag', source.name, 'The same question is already answered here.') if faq_entry?(source)
+      end
+      found
+    end
+
+    def same_url?(other)
+      @url.present? && other.present? && other.to_s.chomp('/') == @url.chomp('/')
+    end
+
+    def faq_entry?(source)
+      source.rag_file&.content.to_s.downcase.include?("## #{@question.downcase}\n")
+    end
+
+    def spoke_matches
+      N8nSpokeConfig.where(account_id: @account_id).filter_map do |spoke|
+        if spoke.name == @name
+          match('spoke', spoke.name, 'A spoke with this name already exists.')
+        elsif @url.present? && spoke.api_template.to_s.include?(@url)
+          match('spoke', spoke.name, 'A spoke already calls this URL.')
+        end
+      end
+    end
+
+    def keyword_matches
+      N8nAiIntentRule.where(account_id: @account_id).filter_map do |rule|
+        hit = if @kind == 'keyword'
+                rule.keywords.include?(@keyword) ? @keyword : nil
+              else
+                rule.keywords.find { |word| matches_question?(word) }
+              end
+        match('keyword', rule.name, "Keyword \"#{hit}\" already matches.") if hit
+      end
+    end
+
+    def matches_question?(word)
+      return @question.downcase.include?(word) unless word.match?(/\A[a-z0-9 ]+\z/)
+
+      @question.downcase.match?(/\b#{Regexp.escape(word)}\b/)
+    end
+
+    def match(kind, name, detail)
+      { kind: kind, name: name, detail: detail }
+    end
+  end
+end

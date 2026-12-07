@@ -10,10 +10,10 @@ class Api::V1::Accounts::N8nAiIntentRulesController < Api::V1::Accounts::N8nSett
   end
 
   def serialized_attributes
-    %i[id name description keywords is_active created_at updated_at]
+    %i[id name description keywords reply is_active created_at updated_at]
   end
 
   def permitted_params
-    params.require(resource_param).permit(:name, :description, :is_active, keywords: [])
+    params.require(resource_param).permit(:name, :description, :reply, :is_active, keywords: [])
   end
 end

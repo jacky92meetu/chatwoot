@@ -1,6 +1,13 @@
 /* eslint-disable @intlify/vue-i18n/no-dynamic-keys */
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import {
+  computed,
+  onActivated,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import Button from 'dashboard/components-next/button/Button.vue';
@@ -9,7 +16,10 @@ import {
   BaseTableCell,
   BaseTableRow,
 } from 'dashboard/components-next/table';
-import { n8nAiUnansweredQueriesAPI } from 'dashboard/api/n8nSettings';
+import {
+  n8nAiIntentRulesAPI,
+  n8nAiUnansweredQueriesAPI,
+} from 'dashboard/api/n8nSettings';
 import SettingsLayout from '../SettingsLayout.vue';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 
@@ -35,7 +45,7 @@ const reviewAnswer = ref('');
 const reviewUrl = ref('');
 const isReviewBusy = ref(false);
 const dataUrl = ref('');
-const analyseRecord = ref(null);
+const isStartingAnalyse = ref(false);
 const spokeForm = ref({
   name: '',
   description: '',
@@ -44,38 +54,25 @@ const spokeForm = ref({
 });
 const spokeTest = ref(null);
 const isTestingSpoke = ref(false);
-const isTestingFaq = ref(false);
-const faqTestNote = ref('');
-const faqTests = ref({ used: 0, limit: 0 });
 const spokeTests = ref({ used: 0, limit: 0 });
-const faqAnswers = ref([]);
-const selectedAnswer = ref('');
+const draftTests = ref({ used: 0, limit: 0 });
+const draftTest = ref(null);
+const isTestingDraft = ref(false);
 
 const loadTestState = record => {
   const analysis = record.ai_analysis || {};
-  faqTests.value = {
-    used: analysis.faq_tests || 0,
+  draftTests.value = {
+    used: record.test_counts?.draft ?? analysis.draft_tests ?? 0,
     limit: record.test_limits?.faq || 0,
   };
+  draftTest.value = null;
   spokeTests.value = {
     used: analysis.spoke_tests || 0,
     limit: record.test_limits?.spoke || 0,
   };
-  faqAnswers.value = analysis.faq_answers || [];
-  selectedAnswer.value = '';
 };
 
 const limitReached = tests => tests.limit > 0 && tests.used >= tests.limit;
-
-const answerLabel = (entry, index) => {
-  const time = new Date(entry.at).toLocaleTimeString();
-  return `#${index + 1} · ${time} · ${(entry.reply || '').slice(0, 60)}`;
-};
-
-const pickAnswer = () => {
-  const entry = faqAnswers.value[selectedAnswer.value];
-  if (entry) reviewAnswer.value = entry.reply;
-};
 
 const isSpokeReview = computed(
   () => !isManualReview.value && !!reviewRecord.value?.ai_analysis?.spoke_draft
@@ -285,32 +282,79 @@ const saveSettings = async changes => {
 
 const toggleAutoFix = event => saveSettings({ autoFix: event.target.checked });
 
-const openAnalyse = record => {
-  dataUrl.value = '';
-  analyseRecord.value = record;
-};
+const liveRecord = computed(
+  () =>
+    records.value.find(record => record.id === reviewRecord.value?.id) ||
+    reviewRecord.value
+);
+
+const isAnalysing = computed(
+  () =>
+    isStartingAnalyse.value ||
+    (!!liveRecord.value && isFixBusy(liveRecord.value))
+);
 
 const analyse = async () => {
-  const record = analyseRecord.value;
-  analyseRecord.value = null;
-  updatingId.value = record.id;
+  isStartingAnalyse.value = true;
   try {
-    await n8nAiUnansweredQueriesAPI.analyze(record.id, dataUrl.value.trim());
+    await n8nAiUnansweredQueriesAPI.analyze(
+      reviewRecord.value.id,
+      dataUrl.value.trim()
+    );
     await refresh();
   } catch (error) {
     useAlert(apiError(error));
   } finally {
-    updatingId.value = null;
+    isStartingAnalyse.value = false;
   }
 };
+
+// Fills the open dialog with a finished AI suggestion without discarding what the admin already typed.
+const applySuggestion = record => {
+  const analysis = record.ai_analysis || {};
+  const keepQuestion = reviewQuestion.value !== reviewRecord.value.question;
+  isManualReview.value = false;
+  reviewRecord.value = record;
+  if (!keepQuestion) {
+    reviewQuestion.value = analysis.faq_question || record.question;
+  }
+  if (!reviewAnswer.value.trim())
+    reviewAnswer.value = analysis.faq_answer || '';
+  if (!reviewUrl.value.trim()) reviewUrl.value = pagePart(analysis);
+  spokeTest.value = null;
+  loadTestState(record);
+  if (analysis.spoke_draft) {
+    spokeForm.value = {
+      name: analysis.spoke_draft.name || '',
+      description: analysis.spoke_draft.description || '',
+      url: analysis.spoke_draft.url || '',
+      ai_output_instruction: analysis.spoke_draft.ai_output_instruction || '',
+    };
+  }
+};
+
+watch(
+  () => liveRecord.value?.fix_status,
+  (status, previous) => {
+    if (!reviewRecord.value || !isFixBusy({ fix_status: previous })) return;
+    if (status === 'ready') applySuggestion(liveRecord.value);
+    if (status === 'failed') {
+      useAlert(liveRecord.value.ai_analysis?.error || apiError());
+    }
+  }
+);
+
+// A JSON API URL is spoke data, so it is never copied into the web page Source URL.
+const pagePart = analysis =>
+  analysis?.data_url_is_api ? '' : analysis?.data_url || '';
 
 const openReview = record => {
   isManualReview.value = false;
   reviewRecord.value = record;
   reviewQuestion.value = record.ai_analysis?.faq_question || record.question;
   reviewAnswer.value = record.ai_analysis?.faq_answer || '';
-  reviewUrl.value = '';
-  faqTestNote.value = '';
+  reviewUrl.value = pagePart(record.ai_analysis);
+  dataUrl.value = '';
   spokeTest.value = null;
   loadTestState(record);
   const draft = record.ai_analysis?.spoke_draft;
@@ -330,9 +374,16 @@ const openManualFix = record => {
   reviewQuestion.value = record.question;
   reviewAnswer.value = '';
   reviewUrl.value = '';
-  faqTestNote.value = '';
+  dataUrl.value = '';
   loadTestState(record);
 };
+
+const openFix = record =>
+  record.fix_status === 'ready' ? openReview(record) : openManualFix(record);
+
+const showFix = record =>
+  feature.value.gap_fix_enabled &&
+  (record.fix_status === 'ready' || showManualFix(record) || isFixBusy(record));
 
 const showManualFix = record =>
   record.status === 'open' &&
@@ -340,35 +391,103 @@ const showManualFix = record =>
 
 const closeReview = () => {
   reviewRecord.value = null;
+  showRuleForm.value = false;
 };
 
-const testFaq = async () => {
-  isTestingFaq.value = true;
-  faqTestNote.value = '';
+const showRuleForm = ref(false);
+const intentRules = ref([]);
+const ruleId = ref('');
+const ruleKeyword = ref('');
+const ruleReply = ref('');
+const isSavingRule = ref(false);
+
+const openRuleForm = async () => {
+  showRuleForm.value = !showRuleForm.value;
+  if (!showRuleForm.value) return;
+  ruleKeyword.value = (reviewQuestion.value || '').trim().toLowerCase();
+  ruleReply.value = '';
+  ruleId.value = '';
   try {
-    const { data } = await n8nAiUnansweredQueriesAPI.testFaq(
+    const { data } = await n8nAiIntentRulesAPI.get();
+    intentRules.value = data;
+  } catch (error) {
+    intentRules.value = [];
+  }
+};
+
+// Asks the admin to confirm when the knowledge base, spokes or keyword rules already cover this fix.
+const confirmNoDuplicates = async params => {
+  try {
+    const { data } = await n8nAiUnansweredQueriesAPI.duplicates(
       reviewRecord.value.id,
-      { question: reviewQuestion.value }
+      params
     );
-    faqTests.value = data.tests;
-    faqAnswers.value = data.answers;
-    // Keep the list row in sync so reopening the dialog shows the saved state.
-    reviewRecord.value.ai_analysis = {
-      ...reviewRecord.value.ai_analysis,
-      faq_tests: data.tests.used,
-      faq_answers: data.answers,
-    };
-    selectedAnswer.value = String(data.answers.length - 1);
-    if (data.usable) {
-      reviewAnswer.value = data.reply;
-      faqTestNote.value = t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_FAQ_USED');
-    } else {
-      faqTestNote.value = t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_FAQ_FAILED');
-    }
+    if (!data.duplicates?.length) return true;
+    const lines = data.duplicates
+      .map(item => `- ${item.name}: ${item.detail}`)
+      .join('\n');
+    // eslint-disable-next-line no-alert
+    return window.confirm(
+      `${t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DUPLICATE_CONFIRM')}\n\n${lines}`
+    );
+  } catch (error) {
+    return true;
+  }
+};
+
+const saveRule = async () => {
+  if (
+    !(await confirmNoDuplicates({
+      kind: 'keyword',
+      keyword: ruleKeyword.value,
+    }))
+  )
+    return;
+  isSavingRule.value = true;
+  try {
+    await n8nAiUnansweredQueriesAPI.addIntentKeyword(reviewRecord.value.id, {
+      keyword: ruleKeyword.value,
+      rule_id: ruleId.value,
+      reply: ruleReply.value,
+    });
+    useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.SAVED'));
+    closeReview();
+    await refresh();
   } catch (error) {
     useAlert(apiError(error));
   } finally {
-    isTestingFaq.value = false;
+    isSavingRule.value = false;
+  }
+};
+
+const testDraft = async () => {
+  isTestingDraft.value = true;
+  draftTest.value = null;
+  try {
+    const { data } = await n8nAiUnansweredQueriesAPI.testDraft(
+      reviewRecord.value.id,
+      {
+        question: reviewQuestion.value,
+        answer: reviewAnswer.value,
+        url: reviewUrl.value.trim() || dataUrl.value.trim(),
+      }
+    );
+    draftTest.value = data;
+    draftTests.value = data.tests;
+    reviewRecord.value.test_counts = {
+      ...reviewRecord.value.test_counts,
+      draft: data.tests.used,
+    };
+    reviewRecord.value.ai_analysis = {
+      ...reviewRecord.value.ai_analysis,
+      draft_tests: data.tests.used,
+    };
+  } catch (error) {
+    if (error.response?.data?.tests)
+      draftTests.value = error.response.data.tests;
+    useAlert(apiError(error));
+  } finally {
+    isTestingDraft.value = false;
   }
 };
 
@@ -394,6 +513,14 @@ const testSpoke = async () => {
 };
 
 const approveSpoke = async () => {
+  if (
+    !(await confirmNoDuplicates({
+      kind: 'spoke',
+      name: spokeForm.value.name,
+      url: spokeForm.value.url,
+    }))
+  )
+    return;
   isReviewBusy.value = true;
   try {
     await n8nAiUnansweredQueriesAPI.approveSpoke(
@@ -411,6 +538,14 @@ const approveSpoke = async () => {
 };
 
 const approveFix = async () => {
+  if (
+    !(await confirmNoDuplicates({
+      kind: 'faq',
+      question: reviewQuestion.value,
+      url: reviewUrl.value.trim(),
+    }))
+  )
+    return;
   isReviewBusy.value = true;
   try {
     const save = isManualReview.value
@@ -428,6 +563,22 @@ const approveFix = async () => {
     useAlert(apiError(error));
   } finally {
     isReviewBusy.value = false;
+  }
+};
+
+const revertFix = async record => {
+  // eslint-disable-next-line no-alert
+  if (!window.confirm(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REVERT_CONFIRM')))
+    return;
+  updatingId.value = record.id;
+  try {
+    await n8nAiUnansweredQueriesAPI.revert(record.id);
+    useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REVERTED_ALERT'));
+    await refresh();
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    updatingId.value = null;
   }
 };
 
@@ -451,6 +602,15 @@ const verdictLabel = verdict => {
 
 onMounted(async () => {
   await Promise.all([refresh(), loadSettings()]);
+});
+let hasActivatedOnce = false;
+// The settings wrapper keeps pages alive, so reloading on re-entry avoids a stale list.
+onActivated(() => {
+  if (!hasActivatedOnce) {
+    hasActivatedOnce = true;
+    return;
+  }
+  refresh();
 });
 onBeforeUnmount(() => clearTimeout(pollTimer));
 </script>
@@ -673,39 +833,27 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             <BaseTableCell align="end" class="align-top">
               <div class="flex justify-end gap-2">
                 <Button
-                  v-if="showAnalyse(record) && feature.gap_fix_enabled"
-                  v-tooltip.top="
-                    approveCharge > 0
-                      ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE_CHARGED', {
-                          count: approveCharge,
-                        })
-                      : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE')
+                  v-if="showFix(record)"
+                  v-tooltip.top="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FIX')"
+                  :icon="
+                    record.fix_status === 'ready'
+                      ? 'i-lucide-clipboard-check'
+                      : 'i-lucide-pencil-line'
                   "
-                  icon="i-lucide-sparkles"
+                  :blue="record.fix_status === 'ready'"
+                  :slate="record.fix_status !== 'ready'"
+                  sm
+                  :is-loading="updatingId === record.id || isFixBusy(record)"
+                  @click="openFix(record)"
+                />
+                <Button
+                  v-if="record.fix_status === 'approved'"
+                  v-tooltip.top="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REVERT')"
+                  icon="i-lucide-undo-2"
                   slate
                   sm
                   :is-loading="updatingId === record.id"
-                  @click="openAnalyse(record)"
-                />
-                <Button
-                  v-if="showManualFix(record) && feature.gap_fix_enabled"
-                  v-tooltip.top="
-                    t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MANUAL_FIX')
-                  "
-                  icon="i-lucide-pencil-line"
-                  slate
-                  sm
-                  @click="openManualFix(record)"
-                />
-                <Button
-                  v-if="
-                    record.fix_status === 'ready' && feature.gap_fix_enabled
-                  "
-                  v-tooltip.top="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REVIEW')"
-                  icon="i-lucide-clipboard-check"
-                  blue
-                  sm
-                  @click="openReview(record)"
+                  @click="revertFix(record)"
                 />
                 <Button
                   v-if="record.status === 'open'"
@@ -767,53 +915,54 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
     </template>
   </SettingsLayout>
 
-  <woot-modal :show="!!analyseRecord" :on-close="() => (analyseRecord = null)">
-    <div v-if="analyseRecord" class="flex flex-col gap-3 p-6">
-      <h3 class="mb-0 text-lg font-medium text-n-slate-12">
-        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE') }}
-      </h3>
-      <p class="mb-0 text-sm font-medium text-n-slate-11">
-        {{ analyseRecord.question }}
-      </p>
-      <label class="text-xs text-n-slate-11">
-        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DATA_URL') }}
-        <input
-          v-model="dataUrl"
-          type="url"
-          placeholder="https://example.com/data.json"
-        />
-      </label>
-      <p class="mb-0 text-xs text-n-slate-11">
-        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DATA_URL_HELP') }}
-      </p>
-      <div class="flex justify-end gap-2">
-        <Button
-          faded
-          slate
-          :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.CANCEL')"
-          @click="analyseRecord = null"
-        />
-        <Button
-          icon="i-lucide-sparkles"
-          :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE')"
-          @click="analyse"
-        />
-      </div>
-    </div>
-  </woot-modal>
-
   <woot-modal :show="!!reviewRecord" :on-close="closeReview">
     <div v-if="reviewRecord" class="flex flex-col gap-3 p-6">
       <h3 class="mb-0 text-lg font-medium text-n-slate-12">
-        {{
-          isManualReview
-            ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MANUAL_TITLE')
-            : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REVIEW_TITLE')
-        }}
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FIX_TITLE') }}
       </h3>
       <p class="mb-0 text-sm text-n-slate-11">
         <span class="font-medium">{{ reviewRecord.question }}</span>
       </p>
+      <div
+        v-if="showAnalyse(reviewRecord) && feature.gap_fix_enabled"
+        class="flex flex-col gap-2 p-3 rounded-lg bg-n-alpha-black2"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
+            icon="i-lucide-sparkles"
+            faded
+            sm
+            :label="
+              approveCharge > 0
+                ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE_CHARGED', {
+                    count: approveCharge,
+                  })
+                : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE')
+            "
+            :is-loading="isAnalysing"
+            :disabled="isAnalysing"
+            @click="analyse"
+          />
+          <span class="text-xs text-n-slate-11">
+            {{
+              isAnalysing
+                ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSING')
+                : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE_HINT')
+            }}
+          </span>
+        </div>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DATA_URL') }}
+          <input
+            v-model="dataUrl"
+            type="url"
+            placeholder="https://example.com/data.json"
+          />
+        </label>
+        <p class="mb-0 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DATA_URL_HELP') }}
+        </p>
+      </div>
       <div
         v-if="!isManualReview"
         class="p-3 text-xs rounded-lg bg-n-alpha-black2 text-n-slate-11"
@@ -835,6 +984,16 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
         </p>
         <p v-if="reviewRecord.ai_analysis?.admin_notes" class="mb-1">
           {{ reviewRecord.ai_analysis.admin_notes }}
+        </p>
+        <p
+          v-if="reviewRecord.ai_analysis?.disabled_spokes?.length"
+          class="mb-1 font-medium text-n-ruby-11"
+        >
+          {{
+            t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE_DISABLED', {
+              names: reviewRecord.ai_analysis.disabled_spokes.join(', '),
+            })
+          }}
         </p>
       </div>
       <template v-if="isSpokeReview">
@@ -901,61 +1060,10 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_QUESTION') }}
         <input v-model="reviewQuestion" type="text" />
       </label>
-      <label
-        v-if="!isSpokeReview && faqAnswers.length"
-        class="text-xs text-n-slate-11"
-      >
-        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.PREVIOUS_ANSWERS') }}
-        <select v-model="selectedAnswer" @change="pickAnswer">
-          <option value="" disabled>
-            {{
-              t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.PREVIOUS_ANSWERS_PLACEHOLDER')
-            }}
-          </option>
-          <option
-            v-for="(entry, index) in faqAnswers"
-            :key="index"
-            :value="String(index)"
-          >
-            {{ answerLabel(entry, index) }}
-          </option>
-        </select>
-      </label>
       <label v-if="!isSpokeReview" class="text-xs text-n-slate-11">
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_ANSWER') }}
         <textarea v-model="reviewAnswer" rows="6" />
       </label>
-      <div v-if="!isSpokeReview" class="flex flex-wrap items-center gap-2">
-        <Button
-          faded
-          slate
-          sm
-          :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_FAQ')"
-          :is-loading="isTestingFaq"
-          :disabled="!reviewQuestion.trim() || limitReached(faqTests)"
-          @click="testFaq"
-        />
-        <span
-          v-if="faqTests.limit > 0"
-          class="text-xs"
-          :class="
-            limitReached(faqTests) ? 'text-n-amber-11' : 'text-n-slate-11'
-          "
-        >
-          {{
-            limitReached(faqTests)
-              ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_LIMIT_REACHED', {
-                  limit: faqTests.limit,
-                })
-              : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_COUNTER', faqTests)
-          }}
-        </span>
-        <span class="text-xs text-n-slate-11">
-          {{
-            faqTestNote || t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_FAQ_HINT')
-          }}
-        </span>
-      </div>
       <label v-if="!isSpokeReview" class="text-xs text-n-slate-11">
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.URL_LABEL') }}
         <input
@@ -964,6 +1072,51 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
           :placeholder="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.URL_PLACEHOLDER')"
         />
       </label>
+      <div v-if="!isSpokeReview" class="flex flex-wrap items-center gap-2">
+        <Button
+          faded
+          slate
+          sm
+          :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_DRAFT')"
+          :is-loading="isTestingDraft"
+          :disabled="
+            !reviewQuestion.trim() ||
+            (!reviewAnswer.trim() && !reviewUrl.trim() && !dataUrl.trim()) ||
+            limitReached(draftTests)
+          "
+          @click="testDraft"
+        />
+        <span
+          v-if="draftTests.limit > 0"
+          class="text-xs"
+          :class="
+            limitReached(draftTests) ? 'text-n-amber-11' : 'text-n-slate-11'
+          "
+        >
+          {{
+            limitReached(draftTests)
+              ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_LIMIT_REACHED', {
+                  limit: draftTests.limit,
+                })
+              : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_COUNTER', draftTests)
+          }}
+        </span>
+        <span class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_DRAFT_HINT') }}
+        </span>
+      </div>
+      <div v-if="!isSpokeReview && draftTest" class="flex flex-col gap-1">
+        <p v-if="!draftTest.uses_draft" class="mb-0 text-xs text-n-amber-11">
+          {{
+            t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DRAFT_NOT_USED', {
+              route: draftTest.intent || draftTest.route,
+            })
+          }}
+        </p>
+        <pre
+          class="p-3 mb-0 text-xs whitespace-pre-wrap rounded-lg bg-n-alpha-black2 text-n-slate-12"
+          >{{ draftTest.reply }}</pre>
+      </div>
       <p
         v-if="!isSpokeReview && reviewUrl.trim()"
         class="mb-0 text-xs text-n-slate-11"
@@ -984,6 +1137,66 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
       <p v-if="!isSpokeReview" class="mb-0 text-xs text-n-slate-11">
         {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FREE_NOTICE') }}
       </p>
+      <div
+        v-if="isManualReview"
+        class="flex flex-col gap-2 p-3 rounded-lg outline outline-1 outline-n-weak"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.HINT') }}
+          </span>
+          <Button
+            slate
+            faded
+            sm
+            :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.OPEN')"
+            @click="openRuleForm"
+          />
+        </div>
+        <template v-if="showRuleForm">
+          <label class="text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.TARGET') }}
+            <select v-model="ruleId">
+              <option value="">
+                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.NEW') }}
+              </option>
+              <option
+                v-for="rule in intentRules"
+                :key="rule.id"
+                :value="rule.id"
+              >
+                {{ rule.name }}
+              </option>
+            </select>
+          </label>
+          <label class="text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.KEYWORD') }}
+            <input v-model="ruleKeyword" type="text" maxlength="100" />
+          </label>
+          <label v-if="!ruleId" class="text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY') }}
+            <textarea v-model="ruleReply" rows="3" />
+          </label>
+          <p class="mb-0 text-xs text-n-amber-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.WARNING') }}
+          </p>
+          <div class="flex justify-end">
+            <Button
+              sm
+              :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.SAVE')"
+              :is-loading="isSavingRule"
+              :disabled="!ruleKeyword.trim() || (!ruleId && !ruleReply.trim())"
+              @click="saveRule"
+            />
+          </div>
+        </template>
+        <router-link
+          :to="{ name: 'n8n_spoke_configs' }"
+          class="text-xs text-n-brand"
+        >
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.SPOKE_LINK') }}
+        </router-link>
+      </div>
       <div class="flex justify-end gap-2">
         <Button
           v-if="!isManualReview && !reviewRecord.fix_auto"
@@ -1003,9 +1216,10 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
           "
           :is-loading="isReviewBusy"
           :disabled="
-            isSpokeReview
+            isAnalysing ||
+            (isSpokeReview
               ? !spokeForm.name.trim() || !spokeForm.url.trim()
-              : !reviewAnswer.trim() && !reviewUrl.trim()
+              : !reviewAnswer.trim() && !reviewUrl.trim())
           "
           @click="isSpokeReview ? approveSpoke() : approveFix()"
         />

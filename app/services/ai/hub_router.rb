@@ -16,7 +16,7 @@ module Ai
     attr_reader :trace, :unanswered
 
     def initialize(account_id:, conversation_id:, inbox_id:, question:, custom_attributes: {}, history: nil, dry_run: false,
-                   pending_spoke: nil, source_message_id: nil, gap_origin: nil, skip_intent: false)
+                   pending_spoke: nil, source_message_id: nil, gap_origin: nil, skip_intent: false, extra_context: nil)
       @account_id = account_id
       @conversation_id = conversation_id
       @inbox_id = inbox_id
@@ -26,6 +26,7 @@ module Ai
       @dry_run = dry_run
       @gap_origin = gap_origin
       @skip_intent = skip_intent
+      @extra_context = extra_context.to_s.strip.presence
       @pending_spoke_override = pending_spoke.presence
       @pending_spoke_after = @pending_spoke_override
       @source_message_id = source_message_id
@@ -213,6 +214,7 @@ module Ai
       spoke = rule['spoke'] ? @cfg[:spokes][rule['spoke']] : nil
       is_slash = SLASH_CMD_REGEX.match?(@question.to_s.strip)
       @direct_message = rule['directMessage']
+      @direct_reply = rule['directReply'].presence
 
       if force_handoff
         'handoff'
@@ -299,7 +301,7 @@ module Ai
         wants_handoff = true
         result[:source] = @resolved_pending_handoff ? 'handoff-confirmed' : 'handoff-forced'
       else
-        result[:reply] = pick_or(messages[@direct_message] || messages['greeting'], @question, 'Hi! How can I help you today?')
+        result[:reply] = @direct_reply || pick_or(messages[@direct_message] || messages['greeting'], @question, 'Hi! How can I help you today?')
         result[:source] = 'direct'
         if @direct_message == 'handoff'
           wants_handoff = true
@@ -690,7 +692,7 @@ module Ai
     def ask_rag_llm(vector, widen: false)
       rows = retrieve_context(vector, widen: widen)
       @trace[:rag_context_count] = rows.length
-      context = rows.map { |r| r['content'] }.reject(&:blank?).join("\n\n---\n\n")
+      context = ([@extra_context] + rows.map { |r| r['content'] }).reject(&:blank?).join("\n\n---\n\n")
       text = llm('chat').chat(build_rag_prompt(context)).dig('choices', 0, 'message', 'content').to_s
       if text.strip.empty?
         Rails.logger.warn("[Ai::HubRouter] empty RAG answer conv=#{@conversation_id} rows=#{rows.length}")

@@ -48,6 +48,8 @@ module Ai
         reply needs from the customer (the API may ignore them, they make the router ask)
       spoke_output_instruction: how to sort/filter/cap the records (max 10 rows) and the exact line-by-line reply format, using only
         field names that appear in the sample
+      A spoke marked [DISABLED] exists but is switched off, so the router never uses it. If one already covers the question, do not
+      create a duplicate: set fix_type=none and say in admin_notes that this spoke is disabled and must be enabled in the spokes settings.
       Never invent a URL or field. Use create_spoke only when no FAQ can answer the question. Otherwise do not return spoke_* keys.
     PROMPT
 
@@ -71,7 +73,7 @@ module Ai
       analysis = apply_spoke(normalize(raw), raw)
       analysis['verdict'] = diagnostics['hint'] if analysis['verdict'] == 'unclear' && diagnostics['hint']
       analysis = deep_research(analysis, diagnostics) if deep_research?(analysis)
-      analysis['data_url'] = @query.ai_analysis.to_h['data_url'] if @query.ai_analysis.to_h['data_url'].present?
+      mark_data_url(analysis)
       analysis.merge(
         'diagnostics' => diagnostics.slice('hint', 'top_k', 'docs_count', 'terms', 'vector', 'keyword'),
         'model' => @model, 'cost_usd' => @cost.round(8), 'tokens' => @tokens
@@ -167,13 +169,32 @@ module Ai
       sources = @sources.each_with_index.map do |s, i|
         "[#{i + 1}] url=#{s['url']} size=#{s['bytes']} bytes records=#{s['records']} fields=#{s['keys'].join(',')}\nsample=#{s['sample']}"
       end
-      existing = N8nSpokeConfig.where(account_id: @account_id).limit(20).map { |sp| "#{sp.name}: #{sp.description.to_s.squish.first(120)}" }
+      existing = N8nSpokeConfig.where(account_id: @account_id).limit(20).map { |sp| "#{sp.name}#{' [DISABLED]' unless sp.is_active}: #{sp.description.to_s.squish.first(120)}" }
       "\nDATA_SOURCES:\n#{sources.join("\n")}\nEXISTING_SPOKES:\n#{existing.presence&.join("\n") || '(none)'}\n"
+    end
+
+    # Keeps the admin-pasted URL and flags it when it is a JSON API (fetched as data, or already used by a spoke), not a web page.
+    def mark_data_url(analysis)
+      url = @query.ai_analysis.to_h['data_url'].to_s
+      return if url.blank?
+
+      base = url.split('?').first
+      api = @sources.to_a.any? { |s| s['url'].split('?').first == base } ||
+            N8nSpokeConfig.where(account_id: @account_id).any? { |spoke| spoke.api_template.to_s.include?(base) }
+      analysis['data_url'] = url
+      analysis['data_url_is_api'] = true if api
+    end
+
+    # Records disabled spokes the analysis text refers to, so the dialog can tell the admin to enable them.
+    def flag_disabled_spokes(analysis)
+      text = analysis.values_at('summary', 'root_cause', 'admin_notes').join(' ').downcase
+      names = N8nSpokeConfig.where(account_id: @account_id, is_active: false).pluck(:name).select { |n| text.include?(n.downcase) }
+      names.any? ? analysis.merge('disabled_spokes' => names) : analysis
     end
 
     # Keeps a spoke draft only when the model picked create_spoke and its URL points at a fetched data source.
     def apply_spoke(analysis, raw)
-      return analysis unless analysis['fix_type'] == 'create_spoke'
+      return flag_disabled_spokes(analysis) unless analysis['fix_type'] == 'create_spoke'
 
       source = @sources.to_a.find { |s| s['url'].split('?').first == raw['spoke_url'].to_s.split('?').first }
       name = raw['spoke_name'].to_s.strip.downcase.gsub(/[^a-z0-9_]+/, '_').gsub(/\A_+|_+\z/, '').first(60)

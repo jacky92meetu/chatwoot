@@ -1,6 +1,6 @@
 <script setup>
 /* eslint-disable @intlify/vue-i18n/no-dynamic-keys */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
@@ -38,9 +38,17 @@ const props = defineProps({
 const route = props.resource ? null : useRoute();
 const { t } = useI18n();
 
-const resourceKey = computed(
-  () => props.resource || route?.meta?.n8nResource || ''
-);
+const initialKey = props.resource || route?.meta?.n8nResource || '';
+// Kept-alive instances still see route changes; ignore routes that are not n8n resources.
+const resourceKey = ref(initialKey);
+if (route) {
+  watch(
+    () => route.meta?.n8nResource,
+    key => {
+      if (key) resourceKey.value = key;
+    }
+  );
+}
 const resourceConfig = computed(() => RESOURCE_CONFIGS[resourceKey.value]);
 const records = ref([]);
 const isLoading = ref(false);

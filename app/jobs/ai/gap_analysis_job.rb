@@ -20,7 +20,8 @@ class Ai::GapAnalysisJob < ApplicationJob
     analysis = reused_analysis(query) || Ai::GapAnalyzer.new(query).call
     usable = analysis['faq_answer'].to_s.strip.present? || analysis['spoke_draft'].present?
     charged = usable ? charge!(query, amount) : 0
-    query.update!(ai_analysis: analysis, fix_status: 'ready', analysed_at: Time.current,
+    kept = query.ai_analysis.to_h.slice('faq_tests', 'draft_tests', 'spoke_tests', 'faq_answers')
+    query.update!(ai_analysis: analysis.merge(kept), fix_status: 'ready', analysed_at: Time.current,
                   analysis_cost_usd: query.analysis_cost_usd.to_f + analysis['cost_usd'].to_f,
                   fix_credits_charged: query.fix_credits_charged + charged)
   rescue StandardError => e

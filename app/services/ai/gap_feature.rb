@@ -5,7 +5,7 @@
 class Ai::GapFeature
   FIX = 'gapFixEnabled'.freeze
   AUTO_FIX = 'gapAutoFixEnabled'.freeze
-  ADMIN_SETTING_KEYS = %w[model hybridSearch fullVerify deepResearch deepModel maxAnalysesPerDay maxAnalysesPerQuestion maxFaqTests maxSpokeTests].freeze
+  ADMIN_SETTING_KEYS = %w[model hybridSearch fullVerify deepResearch deepModel maxAnalysesPerDay maxAnalysesPerQuestion maxFaqTests maxSpokeTests draftTestSkipIntent].freeze
 
   class InvalidError < StandardError; end
 

@@ -1,7 +1,7 @@
 class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::BaseController
   before_action :check_admin_authorization?
-  before_action :fetch_query, only: [:update, :destroy, :analyze, :approve, :manual_fix, :reject, :approve_spoke, :test_spoke, :test_faq]
-  before_action :ensure_fix_enabled, only: [:analyze, :manual_fix, :approve_spoke, :test_spoke, :test_faq]
+  before_action :fetch_query, only: [:update, :destroy, :analyze, :approve, :manual_fix, :reject, :approve_spoke, :test_spoke, :test_faq, :test_draft, :add_intent_keyword, :duplicates, :revert]
+  before_action :ensure_fix_enabled, only: [:analyze, :manual_fix, :approve_spoke, :test_spoke, :test_faq, :test_draft, :add_intent_keyword]
 
   PER_PAGE = 25
   # The approve charge is superadmin-only (see SuperAdmin::AiPackagesController#update_gap_feature).
@@ -52,6 +52,26 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
+  def revert
+    Ai::GapFixReverter.new(@query).call
+    render json: serialize([@query.reload]).first
+  rescue Ai::GapFixReverter::Error => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def duplicates
+    found = Ai::GapDuplicateCheck.new(@query, kind: params[:kind], question: params[:question], url: params[:url],
+                                              name: params[:name], keyword: params[:keyword]).call
+    render json: { duplicates: found }
+  end
+
+  def add_intent_keyword
+    Ai::GapIntentFixer.new(@query, user: Current.user, keyword: params[:keyword], rule_id: params[:rule_id], reply: params[:reply]).call
+    render json: serialize([@query.reload]).first
+  rescue Ai::GapIntentFixer::Error => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
   def approve_spoke
     Ai::GapSpokeWriter.new(@query, user: Current.user, draft: spoke_params).call
     render json: serialize([@query.reload]).first
@@ -76,6 +96,20 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
 
     @query.reload
     render json: result.merge(tests: faq_tests_status, answers: @query.ai_analysis.to_h['faq_answers'].to_a, cached: cached)
+  end
+
+  # Dry run of the AI reply with the unsaved draft answer (or the page at the draft URL) injected as context.
+  # Nothing is stored or indexed.
+  def test_draft
+    question = params[:question].to_s.strip
+    answer = params[:answer].to_s.strip
+    url = params[:url].to_s.strip
+    return render json: { error: 'Enter a question and an answer or a URL.' }, status: :unprocessable_entity if question.blank? || (answer.blank? && url.blank?)
+
+    page_text = answer.blank? ? fetch_draft_page(url) : nil
+    return if performed?
+
+    @query.with_lock { run_limited_draft_test(question, answer.presence || page_text, url) }
   end
 
   def reject
@@ -104,8 +138,14 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
 
   private
 
+  # Tests accumulate per question: every gap row with the same question shares one counter per test type.
+  def question_tests(key)
+    N8nAiUnansweredQuery.where(account_id: @query.account_id, question_normalized: @query.question_normalized)
+                        .pluck(:ai_analysis).sum { |analysis| analysis.to_h[key].to_i }
+  end
+
   def faq_tests_status
-    { used: @query.ai_analysis.to_h['faq_tests'].to_i, limit: Ai::GapSettings.for(Current.account.id)['maxFaqTests'].to_i }
+    { used: question_tests('faq_tests'), limit: Ai::GapSettings.for(Current.account.id)['maxFaqTests'].to_i }
   end
 
   # Only real LLM runs count towards the per-gap limit; the answer is kept so an earlier one can be picked again.
@@ -113,7 +153,7 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     limit = Ai::GapSettings.for(Current.account.id)['maxFaqTests'].to_i
     @query.with_lock do
       analysis = @query.ai_analysis.to_h
-      used = analysis['faq_tests'].to_i
+      used = question_tests('faq_tests')
       if limit.positive? && used >= limit
         render json: { error: "Ask-the-AI limit reached (#{limit}).", tests: { used: used, limit: limit } }, status: :unprocessable_entity
         return nil
@@ -122,7 +162,7 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
       result = run_faq_test(question)
       Rails.cache.write(key, result, expires_in: 10.minutes)
       entry = result.slice(:reply, :source, :usable).stringify_keys.merge('question' => question, 'at' => Time.current.iso8601)
-      @query.update!(ai_analysis: analysis.merge('faq_tests' => used + 1, 'faq_answers' => (analysis['faq_answers'].to_a + [entry]).last(10)))
+      @query.update!(ai_analysis: analysis.merge('faq_tests' => analysis['faq_tests'].to_i + 1, 'faq_answers' => (analysis['faq_answers'].to_a + [entry]).last(10)))
       result
     end
   end
@@ -133,6 +173,38 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     sources = Array(result.dig(:trace, :rag_sources))
     { reply: result[:reply], source: result[:source], rag_sources: sources,
       usable: result[:reply].present? && !result[:handoff] && sources.present? }
+  end
+
+  def run_limited_draft_test(question, text, url)
+    settings = Ai::GapSettings.for(Current.account.id)
+    limit = settings['maxFaqTests'].to_i
+    analysis = @query.ai_analysis.to_h
+    used = question_tests('draft_tests')
+    if limit.positive? && used >= limit
+      return render json: { error: "Test limit reached (#{limit}).", tests: { used: used, limit: limit } }, status: :unprocessable_entity
+    end
+
+    result = run_draft_test(question, text, url, skip_intent: settings['draftTestSkipIntent'] == true)
+    @query.update!(ai_analysis: analysis.merge('draft_tests' => analysis['draft_tests'].to_i + 1))
+    render json: result.merge(tests: { used: used + 1, limit: limit })
+  end
+
+  def run_draft_test(question, text, url, skip_intent:)
+    draft = "Q: #{question}\nA: #{text}"
+    draft += "\nSource: #{url}" if url.present?
+    result = Ai::HubPlayground.new(account: Current.account, message: question, log_gaps: false, skip_intent: skip_intent,
+                                   extra_context: draft).call
+    # The draft is only read on the knowledge base route; intents and API tools answer without it.
+    uses_draft = result[:route] == 'rag' && result[:source] == 'n8n-rag'
+    { reply: result[:reply], source: result[:source], handoff: result[:handoff], route: result[:route], intent: result[:intent],
+      uses_draft: uses_draft, usable: uses_draft && result[:reply].present? && !result[:handoff] }
+  end
+
+  def fetch_draft_page(url)
+    Ai::GapPageText.fetch(url)
+  rescue Ai::GapPageText::Error => e
+    render json: { error: e.message }, status: :unprocessable_entity
+    nil
   end
 
   def spoke_params
@@ -174,6 +246,14 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     { faq: settings['maxFaqTests'].to_i, spoke: settings['maxSpokeTests'].to_i }
   end
 
+  def question_tests_for(record, key)
+    @question_tests ||= Hash.new do |hash, (account_id, normalized, k)|
+      hash[[account_id, normalized, k]] = N8nAiUnansweredQuery.where(account_id: account_id, question_normalized: normalized)
+                                                              .pluck(:ai_analysis).sum { |analysis| analysis.to_h[k].to_i }
+    end
+    @question_tests[[record.account_id, record.question_normalized, key]]
+  end
+
   def serialize(records)
     occurrences = base_scope.where(question_normalized: records.map(&:question_normalized).uniq)
                             .group(:question_normalized).count
@@ -182,6 +262,7 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
                               context_count rag_sources handoff_requested status resolved_at created_at fix_status
                               ai_analysis analysed_at fix_approved_at fix_credits_charged fix_auto fix_analysis_count])
             .merge('occurrences' => occurrences.fetch(record.question_normalized, 1),
+                   'test_counts' => { 'faq' => question_tests_for(record, 'faq_tests'), 'draft' => question_tests_for(record, 'draft_tests') },
                    'analyzable' => record.analyzable?,
                    'can_analyse' => record.analysis_allowed?,
                    'test_limits' => test_limits,

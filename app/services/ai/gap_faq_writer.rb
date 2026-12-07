@@ -39,6 +39,7 @@ module Ai
       raise Error, 'Knowledge gap fixing is disabled for this account.' unless Ai::GapFeature.fix_enabled?(@account_id)
       validate_status!
       raise Error, "The URL must be #{URL_MAX} characters or fewer." if @url.length > URL_MAX
+      raise Error, 'This URL is a JSON API, not a web page. Use or enable an API tool (spoke) instead of adding it as a knowledge source.' if api_url?
       raise Error, 'The answer is empty. Write the answer or paste a URL before saving.' if @answer.blank? && @url.blank?
       raise Error, "The answer must be #{ANSWER_MAX} characters or fewer." if @answer.length > ANSWER_MAX
     end
@@ -50,11 +51,22 @@ module Ai
       raise Error, @manual ? 'This gap cannot be fixed manually right now.' : 'Only suggested fixes that are ready can be approved.'
     end
 
+    def api_url?
+      return false if @url.blank?
+
+      base = @url.split('?').first
+      analysis = @query.ai_analysis.to_h
+      return true if analysis['data_url_is_api'] && analysis['data_url'].to_s.split('?').first == base
+
+      N8nSpokeConfig.where(account_id: @account_id).any? { |spoke| spoke.api_template.to_s.include?(base) }
+    end
+
     def persist!
       ActiveRecord::Base.transaction do
-        @url.present? ? url_source : append_entry!(faq_source)
+        @source_created = false
+        @source = @url.present? ? url_source : append_entry!(faq_source)
         approved = { 'approved_question' => @question, 'approved_answer' => @answer }
-        approved['approved_url'] = @url if @url.present?
+        approved.merge!('approved_url' => @url, 'approved_source_id' => @source.id, 'approved_source_created' => @source_created) if @url.present?
         @query.update!(fix_status: 'approved', fix_approved_at: Time.current, fix_approved_by_id: @user&.id,
                        ai_analysis: @query.ai_analysis.to_h.merge(approved))
       end
@@ -67,6 +79,8 @@ module Ai
         config['source_type'] == 'url' && config['url'].to_s.chomp('/') == @url.chomp('/')
       end
       return enable!(existing) if existing
+
+      @source_created = true
 
       N8n::Limits.check!(@account_id, 'rag_sources')
       config = { 'type' => 'rag_site', 'source_type' => 'url', 'enabled' => true, 'exclude' => [], 'selector' => '',
@@ -112,6 +126,7 @@ module Ai
       file.assign_attributes(account_id: @account_id, filename: FILENAME, content_type: 'text/markdown',
                              content: content, byte_size: content.bytesize)
       file.save!
+      source
     rescue ActiveRecord::RecordInvalid => e
       raise Error, e.record.errors.full_messages.to_sentence
     end

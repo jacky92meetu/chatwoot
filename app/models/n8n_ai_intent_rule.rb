@@ -7,6 +7,7 @@
 #  is_active   :boolean          default(TRUE), not null
 #  keywords    :jsonb            not null
 #  name        :string(100)      not null
+#  reply       :text
 #  created_at  :datetime         not null
 #  updated_at  :datetime         not null
 #  account_id  :bigint           not null
@@ -24,6 +25,7 @@
 class N8nAiIntentRule < ApplicationRecord
   MAX_KEYWORDS = 500
   MAX_KEYWORD_LENGTH = 100
+  MAX_REPLY_LENGTH = 2000
 
   belongs_to :account
 
@@ -32,18 +34,23 @@ class N8nAiIntentRule < ApplicationRecord
   validates :name, presence: true, length: { maximum: 100 },
                    format: { with: /\A[a-z_]+\z/, message: 'may only contain lowercase letters and underscores' },
                    uniqueness: { scope: :account_id }
+  validates :reply, length: { maximum: MAX_REPLY_LENGTH }
   validates :is_active, inclusion: { in: [true, false] }
   validate :keywords_are_valid
   validate :name_not_used_by_hub_intent
 
   # Shape consumed by Ai::HubRouter (same keys as an `intent` hub config row).
+  # A rule with a reply answers directly with that text; without one it only labels the message.
   def to_router_intent
-    { 'name' => name, 'type' => 'intent', 'description' => description.to_s, 'keywords' => keywords }
+    intent = { 'name' => name, 'type' => 'intent', 'description' => description.to_s, 'keywords' => keywords }
+    intent.merge!('direct' => true, 'directReply' => reply) if reply.present?
+    intent
   end
 
   private
 
   def normalize_keywords
+    self.reply = reply.to_s.strip.presence
     self.keywords = Array(keywords).map { |keyword| keyword.to_s.strip.downcase }.compact_blank.uniq
   end
 
