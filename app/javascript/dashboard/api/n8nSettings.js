@@ -40,6 +40,10 @@ class N8nSettingsAPI extends ApiClient {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/reindex_cooldown`;
     }
 
+    if (this.resource === 'spoke_limits') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/spoke_limits`;
+    }
+
     if (this.resource === 'ai_handoff') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_handoff`;
     }
@@ -66,7 +70,25 @@ class N8nAiCreditsAPI extends N8nSettingsAPI {
 
 export const n8nHubConfigsAPI = new N8nSettingsAPI('n8n_hub_configs');
 export const n8nHubGlobalVarsAPI = new N8nSettingsAPI('n8n_hub_global_vars');
-export const n8nSpokeConfigsAPI = new N8nSettingsAPI('n8n_spoke_configs');
+class N8nSpokeConfigsAPI extends N8nSettingsAPI {
+  test(payload) {
+    return axios.post(`${this.url}/test`, payload);
+  }
+
+  verify(id, inputs = {}) {
+    return axios.post(`${this.url}/${id}/verify`, { inputs });
+  }
+
+  startVerifyPending() {
+    return axios.post(`${this.url}/verify_pending`);
+  }
+
+  verifyPendingStatus() {
+    return axios.get(`${this.url}/verify_pending`);
+  }
+}
+
+export const n8nSpokeConfigsAPI = new N8nSpokeConfigsAPI('n8n_spoke_configs');
 export const n8nSpokeImportsAPI = new N8nSpokeImportsAPI('n8n_spoke_imports');
 export const n8nRagSourcesAPI = new N8nSettingsAPI('n8n_rag_sources');
 export const n8nRagRunsAPI = new N8nSettingsAPI('n8n_rag_runs');
@@ -180,6 +202,8 @@ class N8nGapFeatureAPI extends N8nSettingsAPI {
 }
 
 export const n8nModelProvidersAPI = new N8nGapFeatureAPI('model_providers');
+export const n8nSpokeLimitsAPI = new N8nGapFeatureAPI('spoke_limits');
+export const n8nPlaygroundLimitAPI = new N8nGapFeatureAPI('playground_limit');
 export const n8nReindexCooldownAPI = new N8nGapFeatureAPI('reindex_cooldown');
 export const n8nReindexScheduleAPI = new N8nGapFeatureAPI('reindex_schedule');
 export const n8nGapFeatureAPI = new N8nGapFeatureAPI('gap_feature');

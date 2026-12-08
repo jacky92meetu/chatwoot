@@ -60,7 +60,7 @@ module Ai
           api_key: openrouter_key.presence || settings['openrouterApiKey'],
           base_url: openrouter_base.presence || settings['openrouterBaseUrl']
         },
-        spoke_configs: N8nSpokeConfig.where(account_id: @account_id).where.not(is_active: false).to_h { |s| [s.name, spoke_row(s)] },
+        spoke_configs: N8nSpokeConfig.where(account_id: @account_id).active.select(&:verified?).to_h { |s| [s.name, spoke_row(s)] },
         tenant: {
           chatwoot_base_url: route.chatwoot_base_url,
           bot_api_token: route.bot_api_token,

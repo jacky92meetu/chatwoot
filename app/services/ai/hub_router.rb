@@ -160,7 +160,7 @@ module Ai
       @spoke_list = @cfg[:spoke_configs].map { |name, s| "- #{name}: #{s['description']}" }.join("\n")
       @intent_llm_body = {
         models: intent_models,
-        temperature: 0, max_tokens: 200, reasoning: { enabled: false }
+        temperature: 0, max_tokens: spoke_limits['maxIntentOutputTokens'], reasoning: { enabled: false }
       }
     end
 
@@ -448,7 +448,7 @@ module Ai
         needed << m unless global_vars.key?(m) || scoped_vars.key?(m)
       end
       gp = @cfg[:instructions]['global_system_prompt'].to_s
-      rest = ((@intent_llm_body || {}).reject { |k, _| k.to_s == 'response_format' }).merge(max_tokens: 1200)
+      rest = ((@intent_llm_body || {}).reject { |k, _| k.to_s == 'response_format' }).merge(max_tokens: spoke_limits['maxLlmOutputTokens'])
       hist = (@history || []).last(4)
       req_ins = sc['ai_data_request_instruction'].to_s.strip
 
@@ -540,52 +540,17 @@ module Ai
       end
 
       Rails.logger.info("[Ai::HubSpoke] conv=#{@conversation_id} spoke=#{s2[:spoke]} params=#{params.keys.inspect}")
-      toks = Shellwords.shellsplit(sc['api_template'].to_s)
       vars = (@cfg[:global_vars] || {}).merge(sc['parameters'] || {}).merge(params)
-      sub = lambda do |t, is_url|
-        t.gsub(/\{([A-Za-z0-9_]+)\}/) do
-          k = Regexp.last_match(1)
-          next Regexp.last_match(0) unless vars.key?(k)
+      request = N8n::SpokeRequest.build(sc['api_template'], vars)
+      limits = spoke_limits
+      unavailable = 'Sorry, this service is not available.'
+      return out.call(unavailable, 'clear') unless spoke_url_allowed?(request[:url])
+      return out.call(unavailable, 'clear') if request[:body].to_s.length > limits['maxRequestChars']
 
-          v = vars[k]
-          if k == 'data'
-            v.is_a?(String) ? v : JSON.generate(v)
-          else
-            v = JSON.generate(v) if v.is_a?(Hash) || v.is_a?(Array)
-            is_url && k != 'URL' ? URI.encode_www_form_component(v.to_s) : v.to_s
-          end
-        end
-      end
+      result = N8n::SpokeRequest.perform(request, max_bytes: limits['maxResponseKb'] * 1024)
+      return out.call(unavailable, 'clear') if result.too_large
 
-      method = ''
-      url = ''
-      body = nil
-      headers = {}
-      i = 1
-      while i < toks.length
-        t = toks[i]
-        if %w[-X --request].include?(t)
-          method = toks[i + 1]
-          i += 1
-        elsif %w[-H --header].include?(t)
-          h = sub.call(toks[i + 1], false)
-          i += 1
-          p = h.index(':')
-          headers[h[0...p].strip] = h[(p + 1)..].to_s.strip if p && p.positive?
-        elsif %w[-d --data --data-raw --data-binary].include?(t)
-          body = sub.call(toks[i + 1], false)
-          i += 1
-        elsif !t.start_with?('-')
-          url = sub.call(t, true)
-        end
-        i += 1
-      end
-      method = body ? 'POST' : 'GET' if method.empty?
-      headers['Content-Type'] = 'application/json' if body && headers.none? { |k, _| k.casecmp('content-type').zero? }
-
-      return out.call('Sorry, this service is not available.', 'clear') unless spoke_url_allowed?(url)
-
-      data = spoke_http_request(method, url, headers, body)
+      data = result.data.nil? ? { 'raw' => result.raw } : result.data
 
       get = ->(obj, path) { path.split('.').reduce(obj) { |acc, k| acc.is_a?(Hash) ? acc[k] : nil } }
       tpl_out = sc['output_template'].to_s
@@ -602,11 +567,12 @@ module Ai
       return out.call(fb, 'clear') if ins.blank?
 
       gp = @cfg[:instructions]['global_system_prompt'].to_s
-      rest = ((@intent_llm_body || {}).reject { |k, _| k.to_s == 'response_format' }).merge(max_tokens: 1200)
+      rest = ((@intent_llm_body || {}).reject { |k, _| k.to_s == 'response_format' }).merge(max_tokens: spoke_limits['maxLlmOutputTokens'])
       request_line = params.present? ? "Request parameters: #{JSON.generate(params)}\n" : ''
+      api_json, = Ai::SpokeLimits.truncate_for_llm(JSON.generate(data), limits)
       out_body = rest.merge(messages: [
                               { role: 'system', content: "#{gp}\n\n#{ins}" },
-                              { role: 'user', content: "User message: #{@question}\n#{request_line}API response JSON: #{JSON.generate(data)}" }
+                              { role: 'user', content: "User message: #{@question}\n#{request_line}API response JSON: #{api_json}" }
                             ])
       out.call(nil, 'clear', need_out_llm: true, out_body: out_body, fallback_reply: fb)
     end
@@ -624,21 +590,8 @@ module Ai
       N8n::SpokeUrlGuard.allowed?(url, account_id: @account_id)
     end
 
-    def spoke_http_request(method, url, headers, body)
-      uri = URI.parse(url)
-      http = Net::HTTP.new(uri.host, uri.port)
-      http.use_ssl = uri.scheme == 'https'
-      http.open_timeout = 3
-      http.read_timeout = 20
-      request = case method.to_s.upcase
-                when 'POST' then Net::HTTP::Post.new(uri.request_uri, headers)
-                else Net::HTTP::Get.new(uri.request_uri, headers)
-                end
-      request.body = body if body && request.request_body_permitted?
-      raw = http.request(request).body.to_s
-      JSON.parse(raw)
-    rescue StandardError
-      { 'raw' => raw }
+    def spoke_limits
+      @spoke_limits ||= Ai::SpokeLimits.for(@account_id)
     end
 
 

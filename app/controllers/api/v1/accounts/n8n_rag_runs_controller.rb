@@ -19,7 +19,7 @@ class Api::V1::Accounts::N8nRagRunsController < Api::V1::Accounts::BaseControlle
   end
 
   def create
-    run = N8n::RagIndexer.new(Current.account, Current.user).start!
+    run = N8n::RagIndexer.new(Current.account, Current.user).start!(fresh: ActiveModel::Type::Boolean.new.cast(params[:fresh]))
     render json: serialize_run(run, nil), status: :accepted
   rescue N8n::RagIndexer::Error, N8n::Limits::LimitError => e
     render json: { error: e.message }, status: e.respond_to?(:status) ? e.status : :unprocessable_entity
@@ -36,7 +36,7 @@ class Api::V1::Accounts::N8nRagRunsController < Api::V1::Accounts::BaseControlle
 
   def serialize_run(run, previous)
     added, removed = page_changes(run, previous)
-    run.as_json(only: %i[id status started_at finished_at pages chunks per_site error stage pages_total pages_done
+    run.as_json(only: %i[id status fresh started_at finished_at pages chunks per_site error stage pages_total pages_done
                          pages_changed pages_reused chunks_embedded chunks_reused current_site current_page progress_at
                          embedding_tokens embedding_credits_charged pending_pages pending_chunks paused_at pause_reason]).merge(
                            duration_seconds: run.duration_seconds,

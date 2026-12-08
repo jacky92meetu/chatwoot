@@ -58,6 +58,43 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(response.body).to include('Total cost USD', account.name, 'Total')
   end
 
+  it 'estimates the cost of the full package from the monthly cost per credit' do
+    sign_in(super_admin, scope: :super_admin)
+    start = Time.current.beginning_of_month
+    ActiveRecord::Base.connection.execute(
+      "INSERT INTO n8n_ai_usage_periods (account_id, period_start, period_end, used, created_at, updated_at) " \
+      "VALUES (#{account.id}, '#{start.utc.iso8601}', '#{start.next_month.utc.iso8601}', 2, now(), now())"
+    )
+    N8nAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.02, created_at: Time.current)
+
+    row = Ai::UsageCostReport.new.rows.find { |r| r.account_id == account.id }
+
+    expect(row.package_credits).to eq(10)
+    expect(row.package_total_cost).to be_within(1e-9).of(0.1)
+
+    get '/super_admin/ai_packages/usage_report'
+    expect(response.body).to include('Package Total Cost', 'data-usage-detail="' + account.id.to_s + '"', '$0.1000')
+  end
+
+  it 'uses the most expensive daily cost per credit for the full package estimate' do
+    first_day = Time.current.beginning_of_month + 2.hours
+    ActiveRecord::Base.connection.execute(
+      "INSERT INTO n8n_ai_usage_periods (account_id, period_start, period_end, used, created_at, updated_at) " \
+      "VALUES (#{account.id}, '#{first_day.utc.iso8601}', '#{first_day.next_month.utc.iso8601}', 2, now(), now())"
+    )
+    N8nAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.01, created_at: first_day)
+    N8nAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.04, created_at: first_day + 1.day)
+    [first_day, first_day, first_day + 1.day].each do |at|
+      ActiveRecord::Base.connection.execute(
+        "INSERT INTO n8n_chat_history (account_id, conversation_id, role, content, created_at) VALUES (#{account.id}, 1, 'assistant', 'a', '#{at.utc.iso8601}')"
+      )
+    end
+
+    row = Ai::UsageCostReport.new.rows.find { |r| r.account_id == account.id }
+
+    expect(row.max_cost_per_credit).to be > row.cost_per_credit
+  end
+
   it 'returns the package monitor as JSON' do
     sign_in(super_admin, scope: :super_admin)
 

@@ -169,7 +169,7 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
 
   # A FAQ question is always a knowledge-base question, so the intent LLM call is skipped.
   def run_faq_test(question)
-    result = Ai::HubPlayground.new(account: Current.account, message: question, log_gaps: false, skip_intent: true).call
+    result = Ai::HubPlayground.new(account: Current.account, message: question, log_gaps: false, skip_intent: true, limited: false).call
     sources = Array(result.dig(:trace, :rag_sources))
     { reply: result[:reply], source: result[:source], rag_sources: sources,
       usable: result[:reply].present? && !result[:handoff] && sources.present? }
@@ -193,7 +193,7 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     draft = "Q: #{question}\nA: #{text}"
     draft += "\nSource: #{url}" if url.present?
     result = Ai::HubPlayground.new(account: Current.account, message: question, log_gaps: false, skip_intent: skip_intent,
-                                   extra_context: draft).call
+                                   extra_context: draft, limited: false).call
     # The draft is only read on the knowledge base route; intents and API tools answer without it.
     uses_draft = result[:route] == 'rag' && result[:source] == 'n8n-rag'
     { reply: result[:reply], source: result[:source], handoff: result[:handoff], route: result[:route], intent: result[:intent],

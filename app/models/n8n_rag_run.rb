@@ -13,6 +13,7 @@
 #  embedding_tokens                                          :bigint           default(0), not null
 #  error                                                     :text
 #  finished_at                                               :timestamptz
+#  fresh                                                     :boolean          default(FALSE), not null
 #  page_list                                                 :jsonb
 #  pages                                                     :integer
 #  pages_changed                                             :integer

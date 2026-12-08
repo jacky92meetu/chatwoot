@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_26_000000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_29_000000) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1345,6 +1345,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_26_000000) do
     t.bigint "reasoning_tokens", default: 0, null: false
     t.decimal "cost_usd", precision: 12, scale: 8
     t.datetime "created_at", null: false
+    t.string "source"
     t.index ["account_id", "created_at"], name: "index_n8n_ai_llm_usages_on_account_created"
   end
 
@@ -1369,6 +1370,14 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_26_000000) do
     t.index ["account_id", "period_start"], name: "index_n8n_ai_package_renewals_on_account_period"
     t.index ["account_id", "renewed_at"], name: "index_n8n_ai_package_renewals_on_account_renewed_at"
     t.index ["account_id"], name: "index_n8n_ai_package_renewals_on_account_id"
+  end
+
+  create_table "n8n_ai_playground_runs", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.decimal "cost_usd", precision: 12, scale: 8, default: "0.0", null: false
+    t.integer "llm_calls", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.index ["account_id", "created_at"], name: "index_n8n_ai_playground_runs_on_account_created"
   end
 
   create_table "n8n_ai_unanswered_queries", force: :cascade do |t|
@@ -1551,6 +1560,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_26_000000) do
     t.text "pause_reason"
     t.jsonb "removed_urls", default: [], null: false
     t.jsonb "crawl_summary", default: [], null: false
+    t.boolean "fresh", default: false, null: false
     t.index ["account_id", "id"], name: "n8n_rag_index_runs_account_idx", order: { id: :desc }
     t.index ["account_id"], name: "n8n_rag_index_runs_one_paused_idx", unique: true, where: "(status = 'paused'::text)"
     t.index ["account_id"], name: "n8n_rag_index_runs_one_running_idx", unique: true, where: "(status = 'running'::text)"
@@ -1636,6 +1646,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_26_000000) do
     t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this spoke"
     t.uuid "import_id"
     t.string "source", default: "manual", null: false
+    t.datetime "verified_at"
+    t.string "verified_digest"
     t.index ["import_id"], name: "index_n8n_spoke_configs_on_import_id"
     t.index ["source"], name: "index_n8n_spoke_configs_on_source"
     t.unique_constraint ["account_id", "name"], name: "n8n_spoke_configs_account_name_key"

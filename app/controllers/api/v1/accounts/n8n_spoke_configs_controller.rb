@@ -1,5 +1,55 @@
 class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSettingsController
   before_action :check_spoke_limit, only: :create
+  before_action :check_test_rate, only: %i[test verify]
+
+  TEST_LIMIT_PER_HOUR = 30
+
+  def create
+    @record = record_scope.create!(permitted_params)
+    stamp_verification(@record)
+    render_record(status: :created)
+  end
+
+  def update
+    @record.update!(permitted_params)
+    stamp_verification(@record)
+    render_record
+  end
+
+  # Runs the API once with temporary inputs. Works for a saved spoke (id) or an unsaved form (api_template/api_url).
+  def test
+    template, parameters = test_template
+    result = N8n::SpokeTester.new(account_id: Current.account.id, api_template: template, parameters: parameters,
+                                  inputs: test_inputs).call
+    result[:input_fields] = N8n::SpokeTester.input_fields(template, parameters, Current.account.id)
+    if result[:ok]
+      digest = N8nSpokeConfig.new(api_template: template, parameters: parameters).verification_digest
+      result[:verification_token] = N8n::SpokeTester.issue_token(Current.account.id, digest)
+    end
+    render json: result
+  end
+
+  # Tests a saved spoke and marks it verified when the call succeeds.
+  def verify
+    spoke = record_scope.find(params[:id])
+    result = N8n::SpokeTester.new(account_id: Current.account.id, api_template: spoke.api_template,
+                                  parameters: spoke.parameters, inputs: test_inputs).call
+    spoke.mark_verified! if result[:ok]
+    render json: result.merge(spoke: serialize_record(spoke.reload))
+  end
+
+  def verify_pending
+    account_id = Current.account.id
+    return render json: Ai::SpokeVerifyJob.progress(account_id).merge(pending: pending_count) if request.get?
+
+    unless Ai::SpokeVerifyJob.running?(account_id)
+      Ai::SpokeVerifyJob.save_progress(account_id, { 'state' => 'running', 'started_at' => Time.current.iso8601,
+                                                    'total' => [pending_count, Ai::SpokeVerifyJob::MAX_PER_RUN].min, 'done' => 0,
+                                                    'passed' => 0, 'failed' => 0, 'skipped' => 0, 'results' => [] })
+      Ai::SpokeVerifyJob.perform_later(account_id)
+    end
+    render json: Ai::SpokeVerifyJob.progress(account_id).merge(pending: pending_count), status: :accepted
+  end
 
   def index
     render json: record_scope.includes(:spoke_import).order(:name).map { |record| serialize_record(record) }
@@ -55,10 +105,46 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
       api_url: parsed[:url],
       api_headers: parsed[:headers],
       api_body: parsed[:body],
+      status: record.status,
+      verified_at: record.verified_at,
       source: record.source,
       import_id: record.import_id,
       import_name: record.spoke_import&.name
     )
+  end
+
+  def pending_count
+    record_scope.active.count { |spoke| !spoke.verified? }
+  end
+
+  def test_inputs
+    value = params[:inputs]
+    value.respond_to?(:to_unsafe_h) ? value.to_unsafe_h : {}
+  end
+
+  def test_template
+    if params[:id].present?
+      spoke = record_scope.find(params[:id])
+      return [spoke.api_template, spoke.parameters]
+    end
+
+    raw = params.require(resource_param)
+    attrs = raw[:api_url].present? ? permitted_params : { api_template: raw[:api_template], parameters: normalize_json_param(raw[:parameters]) }
+    [attrs[:api_template].to_s, attrs[:parameters] || {}]
+  end
+
+  # A token from a successful test of exactly this template marks the saved spoke as verified.
+  def stamp_verification(record)
+    token = params.dig(resource_param, :verification_token)
+    record.mark_verified! if token.present? && N8n::SpokeTester.token_valid?(token, Current.account.id, record.verification_digest)
+  end
+
+  def check_test_rate
+    key = "spoke_test:#{Current.account.id}:#{Time.current.strftime('%Y%m%d%H')}"
+    count = Rails.cache.increment(key, 1, expires_in: 1.hour).to_i
+    return if count <= TEST_LIMIT_PER_HOUR
+
+    render json: { ok: false, error: 'Too many tests this hour. Please try again later.' }, status: :too_many_requests
   end
 
   def check_spoke_limit

@@ -17,6 +17,8 @@ import N8nSettingForm from './N8nSettingForm.vue';
 import GlobalVarForm from './GlobalVarForm.vue';
 import SpokeConfigForm from './SpokeConfigForm.vue';
 import SpokeImportPanel from './SpokeImportPanel.vue';
+import SpokeVerifyPanel from './SpokeVerifyPanel.vue';
+import { n8nSpokeConfigsAPI } from 'dashboard/api/n8nSettings';
 import QuotaPanel from './QuotaPanel.vue';
 import PackageLimitPanel from './PackageLimitPanel.vue';
 import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
@@ -24,6 +26,8 @@ import AiCachePanel from './AiCachePanel.vue';
 import GapFeaturePanel from './GapFeaturePanel.vue';
 import ModelProvidersPanel from './ModelProvidersPanel.vue';
 import ReindexSettingsPanel from './ReindexSettingsPanel.vue';
+import SpokeLimitsPanel from './SpokeLimitsPanel.vue';
+import PlaygroundLimitPanel from './PlaygroundLimitPanel.vue';
 import PiiGuardPanel from './PiiGuardPanel.vue';
 import AiOnlyModePanel from './AiOnlyModePanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
@@ -58,6 +62,8 @@ const searchQuery = ref('');
 const configTypeFilter = ref('all');
 const spokeSourceFilter = ref('all');
 const spokeImportFilter = ref('all');
+const spokeStatusFilter = ref('all');
+const testingId = ref(null);
 const selectedRecord = ref(null);
 const recordToDelete = ref(null);
 const showForm = ref(false);
@@ -120,6 +126,12 @@ const filteredRecords = computed(() => {
         return false;
       }
       if (
+        spokeStatusFilter.value !== 'all' &&
+        record.status !== spokeStatusFilter.value
+      ) {
+        return false;
+      }
+      if (
         spokeImportFilter.value !== 'all' &&
         record.import_id !== spokeImportFilter.value
       ) {
@@ -151,6 +163,54 @@ const fetchRecords = async () => {
     useAlert(apiErrorMessage(error));
   } finally {
     isLoading.value = false;
+  }
+};
+
+const spokeStatusCount = status =>
+  status === 'all'
+    ? records.value.length
+    : records.value.filter(record => record.status === status).length;
+
+const pendingSpokeCount = computed(() => spokeStatusCount('pending'));
+
+const spokeStatusClass = status =>
+  ({
+    active: 'bg-n-teal-3 text-n-teal-11',
+    pending: 'bg-n-amber-3 text-n-amber-11',
+  })[status] || 'bg-n-slate-3 text-n-slate-11';
+
+const spokeStatusLabel = status =>
+  ({
+    active: 'N8N_SETTINGS.SPOKE_CONFIGS.STATUS.BADGE_ACTIVE',
+    pending: 'N8N_SETTINGS.SPOKE_CONFIGS.STATUS.BADGE_PENDING',
+  })[status] || 'N8N_SETTINGS.SPOKE_CONFIGS.STATUS.BADGE_DISABLED';
+
+// Runs the saved API once. APIs that need test values are opened in the form instead.
+const testSpoke = async record => {
+  testingId.value = record.id;
+  try {
+    const { data } = await n8nSpokeConfigsAPI.verify(record.id);
+    if (data.ok) {
+      useAlert(
+        t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.LIST_PASSED', { name: record.name })
+      );
+    } else if (data.missing?.length) {
+      useAlert(
+        t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.LIST_NEEDS_INPUT', {
+          name: record.name,
+        })
+      );
+      openEditForm(record);
+    } else {
+      useAlert(
+        t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.FAILED', { error: data.error })
+      );
+    }
+    await fetchRecords();
+  } catch (error) {
+    useAlert(apiErrorMessage(error));
+  } finally {
+    testingId.value = null;
   }
 };
 
@@ -295,6 +355,8 @@ onMounted(fetchRecords);
       <PackageLimitPanel v-if="isHubConfigs" />
       <AiCachePanel v-if="isHubConfigs" />
       <ReindexSettingsPanel v-if="isHubConfigs" />
+      <SpokeLimitsPanel v-if="isHubConfigs" />
+      <PlaygroundLimitPanel v-if="isHubConfigs" />
       <GapFeaturePanel v-if="isHubConfigs" />
       <BaseSettingsHeader
         v-model:search-query="searchQuery"
@@ -380,6 +442,31 @@ onMounted(fetchRecords);
           </div>
         </label>
         <label class="flex flex-col min-w-0 gap-1 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.FIELDS.STATUS') }}
+          <div class="relative">
+            <select
+              v-model="spokeStatusFilter"
+              class="bg-none block w-full min-w-0 py-2 pl-3 m-0 text-sm truncate rounded-lg appearance-none pr-9 outline outline-1 outline-n-weak bg-n-alpha-black2"
+            >
+              <option
+                v-for="status in ['all', 'active', 'pending', 'disabled']"
+                :key="status"
+                :value="status"
+              >
+                {{
+                  t(
+                    `N8N_SETTINGS.SPOKE_CONFIGS.STATUS.${status === 'all' ? 'ALL' : status.toUpperCase()}`
+                  )
+                }}
+                ({{ spokeStatusCount(status) }})
+              </option>
+            </select>
+            <span
+              class="absolute -translate-y-1/2 pointer-events-none right-3 top-1/2 i-lucide-chevron-down size-4 text-n-slate-11"
+            />
+          </div>
+        </label>
+        <label class="flex flex-col min-w-0 gap-1 text-xs text-n-slate-11">
           {{ t('N8N_SETTINGS.SPOKE_CONFIGS.IMPORT') }}
           <div class="relative">
             <select
@@ -411,6 +498,11 @@ onMounted(fetchRecords);
       />
       <PiiGuardPanel v-if="isGlobalVars" />
       <AiOnlyModePanel v-if="isGlobalVars || isHubConfigs" />
+      <SpokeVerifyPanel
+        v-if="isSpokeConfigs"
+        :pending-count="pendingSpokeCount"
+        @changed="fetchRecords"
+      />
       <SpokeImportPanel v-if="isSpokeConfigs" @changed="fetchRecords" />
 
       <RagIndexPanel
@@ -451,6 +543,13 @@ onMounted(fetchRecords);
               >
                 {{ t(booleanLabel(record, column)) }}
               </span>
+              <span
+                v-else-if="column.type === 'spokeStatus'"
+                class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium"
+                :class="spokeStatusClass(record.status)"
+              >
+                {{ t(spokeStatusLabel(record.status)) }}
+              </span>
               <code
                 v-else-if="
                   column.type === 'json' ||
@@ -471,6 +570,15 @@ onMounted(fetchRecords);
 
             <BaseTableCell align="end" class="align-top">
               <div class="flex justify-end gap-2">
+                <Button
+                  v-if="isSpokeConfigs && record.status !== 'disabled'"
+                  :label="t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.LIST_BUTTON')"
+                  :is-loading="testingId === record.id"
+                  faded
+                  slate
+                  sm
+                  @click="testSpoke(record)"
+                />
                 <Button
                   v-tooltip.top="t('N8N_SETTINGS.EDIT')"
                   icon="i-woot-edit-pen"

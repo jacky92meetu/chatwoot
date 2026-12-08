@@ -3,6 +3,13 @@
 <% end %>
 
 <% usd = ->(v) { v.to_f.zero? ? '—' : format('$%.4f', v.to_f) } %>
+<% scenarios = { min: 'Min', avg: 'Avg', max: 'Max' } %>
+<% pkg_cost = lambda do |r, scenario|
+     if r.account_id.nil? then usd.call(@report.package_total_sum(scenario))
+     elsif r.package_unlimited then 'Unlimited'
+     else usd.call(r.package_total_cost(scenario))
+     end
+   end %>
 <% roles = @report.role_names %>
 
 <header class="main-content__header" role="banner">
@@ -20,17 +27,18 @@
 <section class="main-content__body">
   <%= form_with url: usage_report_super_admin_ai_packages_path, method: :get, local: true, class: 'flex flex-wrap items-end gap-3 pb-4' do %>
     <label class="text-sm">Month<br><input type="month" name="month" value="<%= @month %>"></label>
-    <label class="text-sm">Price per credit (USD, optional)<br><input type="number" name="price" step="0.0001" min="0" value="<%= @price %>"></label>
+    <label class="text-sm">Price per package (USD, optional)<br><input type="number" name="price" step="0.0001" min="0" value="<%= @price %>"></label>
     <button type="submit" class="button">Show</button>
     <%= link_to 'Export CSV', usage_report_super_admin_ai_packages_path(format: :csv, month: @month), class: 'button' %>
   <% end %>
 
   <% totals = @report.totals %>
-  <div class="grid grid-cols-2 gap-3 pb-6 md:grid-cols-5">
+  <div class="grid grid-cols-2 gap-3 pb-6 md:grid-cols-6">
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Total cost</div><div class="text-2xl"><%= usd.call(totals.total_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Reply LLM</div><div class="text-2xl"><%= usd.call(totals.reply_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">RAG index</div><div class="text-2xl"><%= usd.call(totals.rag_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Gap analysis</div><div class="text-2xl"><%= usd.call(totals.gap_cost) %></div></div>
+    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">AI playground</div><div class="text-2xl"><%= usd.call(totals.playground_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">AI replies</div><div class="text-2xl"><%= totals.replies %></div></div>
   </div>
 
@@ -41,15 +49,18 @@
           <th>Account</th><th class="text-right">Replies</th><th class="text-right">Credits</th>
           <th class="text-right">LLM calls</th><th class="text-right">Tokens in / out</th>
           <% roles.each do |role| %><th class="text-right"><%= role %></th><% end %>
-          <th class="text-right">Reply cost</th><th class="text-right">RAG</th><th class="text-right">Gap</th>
+          <th class="text-right">Reply cost</th><th class="text-right">RAG</th><th class="text-right">Gap</th><th class="text-right">Playground</th>
           <th class="text-right">Total cost</th><th class="text-right">Cost / reply</th>
-          <% if @price %><th class="text-right">Revenue</th><th class="text-right">Margin</th><% end %>
+          <th class="text-right">Package Total Cost<br><span class="text-xs font-normal">min / avg / max</span></th>
+          <% if @price %><th class="text-right">Revenue (full package)</th><th class="text-right">Margin (full package)<br><span class="text-xs font-normal">min / avg / max</span></th><% end %>
         </tr>
       </thead>
       <tbody>
+        <% colspan = 12 + roles.size + (@price ? 2 : 0) %>
         <% (@report.rows + [totals]).each do |r| %>
-          <tr class="<%= 'font-bold border-t border-slate-300' if r.account_id.nil? %>">
-            <td><%= r.account_id ? link_to("#{r.account_name} (##{r.account_id})", ai_hub_super_admin_ai_package_path(r.account_id)) : r.account_name %></td>
+          <tr class="<%= r.account_id.nil? ? 'font-bold border-t border-slate-300' : 'cursor-pointer hover:bg-slate-50' %>"
+              <% if r.account_id %>data-usage-row="<%= r.account_id %>" title="Click for cost breakdown"<% end %>>
+            <td><%= r.account_id ? link_to("#{r.account_name} (##{r.account_id})", ai_hub_super_admin_ai_package_path(r.account_id), onclick: 'event.stopPropagation()') : r.account_name %></td>
             <td class="text-right"><%= r.replies %></td>
             <td class="text-right"><%= r.credits %></td>
             <td class="text-right"><%= r.llm_calls %></td>
@@ -58,18 +69,70 @@
             <td class="text-right"><%= usd.call(r.reply_cost) %></td>
             <td class="text-right"><%= usd.call(r.rag_cost) %></td>
             <td class="text-right"><%= usd.call(r.gap_cost) %></td>
+            <td class="text-right"><%= usd.call(r.playground_cost) %></td>
             <td class="text-right"><%= usd.call(r.total_cost) %></td>
             <td class="text-right"><%= r.replies.positive? ? usd.call(r.total_cost / r.replies) : '—' %></td>
+            <td class="text-right"><% scenarios.each_key do |sc| %><div><%= pkg_cost.call(r, sc) %></div><% end %></td>
             <% if @price %>
-              <td class="text-right"><%= format('$%.2f', r.revenue(@price)) %></td>
-              <td class="text-right <%= r.margin(@price).negative? ? 'text-red-600' : 'text-green-700' %>"><%= format('$%.2f', r.margin(@price)) %></td>
+              <% rev = r.account_id ? r.revenue(@price) : @report.package_revenue_sum(@price) %>
+              <% mars = scenarios.keys.map { |sc| r.account_id ? r.margin(@price, sc) : @report.package_margin_sum(@price, sc) } %>
+              <td class="text-right"><%= rev ? format('$%.2f', rev) : '—' %></td>
+              <td class="text-right"><% mars.each do |mar| %><div class="<%= mar&.negative? ? 'text-red-600' : 'text-green-700' %>"><%= mar ? format('$%.2f', mar) : '—' %></div><% end %></td>
             <% end %>
           </tr>
+          <% if r.account_id %>
+            <tr class="hidden bg-slate-50" data-usage-detail="<%= r.account_id %>">
+              <td colspan="<%= colspan %>">
+                <div class="grid grid-cols-2 gap-3 p-3 text-xs md:grid-cols-4">
+                  <div><b>Reply LLM by role</b>
+                    <% if r.roles.empty? %><div>—</div><% end %>
+                    <% r.roles.sort.each do |role, cost| %><div><%= role %>: <%= usd.call(cost) %></div><% end %>
+                  </div>
+                  <div><b>Other costs</b>
+                    <div>Reply LLM: <%= usd.call(r.reply_cost) %></div>
+                    <div>RAG index: <%= usd.call(r.rag_cost) %></div>
+                    <div>Gap analysis: <%= usd.call(r.gap_cost) %></div>
+                    <div>AI playground: <%= usd.call(r.playground_cost) %> (<%= r.playground_runs %> replies)</div>
+                    <div>Total: <%= usd.call(r.total_cost) %></div>
+                  </div>
+                  <div><b>Usage</b>
+                    <div>Replies: <%= r.replies %></div>
+                    <div>Credits: <%= r.credits %></div>
+                    <div>LLM calls: <%= r.llm_calls %></div>
+                    <div>Tokens: <%= number_with_delimiter(r.input_tokens) %> in / <%= number_with_delimiter(r.output_tokens) %> out</div>
+                  </div>
+                  <div><b>Package</b> <span class="text-slate-500">(breakdown at max rate)</span>
+                    <div>Size: <%= r.package_unlimited ? 'Unlimited' : (r.package_credits.nil? ? '—' : "#{r.package_credits} credits") %></div>
+                    <div>Cost / credit (min / avg / max day): <%= [r.min_cost_per_credit, r.cost_per_credit, r.max_cost_per_credit].map { |v| v ? format('$%.5f', v) : '—' }.join(' / ') %></div>
+                    <% scale = r.package_credit_cost && r.credit_cost.positive? ? r.package_credit_cost / r.credit_cost : nil %>
+                    <% if scale %>
+                      <div>Reply LLM: <%= usd.call(r.reply_cost * scale) %></div>
+                      <div>RAG re-index: <%= usd.call(r.rag_cost * scale) %></div>
+                      <div>Knowledge gap AI fix: <%= usd.call(r.gap_cost * scale) %></div>
+                      <div>AI playground<%= r.playground_limit.to_i.positive? ? " (#{r.playground_limit}/day limit)" : ' (no limit, actual)' %>: <%= usd.call(r.playground_package_cost) %></div>
+                    <% end %>
+                    <div>Package total cost (min / avg / max): <%= scenarios.keys.map { |sc| pkg_cost.call(r, sc) }.join(' / ') %></div>
+                    <div><%= link_to 'Open AI Hub', ai_hub_super_admin_ai_package_path(r.account_id) %></div>
+                  </div>
+                </div>
+              </td>
+            </tr>
+          <% end %>
         <% end %>
       </tbody>
     </table>
   </div>
   <p class="pt-3 text-xs text-slate-500">
-    Credits: ledger usage for credit accounts, monthly cycle counter for cycle accounts. Reply cost is only available for calls made after usage recording was enabled; earlier months show "—".
+    Package Total Cost is shown as min / avg / max: package size x the cheapest / average / most expensive cost per credit on a single day this month (reply LLM + RAG re-index + knowledge gap AI fix, divided by credits used that day, so every feature that consumes credits is included) + AI playground cost. Playground replies use no credits, so they are added separately: the daily playground limit x days in the month x the cheapest / average / most expensive playground reply this month (with no limit set, only the actual cost this month). Package size is the credit balance left plus credits used this month (credit accounts) or the monthly reply limit (cycle accounts); it shows "Unlimited" when there is no limit and "—" when there is no usage to average. Revenue = the price per package you enter (one package per account); Margin = Revenue - Package Total Cost (both assume the whole package is consumed). Click a row to see its cost breakdown.
+    <br>Credits: ledger usage for credit accounts, monthly cycle counter for cycle accounts. Reply cost is only available for calls made after usage recording was enabled; earlier months show "—".
   </p>
 </section>
+
+<script>
+  document.querySelectorAll('[data-usage-row]').forEach(function (row) {
+    row.addEventListener('click', function () {
+      var detail = document.querySelector('[data-usage-detail="' + row.dataset.usageRow + '"]');
+      if (detail) detail.classList.toggle('hidden');
+    });
+  });
+</script>

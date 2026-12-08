@@ -12,6 +12,7 @@
 #  output_tokens    :bigint           default(0), not null
 #  reasoning_tokens :bigint           default(0), not null
 #  role             :string
+#  source           :string
 #  created_at       :datetime         not null
 #  account_id       :bigint
 #

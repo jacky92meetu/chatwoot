@@ -13,6 +13,8 @@
 #  parameters                                            :jsonb            not null
 #  response_template                                     :jsonb
 #  source                                                :string           default("manual"), not null
+#  verified_at                                           :datetime
+#  verified_digest                                       :string
 #  created_at                                            :datetime
 #  updated_at                                            :datetime
 #  account_id(Chatwoot tenant account owning this spoke) :bigint           not null
@@ -46,6 +48,32 @@ class N8nSpokeConfig < ApplicationRecord
   validates :source, inclusion: { in: SOURCE_TYPES }
   validate :parameters_is_object
   validate :api_template_target_is_public, if: :will_save_change_to_api_template?
+
+  scope :active, -> { where(is_active: true) }
+
+  # Digest of what the AI actually calls; editing it invalidates a previous verification.
+  def verification_digest
+    Digest::SHA256.hexdigest([api_template.to_s, parameters.to_json].join('|'))
+  end
+
+  def verified?
+    verified_at.present? && verified_digest == verification_digest
+  end
+
+  def usable?
+    is_active && verified?
+  end
+
+  # active: AI can use it, pending: enabled but not (re)verified, disabled: switched off.
+  def status
+    return 'disabled' unless is_active
+
+    verified? ? 'active' : 'pending'
+  end
+
+  def mark_verified!
+    update_columns(verified_at: Time.current, verified_digest: verification_digest) # rubocop:disable Rails/SkipsModelValidations
+  end
 
   private
 

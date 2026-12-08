@@ -331,7 +331,13 @@ Rails.application.routes.draw do
           resources :n8n_hub_global_vars, only: [:index, :show, :create, :update, :destroy]
           resources :n8n_rag_sources, only: [:index, :create, :update, :destroy]
           resources :n8n_rag_runs, only: [:index, :create]
-          resources :n8n_spoke_configs, only: [:index, :show, :create, :update, :destroy]
+          resources :n8n_spoke_configs, only: [:index, :show, :create, :update, :destroy] do
+            collection do
+              post :test
+              match :verify_pending, via: [:get, :post]
+            end
+            member { post :verify }
+          end
           resources :n8n_spoke_imports, only: [:index, :create, :update, :destroy] do
             member { post :sync }
           end
@@ -809,6 +815,10 @@ Rails.application.routes.draw do
         get :ai_cache, on: :member
         patch :ai_cache, on: :member, action: :update_ai_cache
         delete :ai_cache, on: :member, action: :clear_ai_cache
+        get :playground_limit, on: :member
+        patch :playground_limit, on: :member, action: :update_playground_limit
+        get :spoke_limits, on: :member
+        patch :spoke_limits, on: :member, action: :update_spoke_limits
         get :reindex_cooldown, on: :member
         patch :reindex_cooldown, on: :member, action: :update_reindex_cooldown
         get :model_providers, on: :member

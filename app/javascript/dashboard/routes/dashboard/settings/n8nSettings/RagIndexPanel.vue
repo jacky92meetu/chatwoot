@@ -114,11 +114,14 @@ const load = async () => {
   }
 };
 
-const start = async () => {
+const start = async (fresh = false) => {
+  if (fresh && !window.confirm(t('N8N_SETTINGS.RAG.PANEL.FRESH_CONFIRM'))) {
+    return;
+  }
   isStarting.value = true;
   let started = false;
   try {
-    await n8nRagRunsAPI.create({});
+    await n8nRagRunsAPI.create(fresh ? { fresh: true } : {});
     started = true;
     useAlert(t('N8N_SETTINGS.RAG.PANEL.STARTED'));
   } catch (error) {
@@ -228,7 +231,23 @@ onBeforeUnmount(stopPolling);
             dailyLimit.reached ||
             waitCountdown.active.value
           "
-          @click="start"
+          @click="start(false)"
+        />
+        <Button
+          icon="i-lucide-eraser"
+          variant="faded"
+          color="ruby"
+          :label="t('N8N_SETTINGS.RAG.PANEL.FRESH')"
+          :title="t('N8N_SETTINGS.RAG.PANEL.FRESH_HINT')"
+          :disabled="
+            isRunning ||
+            isBusy ||
+            isStarting ||
+            !props.hasSources ||
+            dailyLimit.reached ||
+            waitCountdown.active.value
+          "
+          @click="start(true)"
         />
         <p
           v-if="waitCountdown.active.value && !dailyLimit.reached"
@@ -330,6 +349,12 @@ onBeforeUnmount(stopPolling);
             <span class="text-n-slate-11">{{
               formatTime(run.started_at)
             }}</span>
+            <span
+              v-if="run.fresh"
+              class="px-1.5 py-0.5 text-xs rounded bg-n-ruby-3 text-n-ruby-11"
+            >
+              {{ t('N8N_SETTINGS.RAG.PANEL.FRESH_BADGE') }}
+            </span>
             <span v-if="run.status === 'success'" class="text-n-slate-12">
               {{
                 t('N8N_SETTINGS.RAG.PANEL.RESULT', {

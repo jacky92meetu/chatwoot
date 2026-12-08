@@ -72,8 +72,10 @@ module Ai
     # Persists usage for the superadmin cost report; must never break the AI call itself.
     def record_usage(path, body, data)
       usage = data['usage'] || {}
+      tracker = Ai::LlmCallTracker.current
+      tracker&.add(usage['cost'])
       N8nAiLlmUsage.create!(
-        account_id: @account_id, role: @role, kind: path.include?('embedding') ? 'embeddings' : 'chat',
+        account_id: @account_id, role: @role, source: tracker&.source, kind: path.include?('embedding') ? 'embeddings' : 'chat',
         model: (data['model'].presence || body[:model] || body['model']).to_s.presence,
         input_tokens: usage['prompt_tokens'].to_i, output_tokens: usage['completion_tokens'].to_i,
         cached_tokens: usage.dig('prompt_tokens_details', 'cached_tokens').to_i,

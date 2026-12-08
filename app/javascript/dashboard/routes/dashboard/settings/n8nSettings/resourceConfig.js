@@ -155,7 +155,7 @@ export const RESOURCE_CONFIGS = {
       { key: 'name', label: 'N8N_SETTINGS.FIELDS.NAME' },
       {
         key: 'description',
-        label: 'N8N_SETTINGS.FIELDS.DESCRIPTION',
+        label: 'N8N_SETTINGS.FIELDS.AI_DESCRIPTION',
         type: 'text',
       },
       {
@@ -174,9 +174,9 @@ export const RESOURCE_CONFIGS = {
         type: 'text',
       },
       {
-        key: 'is_active',
+        key: 'status',
         label: 'N8N_SETTINGS.FIELDS.STATUS',
-        type: 'boolean',
+        type: 'spokeStatus',
       },
     ],
     fields: [
@@ -189,7 +189,7 @@ export const RESOURCE_CONFIGS = {
       {
         key: 'description',
         type: 'textarea',
-        label: 'N8N_SETTINGS.FIELDS.DESCRIPTION',
+        label: 'N8N_SETTINGS.FIELDS.AI_DESCRIPTION',
       },
       {
         key: 'parameters',

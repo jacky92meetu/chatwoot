@@ -2,6 +2,7 @@
 /* eslint-disable @intlify/vue-i18n/no-dynamic-keys */
 import { computed, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { n8nSpokeConfigsAPI } from 'dashboard/api/n8nSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Input from 'dashboard/components-next/input/Input.vue';
 import Select from 'dashboard/components-next/select/Select.vue';
@@ -111,6 +112,78 @@ const removeHeader = index => headers.value.splice(index, 1);
 const addParam = () => params.value.push({ name: '', value: '' });
 const removeParam = index => params.value.splice(index, 1);
 
+const testInputs = reactive({});
+const testResult = ref(null);
+const isTesting = ref(false);
+const verificationToken = ref('');
+
+const inputRows = computed(() =>
+  params.value.filter(row => row.name.trim() && String(row.value).trim() === '')
+);
+
+const buildApiHeaders = () => {
+  const apiHeaders = {};
+  headers.value.forEach(row => {
+    if (row.name.trim()) apiHeaders[row.name.trim()] = row.value;
+  });
+  return apiHeaders;
+};
+
+const buildParameters = () => {
+  const parameters = {};
+  params.value.forEach(row => {
+    if (row.name.trim() && String(row.value).trim() !== '') {
+      parameters[row.name.trim()] = row.value;
+    }
+  });
+  return parameters;
+};
+
+// Any edit to what the AI calls invalidates the previous test.
+watch(
+  [
+    () => form.api_method,
+    () => form.api_url,
+    () => form.api_body,
+    () => JSON.stringify(headers.value),
+    () => JSON.stringify(buildParameters()),
+  ],
+  () => {
+    verificationToken.value = '';
+    testResult.value = null;
+  }
+);
+
+const runTest = async () => {
+  if (!form.api_url.trim()) {
+    errors.api_url = t('N8N_SETTINGS.VALIDATION.REQUIRED');
+    return;
+  }
+  isTesting.value = true;
+  verificationToken.value = '';
+  try {
+    const { data } = await n8nSpokeConfigsAPI.test({
+      n8n_spoke_config: {
+        api_method: form.api_method,
+        api_url: form.api_url.trim(),
+        api_body: form.api_body,
+        api_headers: buildApiHeaders(),
+        parameters: buildParameters(),
+      },
+      inputs: { ...testInputs },
+    });
+    testResult.value = data;
+    verificationToken.value = data.verification_token || '';
+  } catch (error) {
+    testResult.value = {
+      ok: false,
+      error: error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR'),
+    };
+  } finally {
+    isTesting.value = false;
+  }
+};
+
 const canSubmit = computed(() => !props.isSaving);
 
 const submit = () => {
@@ -120,16 +193,8 @@ const submit = () => {
     errors.api_url = t('N8N_SETTINGS.VALIDATION.REQUIRED');
   if (Object.keys(errors).length) return;
 
-  const apiHeaders = {};
-  headers.value.forEach(row => {
-    if (row.name.trim()) apiHeaders[row.name.trim()] = row.value;
-  });
-  const parameters = {};
-  params.value.forEach(row => {
-    if (row.name.trim() && String(row.value).trim() !== '') {
-      parameters[row.name.trim()] = row.value;
-    }
-  });
+  const apiHeaders = buildApiHeaders();
+  const parameters = buildParameters();
 
   emit('submit', {
     name: form.name.trim(),
@@ -143,6 +208,7 @@ const submit = () => {
     ai_data_request_instruction: form.ai_data_request_instruction,
     ai_output_instruction: form.ai_output_instruction,
     is_active: form.is_active,
+    verification_token: verificationToken.value || undefined,
   });
 };
 </script>
@@ -305,6 +371,94 @@ const submit = () => {
           min-height="4rem"
           max-height="12rem"
         />
+      </section>
+
+      <section class="flex flex-col gap-3 p-3 border rounded-lg border-n-weak">
+        <h3 class="mb-0 text-sm font-medium text-n-slate-12">
+          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.TITLE') }}
+        </h3>
+        <p class="mb-0 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.DESCRIPTION') }}
+        </p>
+        <p class="mb-0 text-xs text-n-slate-11">
+          {{
+            inputRows.length
+              ? t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.INPUTS')
+              : t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.NO_INPUTS')
+          }}
+        </p>
+        <div
+          v-for="row in inputRows"
+          :key="`test-${row.name}`"
+          class="grid grid-cols-1 gap-2 md:grid-cols-[10rem_1fr] items-center"
+        >
+          <span class="text-sm font-mono text-n-slate-12">{{ row.name }}</span>
+          <input
+            v-model="testInputs[row.name]"
+            class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+          />
+        </div>
+        <div>
+          <Button
+            type="button"
+            sm
+            :label="
+              isTesting
+                ? t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.RUNNING')
+                : t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.RUN')
+            "
+            :is-loading="isTesting"
+            @click="runTest"
+          />
+        </div>
+        <div v-if="testResult" class="flex flex-col gap-2">
+          <p
+            class="mb-0 text-sm font-medium"
+            :class="testResult.ok ? 'text-n-teal-11' : 'text-n-ruby-11'"
+          >
+            {{
+              testResult.ok
+                ? t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.PASSED', {
+                    status: testResult.status,
+                    ms: testResult.ms,
+                    bytes: testResult.bytes,
+                    tokens: testResult.estimated_tokens,
+                  })
+                : t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.FAILED', {
+                    error: testResult.error,
+                  })
+            }}
+          </p>
+          <p
+            v-if="
+              testResult.ok &&
+              testResult.estimated_tokens > testResult.max_llm_input_tokens
+            "
+            class="mb-0 text-xs text-n-amber-11"
+          >
+            {{
+              t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.TOO_BIG', {
+                max: testResult.max_llm_input_tokens,
+              })
+            }}
+          </p>
+          <template v-if="testResult.preview">
+            <p class="mb-0 text-xs text-n-slate-11">
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.RESPONSE') }}
+            </p>
+            <code
+              class="block p-2 overflow-auto text-xs whitespace-pre-wrap rounded-lg max-h-48 bg-n-alpha-black2 text-n-slate-11 [overflow-wrap:anywhere]"
+            >
+              {{ testResult.preview }}
+            </code>
+          </template>
+        </div>
+        <p
+          v-if="!verificationToken && !record?.verified_at"
+          class="mb-0 text-xs text-n-amber-11"
+        >
+          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.SAVE_PENDING') }}
+        </p>
       </section>
 
       <div class="flex items-center justify-between gap-4">

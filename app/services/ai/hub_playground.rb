@@ -4,7 +4,7 @@ module Ai
   class HubPlayground
     HISTORY_LIMIT = 20
 
-    def initialize(account:, message:, history: [], pending_spoke: nil, pending_handoff: false, log_gaps: true, skip_intent: false, extra_context: nil)
+    def initialize(account:, message:, history: [], pending_spoke: nil, pending_handoff: false, log_gaps: true, skip_intent: false, extra_context: nil, limited: true)
       @account = account
       @message = message.to_s.strip
       @history = history
@@ -13,9 +13,30 @@ module Ai
       @log_gaps = log_gaps
       @skip_intent = skip_intent
       @extra_context = extra_context
+      @limited = limited
     end
 
     def call
+      return run unless @limited
+
+      Ai::PlaygroundLimit.check!(@account.id)
+      (payload, tracker) = Ai::LlmCallTracker.track('playground') { run }
+      record_run(tracker)
+      payload
+    end
+
+    private
+
+    # Only replies that really called the LLM count towards the daily limit and the cost report.
+    def record_run(tracker)
+      return unless tracker.calls.positive?
+
+      N8nAiPlaygroundRun.create!(account_id: @account.id, cost_usd: tracker.cost, llm_calls: tracker.calls, created_at: Time.current)
+    rescue StandardError => e
+      Rails.logger.warn("[Ai::Playground] run not recorded: #{e.message}")
+    end
+
+    def run
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       router = HubRouter.new(
         account_id: @account.id,
@@ -47,8 +68,6 @@ module Ai
         latency_ms: ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
       }
     end
-
-    private
 
     def next_pending_handoff(result)
       return true if result[:set_pending_flag]

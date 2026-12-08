@@ -33,6 +33,47 @@ RSpec.describe N8n::RagIndexer do
     expect(Ai::RagIndexJob).to have_received(:perform_later).with(account.id, paused.id)
   end
 
+  describe 'fresh re-index' do
+    def ledger_urls
+      ActiveRecord::Base.connection.select_values("SELECT url FROM n8n_rag_pages WHERE account_id = #{account.id} ORDER BY url")
+    end
+
+    before do
+      ActiveRecord::Base.connection.execute(
+        'INSERT INTO n8n_rag_pages (account_id, url, site, content_hash, chunk_count) ' \
+        "VALUES (#{account.id}, 'https://example.com/a', 'https://example.com', 'h', 2), " \
+        "(#{account.id}, 'file://keep', 'file://keep', 'h', 1)"
+      )
+      N8nRagSource.create!(account: account, name: 'doc', is_active: true,
+                           default_value: { 'source_type' => 'file', 'source_key' => 'file://keep' })
+    end
+
+    it 'forgets saved website pages but keeps file pages' do
+      described_class.new(account, nil).start!(fresh: true)
+
+      expect(ledger_urls).to eq(['file://keep'])
+    end
+
+    it 'marks the run as fresh so the history can show it' do
+      expect(described_class.new(account, nil).start!(fresh: true).fresh).to be(true)
+    end
+
+    it 'keeps saved pages on a normal re-index' do
+      described_class.new(account, nil).start!
+
+      expect(ledger_urls).to eq(['file://keep', 'https://example.com/a'].sort)
+    end
+
+    it 'replaces a paused run' do
+      paused = N8nRagRun.create!(account: account, status: 'paused', started_at: 1.hour.ago, paused_at: Time.current)
+
+      run = described_class.new(account, nil).start!(fresh: true)
+
+      expect(run.id).not_to eq(paused.id)
+      expect(paused.reload.status).to eq('failed')
+    end
+  end
+
   describe 'daily run limit' do
     before do
       Ai::ReindexCooldown.update!(account.id, 0)

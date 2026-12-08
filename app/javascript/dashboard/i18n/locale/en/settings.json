@@ -516,6 +516,27 @@
       "REINDEX_STARTED": "Re-index started.",
       "REINDEX_SKIPPED": "Re-index was not started: {reason}"
     },
+    "PLAYGROUND_LIMIT": {
+      "TITLE": "AI playground limit",
+      "DESCRIPTION": "Caps how many AI playground replies that call the AI (and so cost money) can be used per day. Replies served from the cache, keyword rules or APIs are free and not counted.",
+      "MAX_REPLIES": "Max playground AI replies per day (0 = unlimited)",
+      "DAILY_REMAINING": "Playground AI replies available: {remaining} of {limit} (rolling 24 hours).",
+      "NEXT_IN": "Next available in {time}.",
+      "SAVE": "Save playground limit",
+      "SAVED": "Playground limit saved."
+    },
+    "SPOKE_LIMITS": {
+      "TITLE": "API data limits",
+      "DESCRIPTION": "Caps how much API data is sent, read and passed to the AI, so large API responses do not raise AI cost.",
+      "SAVE": "Save API limits",
+      "SAVED": "API limits saved.",
+      "MAX_REQUEST_CHARS": "Max request data (characters)",
+      "MAX_RESPONSE_KB": "Max API response size (KB)",
+      "MAX_LLM_INPUT": "Max AI input from API data (tokens)",
+      "MAX_LLM_OUTPUT": "Max AI output for API replies (tokens)",
+      "MAX_INTENT_OUTPUT": "Max AI output for intent checking (tokens)",
+      "HINT": "Responses bigger than the size limit are rejected. Data above the AI input limit is cut before it is sent to the AI."
+    },
     "REINDEX_COOLDOWN": {
       "DESCRIPTION": "Wait time: minutes an account must wait after a re-index run starts before \"Start indexing\" can start another one. Use 0 for no wait.",
       "MINUTES": "Wait time between runs (minutes)",
@@ -583,7 +604,7 @@
       "ACTIVE_LABEL": "Active",
       "COLUMNS": {
         "NAME": "Name",
-        "DESCRIPTION": "Description",
+        "DESCRIPTION": "When the AI should use this",
         "KEYWORDS": "Keywords",
         "STATUS": "Status",
         "ACTIONS": "Actions"
@@ -812,7 +833,41 @@
       "MANUAL": "Manual",
       "IMPORTED": "Imported",
       "IMPORT": "Import URL",
-      "ALL_IMPORTS": "All import URLs"
+      "ALL_IMPORTS": "All import URLs",
+      "STATUS": {
+        "ALL": "All status",
+        "ACTIVE": "Active",
+        "PENDING": "Pending verification",
+        "DISABLED": "Disabled",
+        "PENDING_HINT": "Pending APIs are not used by the AI until they are verified. Use Verify on a row, or Verify all pending.",
+        "BADGE_PENDING": "Pending verification",
+        "BADGE_ACTIVE": "Active",
+        "BADGE_DISABLED": "Disabled"
+      },
+      "TEST": {
+        "TITLE": "Verify this API",
+        "DESCRIPTION": "Verification runs this API once with temporary values to confirm it works. No AI is used. The AI can use the API only after verification succeeds.",
+        "INPUTS": "Sample values for verification",
+        "NO_INPUTS": "No input values are needed. Values from Global Vars are used automatically.",
+        "GLOBAL_VARS": "From Global Vars (hidden): {names}",
+        "RUN": "Verify API",
+        "RUNNING": "Verifying...",
+        "PASSED": "Verified. HTTP {status}, {ms} ms, {bytes} bytes, about {tokens} AI tokens.",
+        "FAILED": "Verification failed: {error}",
+        "TOO_BIG": "The AI reads at most {max} tokens of API data; the rest is cut off.",
+        "RESPONSE": "Response preview",
+        "SAVE_PENDING": "Saved as Pending verification. The AI will not use it until it is verified.",
+        "SAVE_VERIFIED": "Saved. Verified, so the AI can use this API.",
+        "LIST_BUTTON": "Verify",
+        "LIST_PASSED": "\"{name}\" is verified and now active.",
+        "LIST_NEEDS_INPUT": "\"{name}\" needs sample values. Open it to verify.",
+        "VERIFY_ALL": "Verify all pending ({count})",
+        "VERIFY_ALL_CONFIRM": "Verify all pending APIs now? Each runs one call in the background; APIs that need sample values are skipped.",
+        "VERIFY_PROGRESS": "Verifying {done} of {total}...",
+        "VERIFY_SUMMARY": "Verification finished: {passed} passed, {failed} failed, {skipped} skipped.",
+        "VERIFY_MORE": "{count} more are still pending. Run again to continue.",
+        "VERIFY_BUSY": "Another verification is already running."
+      }
     },
     "IMPORTS": {
       "TITLE": "OpenAPI / Swagger imports",
@@ -891,6 +946,10 @@
         "CHUNKS": "Chunks",
         "PAGES": "Pages",
         "START": "Start indexing",
+        "FRESH_BADGE": "Fresh re-index",
+        "FRESH": "Clear & re-index from scratch",
+        "FRESH_HINT": "Forget the saved index data and embed every website/URL page again. The current index stays live until the new one is ready.",
+        "FRESH_CONFIRM": "Clear the saved RAG index data and re-index every website and URL page from scratch?\n\nEvery page is embedded again, which uses more AI credits than a normal re-index and counts toward your re-index limit. The current index keeps answering until the new one is ready. Uploaded files are not affected.",
         "RUNNING": "Indexing in progress...",
         "BUSY": "Indexing queue busy...",
         "BUSY_OTHER": "Another re-index is running. Please wait for it to finish.",
@@ -930,6 +989,7 @@
       "NAME": "Name",
       "CONFIG_TYPE": "Config type",
       "DESCRIPTION": "Description",
+      "AI_DESCRIPTION": "When the AI should use this",
       "VALUE": "Value",
       "VALUE_OVERRIDE": "Value override",
       "DEFAULT_VALUE": "Default value",

@@ -14,10 +14,13 @@ class N8n::RagIndexer
     @user = user
   end
 
-  def start!
+  # fresh: true forgets what was indexed before, so every website/URL page is crawled and embedded again.
+  # The live index stays in place until the new one is ready and swapped in.
+  def start!(fresh: false)
     raise Error.new('Account is suspended.', status: :forbidden) if @account.suspended?
 
     N8nRagRun.expire_stale!(@account.id, batch: batch_embeddings?)
+    discard_paused_run! if fresh
     paused = N8nRagRun.paused.where(account_id: @account.id).latest_first.first
     if paused
       unless N8n::RagReindexQuota.available?(@account.id)
@@ -32,7 +35,8 @@ class N8n::RagIndexer
 
     ensure_ready!
     N8n::RagReindexQuota.check_for_run!(@account.id, crawlable_sources)
-    run = create_run!
+    reset_ledger! if fresh
+    run = create_run!(fresh: fresh)
     Ai::RagIndexJob.perform_later(@account.id, run.id)
     run
   end
@@ -48,6 +52,26 @@ class N8n::RagIndexer
   end
 
   private
+
+  def discard_paused_run!
+    N8nRagRun.paused.where(account_id: @account.id).update_all(
+      status: 'failed', finished_at: Time.current, error: 'Replaced by a fresh re-index.'
+    )
+  end
+
+  # Keeps file sources, which are only indexed when uploaded and are not part of a re-index.
+  def reset_ledger!
+    file_keys = N8nRagSource.where(account_id: @account.id).filter_map do |row|
+      config = row.value.presence || row.default_value
+      next unless config['source_type'] == 'file'
+
+      config['source_key'].presence || "file://#{row.id}"
+    end
+    sql = 'DELETE FROM n8n_rag_pages WHERE account_id = ?'
+    sql += " AND url NOT IN (?) AND COALESCE(site, '') NOT IN (?)" if file_keys.any?
+    binds = file_keys.any? ? [@account.id, file_keys, file_keys] : [@account.id]
+    N8nRagRun.connection.execute(N8nRagRun.sanitize_sql_array([sql, *binds]))
+  end
 
   def ensure_ready!
     raise Error, 'The hub is not set up for this account yet.' unless N8nTenantRoute.exists?(account_id: @account.id, is_active: true)
@@ -84,8 +108,8 @@ class N8n::RagIndexer
     engine.present? && (engine.value.presence || engine.default_value)['embeddingBatchModel'].present?
   end
 
-  def create_run!
-    N8nRagRun.create!(account_id: @account.id, status: 'running', started_at: Time.current, requested_by: @user&.id)
+  def create_run!(fresh: false)
+    N8nRagRun.create!(account_id: @account.id, status: 'running', started_at: Time.current, requested_by: @user&.id, fresh: fresh)
   rescue ActiveRecord::RecordNotUnique
     raise Error.new('An indexing run is already in progress.', status: :conflict)
   end
