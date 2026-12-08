@@ -19,6 +19,9 @@
   <% rag = @row.rag_quota %>
   <% gap_daily = N8nAiUnansweredQuery.daily_analysis_limit(@row.account.id) %>
   <% reindex_daily = Ai::ReindexCooldown.daily_status(@row.account.id) %>
+  <% spoke_daily = Ai::SpokeDescribeFeature.status(@row.account.id) %>
+  <% playground_daily = Ai::PlaygroundLimit.status(@row.account.id) %>
+  <% playground_used = N8nAiPlaygroundRun.where(account_id: @row.account.id).where('created_at >= ?', 1.day.ago).count %>
 
   <div class="grid grid-cols-1 gap-3 pb-6 md:grid-cols-4">
     <div class="p-3 border border-slate-200 rounded">
@@ -68,6 +71,30 @@
           · <%= rag[:pending_tokens].to_i %> / <%= rag[:tokens_per_credit].to_i %> toward next
         <% end %>
       </div>
+    </div>
+    <div class="p-3 border border-slate-200 rounded">
+      <div class="text-xs uppercase text-slate-500">AI playground</div>
+      <div class="text-lg"><%= playground_used %> runs (rolling 24 hours)</div>
+      <div class="text-xs <%= playground_daily[:reached] ? 'text-amber-700' : 'text-slate-500' %>">
+        <% if playground_daily[:limit].positive? %>
+          <%= [playground_daily[:limit] - playground_used, 0].max %> of <%= playground_daily[:limit] %> available
+        <% else %>
+          No daily limit
+        <% end %>
+      </div>
+      <div class="text-xs text-slate-500">Not charged to credits</div>
+    </div>
+    <div class="p-3 border border-slate-200 rounded">
+      <div class="text-xs uppercase text-slate-500">Spoke AI generate</div>
+      <div class="text-lg"><%= spoke_daily[:used] %> runs (rolling 24 hours)</div>
+      <div class="text-xs <%= spoke_daily[:reached] ? 'text-amber-700' : 'text-slate-500' %>">
+        <% if spoke_daily[:limit].positive? %>
+          <%= [spoke_daily[:limit] - spoke_daily[:used], 0].max %> of <%= spoke_daily[:limit] %> available
+        <% else %>
+          No daily limit
+        <% end %>
+      </div>
+      <div class="text-xs text-slate-500">Not charged to credits</div>
     </div>
   </div>
 

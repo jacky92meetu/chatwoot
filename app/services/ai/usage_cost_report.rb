@@ -7,14 +7,14 @@ module Ai
     Row = Struct.new(:account_id, :account_name, :replies, :credits, :llm_calls, :input_tokens, :output_tokens,
                      :reply_cost, :rag_cost, :gap_cost, :roles, :package_credits, :package_unlimited,
                      :playground_cost, :playground_runs, :playground_limit, :days_in_month,
-                     :peak_rate, :peak_run_cost, :low_rate, :low_run_cost, keyword_init: true) do
+                     :peak_rate, :peak_run_cost, :low_rate, :low_run_cost, :spoke_cost, :spoke_runs, :spoke_models, keyword_init: true) do
       # Cost of the features that consume package credits.
       def credit_cost
         reply_cost.to_f + rag_cost.to_f + gap_cost.to_f
       end
 
       def total_cost
-        credit_cost + playground_cost.to_f
+        credit_cost + playground_cost.to_f + spoke_cost.to_f
       end
 
       def cost_per_credit
@@ -92,7 +92,8 @@ module Ai
                 playground_cost: playground[id]&.dig(:cost).to_f, playground_runs: playground[id]&.dig(:runs).to_i,
                 playground_limit: Ai::PlaygroundLimit.max_per_day(id), days_in_month: days_in_month,
                 peak_rate: rate_range(id)&.last, low_rate: rate_range(id)&.first,
-                peak_run_cost: playground[id]&.dig(:peak).to_f, low_run_cost: playground[id]&.dig(:low).to_f)
+                peak_run_cost: playground[id]&.dig(:peak).to_f, low_run_cost: playground[id]&.dig(:low).to_f,
+                spoke_cost: spoke[id]&.dig(:cost).to_f, spoke_runs: spoke[id]&.dig(:runs).to_i, spoke_models: spoke[id]&.dig(:models) || [])
       end.select { |r| active?(r) }.sort_by { |r| -r.total_cost }
     end
 
@@ -104,6 +105,8 @@ module Ai
                           package_credits: nil, package_unlimited: false,
                           playground_cost: rows.sum(&:playground_cost), playground_runs: rows.sum(&:playground_runs),
                           playground_limit: nil, days_in_month: days_in_month,
+                          spoke_cost: rows.sum(&:spoke_cost), spoke_runs: rows.sum(&:spoke_runs),
+                          spoke_models: rows.flat_map(&:spoke_models).uniq,
                           roles: rows.flat_map { |r| r.roles.to_a }.each_with_object(Hash.new(0)) { |(k, v), h| h[k] += v })
     end
 
@@ -180,6 +183,16 @@ module Ai
         SELECT account_id, count(*) AS n, COALESCE(sum(cost_usd), 0) AS cost, COALESCE(max(cost_usd), 0) AS peak, COALESCE(min(cost_usd), 0) AS low FROM n8n_ai_playground_runs
         WHERE created_at >= :since AND created_at < :until GROUP BY 1
       SQL
+    end
+
+    # "Generate with AI" on the spoke form: free for the user, so it is not part of credit cost.
+    def spoke
+      @spoke ||= query(<<~SQL.squish).group_by { |r| r['account_id'].to_i }.transform_values do |list|
+        SELECT account_id, model, count(*) AS n, COALESCE(sum(cost_usd), 0) AS cost FROM n8n_ai_llm_usages
+        WHERE source = 'spoke_describe' AND account_id IS NOT NULL AND created_at >= :since AND created_at < :until GROUP BY 1, 2
+      SQL
+        { runs: list.sum { |r| r['n'].to_i }, cost: list.sum { |r| r['cost'].to_f }, models: list.map { |r| r['model'].to_s }.compact_blank.sort }
+      end
     end
 
     def rag_cost

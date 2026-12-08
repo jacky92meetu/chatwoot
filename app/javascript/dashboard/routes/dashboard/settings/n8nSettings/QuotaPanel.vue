@@ -1,20 +1,35 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { n8nLimitsAPI } from 'dashboard/api/n8nSettings';
+import { n8nLimitsAPI, n8nSpokeConfigsAPI } from 'dashboard/api/n8nSettings';
 
 const props = defineProps({
   keys: { type: Array, required: true },
+  showDescribe: { type: Boolean, default: false },
 });
 const { t } = useI18n();
 const limits = ref([]);
 const isLoading = ref(false);
+const describe = ref(null);
 
 const visible = computed(() =>
   limits.value.filter(
     limit => props.keys.includes(limit.key) && !limit.unlimited
   )
 );
+
+const describeDaily = computed(() =>
+  props.showDescribe && describe.value?.spoke_ai_describe_enabled
+    ? describe.value.spoke_ai_describe_daily
+    : null
+);
+
+const describeLabel = computed(() => {
+  const daily = describeDaily.value;
+  return daily?.limit
+    ? `${daily.used} / ${daily.limit}`
+    : `${daily?.used || 0}`;
+});
 
 const percent = limit => {
   if (!limit.limit) return 0;
@@ -34,9 +49,16 @@ const load = async () => {
     limits.value = data.limits || [];
   } catch {
     limits.value = [];
-  } finally {
-    isLoading.value = false;
   }
+  if (props.showDescribe) {
+    try {
+      const { data } = await n8nSpokeConfigsAPI.describeStatus();
+      describe.value = data;
+    } catch {
+      describe.value = null;
+    }
+  }
+  isLoading.value = false;
 };
 
 onMounted(load);
@@ -44,7 +66,7 @@ onMounted(load);
 
 <template>
   <div
-    v-if="!isLoading && visible.length"
+    v-if="!isLoading && (visible.length || describeDaily)"
     class="p-4 mb-4 border rounded-xl border-n-weak"
   >
     <p class="mb-2 text-sm font-medium text-n-slate-12">
@@ -68,6 +90,30 @@ onMounted(load);
           class="mt-1 mb-0 text-xs text-n-ruby-11"
         >
           {{ t('N8N_SETTINGS.LIMITS.REACHED', { label: limit.label }) }}
+        </p>
+      </div>
+      <div v-if="describeDaily">
+        <div class="flex items-center justify-between text-xs text-n-slate-11">
+          <span>{{ t('N8N_SETTINGS.LIMITS.SPOKE_AI_GENERATE') }}</span>
+          <span>{{ describeLabel }}</span>
+        </div>
+        <div
+          v-if="describeDaily.limit"
+          class="w-full h-2 mt-1 rounded bg-n-alpha-2"
+        >
+          <div
+            class="h-2 rounded"
+            :class="describeDaily.reached ? 'bg-n-ruby-9' : 'bg-n-brand'"
+            :style="{
+              width: `${Math.min(
+                100,
+                Math.round((describeDaily.used / describeDaily.limit) * 100)
+              )}%`,
+            }"
+          />
+        </div>
+        <p class="mt-1 mb-0 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.LIMITS.SPOKE_AI_GENERATE_HINT') }}
         </p>
       </div>
     </div>

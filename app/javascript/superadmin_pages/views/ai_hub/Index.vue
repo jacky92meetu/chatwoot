@@ -14,6 +14,8 @@ import {
   n8nSpokeLimitsAPI,
   n8nModelProvidersAPI,
   n8nReindexScheduleAPI,
+  n8nSpokeDescribeAPI,
+  n8nPlaygroundLimitAPI,
 } from 'dashboard/api/n8nSettings';
 
 const props = defineProps({
@@ -35,6 +37,8 @@ n8nReindexCooldownAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nSpokeLimitsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nModelProvidersAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nReindexScheduleAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nSpokeDescribeAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nPlaygroundLimitAPI.setSuperAdminAccount(props.componentData.accountId);
 
 onBeforeUnmount(() => {
   n8nHubConfigsAPI.setSuperAdminAccount(null);
@@ -47,6 +51,8 @@ onBeforeUnmount(() => {
   n8nSpokeLimitsAPI.setSuperAdminAccount(null);
   n8nModelProvidersAPI.setSuperAdminAccount(null);
   n8nReindexScheduleAPI.setSuperAdminAccount(null);
+  n8nSpokeDescribeAPI.setSuperAdminAccount(null);
+  n8nPlaygroundLimitAPI.setSuperAdminAccount(null);
 });
 </script>
 

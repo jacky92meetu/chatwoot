@@ -25,6 +25,19 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
     expect(response.parsed_body.dig('meta', 'open_count')).to eq(1)
   end
 
+  it 'pages knowledge gaps with a 20 default and a changeable per_page' do
+    24.times { |i| record.dup.tap { |r| r.assign_attributes(question: "Q#{i}", question_normalized: "q#{i}") }.save! }
+    url = "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries"
+
+    get url, headers: admin.create_new_auth_token
+    expect(response.parsed_body['payload'].size).to eq(20)
+    expect(response.parsed_body['meta']).to include('count' => 25, 'per_page' => 20)
+
+    get url, params: { per_page: 10, page: 3 }, headers: admin.create_new_auth_token
+    expect(response.parsed_body['payload'].size).to eq(5)
+    expect(response.parsed_body['meta']).to include('per_page' => 10, 'page' => 3)
+  end
+
   it 'returns the gap fix credits charged this month and in total' do
     record.update!(fix_credits_charged: 2, analysed_at: Time.current)
     create_other = record.dup.tap { |r| r.assign_attributes(fix_credits_charged: 3, analysed_at: 2.months.ago) }

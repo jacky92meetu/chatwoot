@@ -48,6 +48,14 @@ class N8nSettingsAPI extends ApiClient {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_handoff`;
     }
 
+    if (this.resource === 'spoke_describe') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/spoke_describe`;
+    }
+
+    if (this.resource === 'playground_limit') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/playground_limit`;
+    }
+
     if (this.resource === 'gap_feature') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/gap_feature`;
     }
@@ -73,6 +81,14 @@ export const n8nHubGlobalVarsAPI = new N8nSettingsAPI('n8n_hub_global_vars');
 class N8nSpokeConfigsAPI extends N8nSettingsAPI {
   test(payload) {
     return axios.post(`${this.url}/test`, payload);
+  }
+
+  describe(payload) {
+    return axios.post(`${this.url}/describe`, payload);
+  }
+
+  describeStatus() {
+    return axios.get(`${this.url}/describe_status`);
   }
 
   verify(id, inputs = {}) {
@@ -203,6 +219,7 @@ class N8nGapFeatureAPI extends N8nSettingsAPI {
 
 export const n8nModelProvidersAPI = new N8nGapFeatureAPI('model_providers');
 export const n8nSpokeLimitsAPI = new N8nGapFeatureAPI('spoke_limits');
+export const n8nSpokeDescribeAPI = new N8nGapFeatureAPI('spoke_describe');
 export const n8nPlaygroundLimitAPI = new N8nGapFeatureAPI('playground_limit');
 export const n8nReindexCooldownAPI = new N8nGapFeatureAPI('reindex_cooldown');
 export const n8nReindexScheduleAPI = new N8nGapFeatureAPI('reindex_schedule');

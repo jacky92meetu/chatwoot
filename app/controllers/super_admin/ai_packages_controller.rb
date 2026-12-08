@@ -79,6 +79,17 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
+  def spoke_describe
+    render json: Ai::SpokeDescribeFeature.payload(Account.find(params[:id]).id)
+  end
+
+  def update_spoke_describe
+    render json: Ai::SpokeDescribeFeature.update!(Account.find(params[:id]).id, enabled: params[:spoke_ai_describe_enabled],
+                                                  max_per_day: params[:spoke_ai_describe_max_per_day])
+  rescue Ai::SpokeDescribeFeature::InvalidError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
   def spoke_limits
     render json: Ai::SpokeLimits.for(Account.find(params[:id]).id)
   end
@@ -254,11 +265,12 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     require 'csv'
     CSV.generate do |csv|
       csv << ['Account ID', 'Account', 'Replies', 'Credits charged', 'LLM calls', 'Input tokens', 'Output tokens',
-              'Reply LLM cost USD', 'RAG index cost USD', 'Gap analysis cost USD', 'AI playground cost USD', 'Total cost USD',
+              'Reply LLM cost USD', 'RAG index cost USD', 'Gap analysis cost USD', 'AI playground cost USD', 'Spoke AI generate cost USD', 'Total cost USD',
               'Package credits', 'Package total cost min USD', 'Package total cost avg USD', 'Package total cost max USD']
       (@report.rows + [@report.totals]).each do |r|
         csv << [r.account_id, r.account_name, r.replies, r.credits, r.llm_calls, r.input_tokens, r.output_tokens,
-                r.reply_cost.round(6), r.rag_cost.round(6), r.gap_cost.round(6), r.playground_cost.to_f.round(6), r.total_cost.round(6),
+                r.reply_cost.round(6), r.rag_cost.round(6), r.gap_cost.round(6), r.playground_cost.to_f.round(6),
+                r.spoke_cost.to_f.round(6), r.total_cost.round(6),
                 r.package_unlimited ? 'unlimited' : r.package_credits,
                 *%i[min avg max].map { |sc| r.package_total_cost(sc)&.round(6) }]
       end

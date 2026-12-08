@@ -4,11 +4,12 @@ import { ref, computed, onMounted } from 'vue';
 import { useEventListener } from '@vueuse/core';
 import Button from 'dashboard/components-next/button/Button.vue';
 
-const { modalType, closeOnBackdropClick, onClose } = defineProps({
+const { modalType, closeOnBackdropClick, onClose, contained } = defineProps({
   closeOnBackdropClick: { type: Boolean, default: true },
   showCloseButton: { type: Boolean, default: true },
   onClose: { type: Function, default: null },
   fullWidth: { type: Boolean, default: false },
+  contained: { type: Boolean, default: false },
   modalType: { type: String, default: 'centered' },
   size: { type: String, default: '' },
 });
@@ -22,7 +23,8 @@ const modalClassName = computed(() => {
     'right-aligned': 'right-aligned',
   };
 
-  return `modal-mask skip-context-menu ${modalClassNameMap[modalType] || ''}`;
+  const containedClass = contained ? 'modal-mask--contained' : '';
+  return `modal-mask skip-context-menu ${modalClassNameMap[modalType] || ''} ${containedClass}`;
 });
 
 // [TODO] Revisit this logic to use outside click directive
@@ -129,6 +131,10 @@ onMounted(() => {
       }
     }
   }
+}
+
+.modal-host .modal-mask.modal-mask--contained {
+  @apply absolute;
 }
 
 .modal-big {

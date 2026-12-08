@@ -1,6 +1,6 @@
 <script setup>
 /* eslint-disable @intlify/vue-i18n/no-dynamic-keys */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { n8nSpokeConfigsAPI } from 'dashboard/api/n8nSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
@@ -184,6 +184,82 @@ const runTest = async () => {
   }
 };
 
+const describeStatus = ref(null);
+const isDescribing = ref(false);
+const describeError = ref('');
+const describeNote = ref(false);
+const describeNoRequest = ref(false);
+const GENERATED_FIELDS = [
+  'description',
+  'ai_data_request_instruction',
+  'ai_output_instruction',
+];
+
+onMounted(async () => {
+  try {
+    const { data } = await n8nSpokeConfigsAPI.describeStatus();
+    describeStatus.value = data;
+  } catch (error) {
+    describeStatus.value = null;
+  }
+});
+
+const dailyReached = computed(
+  () => !!describeStatus.value?.spoke_ai_describe_daily?.reached
+);
+const hasVerifyResponse = computed(
+  () => !!(testResult.value?.ok && testResult.value?.preview)
+);
+const canGenerate = computed(
+  () => hasVerifyResponse.value && !dailyReached.value && !isDescribing.value
+);
+
+const generateWithAI = async () => {
+  describeError.value = '';
+  describeNoRequest.value = false;
+  if (!canGenerate.value) return;
+  const filled = GENERATED_FIELDS.some(key => String(form[key]).trim());
+  // eslint-disable-next-line no-alert
+  if (filled && !window.confirm(t('N8N_SETTINGS.SPOKE_CONFIGS.AI.CONFIRM'))) {
+    return;
+  }
+  isDescribing.value = true;
+  try {
+    const { data } = await n8nSpokeConfigsAPI.describe({
+      n8n_spoke_config: {
+        name: form.name,
+        api_method: form.api_method,
+        api_url: form.api_url.trim(),
+        api_body: form.api_body,
+        api_headers: buildApiHeaders(),
+        parameters: buildParameters(),
+      },
+      preview: testResult.value.preview,
+      fields: GENERATED_FIELDS,
+    });
+    let filledAny = false;
+    GENERATED_FIELDS.forEach(key => {
+      if (data.suggestions?.[key]) {
+        form[key] = data.suggestions[key];
+        filledAny = true;
+      }
+    });
+    describeNote.value = filledAny;
+    describeNoRequest.value = !data.suggestions?.ai_data_request_instruction;
+  } catch (error) {
+    const body = error?.response?.data || {};
+    describeError.value = body.error || t('N8N_SETTINGS.API.ERROR');
+  } finally {
+    isDescribing.value = false;
+    try {
+      const { data } = await n8nSpokeConfigsAPI.describeStatus();
+      describeStatus.value = data;
+    } catch (error) {
+      // the counter is informational only
+    }
+  }
+};
+
 const canSubmit = computed(() => !props.isSaving);
 
 const submit = () => {
@@ -248,6 +324,64 @@ const submit = () => {
           min-height="4rem"
           max-height="12rem"
         />
+        <div
+          v-if="describeStatus?.spoke_ai_describe_enabled"
+          class="flex flex-col gap-1"
+        >
+          <div>
+            <Button
+              type="button"
+              sm
+              faded
+              icon="i-lucide-sparkles"
+              :label="
+                isDescribing
+                  ? t('N8N_SETTINGS.SPOKE_CONFIGS.AI.GENERATING')
+                  : t('N8N_SETTINGS.SPOKE_CONFIGS.AI.GENERATE')
+              "
+              :is-loading="isDescribing"
+              :disabled="!canGenerate"
+              @click="generateWithAI"
+            />
+          </div>
+          <p class="mb-0 text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AI.HINT') }}
+          </p>
+          <p class="mb-0 text-xs font-medium text-n-slate-12">
+            {{
+              describeStatus.spoke_ai_describe_daily.limit
+                ? t('N8N_SETTINGS.SPOKE_CONFIGS.AI.USED', {
+                    used: describeStatus.spoke_ai_describe_daily.used,
+                    limit: describeStatus.spoke_ai_describe_daily.limit,
+                  })
+                : t('N8N_SETTINGS.SPOKE_CONFIGS.AI.USED_UNLIMITED', {
+                    used: describeStatus.spoke_ai_describe_daily.used,
+                  })
+            }}
+          </p>
+          <p v-if="!hasVerifyResponse" class="mb-0 text-xs text-n-amber-11">
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AI.NEED_VERIFY') }}
+          </p>
+          <p v-if="dailyReached" class="mb-0 text-xs text-n-amber-11">
+            {{
+              t('N8N_SETTINGS.SPOKE_CONFIGS.AI.LIMIT_REACHED', {
+                limit: describeStatus.spoke_ai_describe_daily.limit,
+              })
+            }}
+          </p>
+          <p v-if="describeNote" class="mb-0 text-xs text-n-teal-11">
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AI.REVIEW') }}
+          </p>
+          <p
+            v-if="describeNoRequest && describeNote"
+            class="mb-0 text-xs text-n-slate-11"
+          >
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AI.NO_REQUEST') }}
+          </p>
+          <p v-if="describeError" class="mb-0 text-xs text-n-ruby-11">
+            {{ describeError }}
+          </p>
+        </div>
       </section>
 
       <section class="flex flex-col gap-3">
@@ -468,32 +602,30 @@ const submit = () => {
         <Switch v-model="form.is_active" />
       </div>
 
-      <details class="flex flex-col gap-3 p-3 border rounded-lg border-n-weak">
-        <summary class="text-sm font-medium cursor-pointer text-n-slate-12">
+      <section class="flex flex-col gap-3">
+        <h3 class="mb-0 text-sm font-medium text-n-slate-12">
           {{ t('N8N_SETTINGS.SPOKE_CONFIGS.ADVANCED') }}
-        </summary>
-        <div class="flex flex-col gap-3 mt-3">
-          <TextArea
-            v-model="form.output_template"
-            :label="t('N8N_SETTINGS.FIELDS.OUTPUT_TEMPLATE')"
-            :message="t('N8N_SETTINGS.HINTS.OUTPUT_TEMPLATE')"
-            message-type="info"
-            auto-height
-            min-height="4rem"
-            max-height="12rem"
-            custom-text-area-class="font-mono"
-          />
-          <TextArea
-            v-model="form.ai_output_instruction"
-            :label="t('N8N_SETTINGS.FIELDS.AI_OUTPUT_INSTRUCTION')"
-            :message="t('N8N_SETTINGS.HINTS.AI_OUTPUT')"
-            message-type="info"
-            auto-height
-            min-height="4rem"
-            max-height="12rem"
-          />
-        </div>
-      </details>
+        </h3>
+        <TextArea
+          v-model="form.output_template"
+          :label="t('N8N_SETTINGS.FIELDS.OUTPUT_TEMPLATE')"
+          :message="t('N8N_SETTINGS.HINTS.OUTPUT_TEMPLATE')"
+          message-type="info"
+          auto-height
+          min-height="4rem"
+          max-height="12rem"
+          custom-text-area-class="font-mono"
+        />
+        <TextArea
+          v-model="form.ai_output_instruction"
+          :label="t('N8N_SETTINGS.FIELDS.AI_OUTPUT_INSTRUCTION')"
+          :message="t('N8N_SETTINGS.HINTS.AI_OUTPUT')"
+          message-type="info"
+          auto-height
+          min-height="4rem"
+          max-height="12rem"
+        />
+      </section>
 
       <div class="flex justify-end gap-2 pt-2">
         <Button

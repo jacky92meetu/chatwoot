@@ -3,18 +3,20 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
   before_action :fetch_query, only: [:update, :destroy, :analyze, :approve, :manual_fix, :reject, :approve_spoke, :test_spoke, :test_faq, :test_draft, :add_intent_keyword, :duplicates, :revert]
   before_action :ensure_fix_enabled, only: [:analyze, :manual_fix, :approve_spoke, :test_spoke, :test_faq, :test_draft, :add_intent_keyword]
 
-  PER_PAGE = 25
+  DEFAULT_PER_PAGE = 20
+  MAX_PER_PAGE = 100
   # The approve charge is superadmin-only (see SuperAdmin::AiPackagesController#update_gap_feature).
   ACCOUNT_SETTING_KEYS = %w[autoFix].freeze
 
   def index
     scope = filtered_scope
     page = [params[:page].to_i, 1].max
-    records = scope.latest_first.offset((page - 1) * PER_PAGE).limit(PER_PAGE).to_a
+    per_page = per_page_param
+    records = scope.latest_first.offset((page - 1) * per_page).limit(per_page).to_a
     render json: {
       payload: serialize(records),
       meta: { count: scope.count, open_count: base_scope.where(status: 'open').count,
-              suggested_count: base_scope.where(fix_status: 'ready', status: 'open').count, page: page, per_page: PER_PAGE,
+              suggested_count: base_scope.where(fix_status: 'ready', status: 'open').count, page: page, per_page: per_page,
               daily_analysis: N8nAiUnansweredQuery.daily_analysis_limit(Current.account.id),
               fix_credits_total: base_scope.sum(:fix_credits_charged).to_i,
               fix_credits_month: base_scope.where(analysed_at: Time.current.beginning_of_month..).sum(:fix_credits_charged).to_i }
@@ -137,6 +139,11 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
   end
 
   private
+
+  def per_page_param
+    value = params[:per_page].to_i
+    value.positive? ? [value, MAX_PER_PAGE].min : DEFAULT_PER_PAGE
+  end
 
   # Tests accumulate per question: every gap row with the same question shares one counter per test type.
   def question_tests(key)

@@ -516,6 +516,15 @@
       "REINDEX_STARTED": "Re-index started.",
       "REINDEX_SKIPPED": "Re-index was not started: {reason}"
     },
+    "SPOKE_DESCRIBE": {
+      "TITLE": "AI spoke description",
+      "DESCRIPTION": "Lets agents click \"Generate with AI\" in the API spoke form to draft the description and instructions from a real API response. 0 = unlimited per day.",
+      "ENABLED": "Enable Generate with AI",
+      "MAX_PER_DAY": "Max generations per day (0 = unlimited)",
+      "SAVE": "Save",
+      "SAVED": "Saved",
+      "DAILY_REMAINING": "{remaining} of {limit} generations left in the last 24 hours."
+    },
     "PLAYGROUND_LIMIT": {
       "TITLE": "AI playground limit",
       "DESCRIPTION": "Caps how many AI playground replies that call the AI (and so cost money) can be used per day. Replies served from the cache, keyword rules or APIs are free and not counted.",
@@ -828,7 +837,7 @@
       "ADD_PARAMETER": "Add parameter",
       "REMOVE": "Remove",
       "VALUE_PLACEHOLDER": "Fixed value, or blank to ask AI",
-      "ADVANCED": "Advanced AI response settings",
+      "ADVANCED": "AI response settings",
       "ALL_SOURCES": "All sources",
       "MANUAL": "Manual",
       "IMPORTED": "Imported",
@@ -843,6 +852,18 @@
         "BADGE_PENDING": "Pending verification",
         "BADGE_ACTIVE": "Active",
         "BADGE_DISABLED": "Disabled"
+      },
+      "AI": {
+        "NO_REQUEST": "AI data request instruction left empty: this API needs no values from the customer (the URL, headers and body have no placeholders).",
+        "GENERATE": "Generate with AI",
+        "GENERATING": "Generating...",
+        "HINT": "Uses the verified API response to draft the description, data request instruction and output instruction in one AI call. Nothing is saved until you click Save.",
+        "USED": "Generations used in the last 24 hours: {used} of {limit}",
+        "USED_UNLIMITED": "Generations used in the last 24 hours: {used} (no daily limit)",
+        "NEED_VERIFY": "Run Verify this API below first. Generate with AI works from the verified response.",
+        "LIMIT_REACHED": "Daily limit reached ({limit} generations). Try again tomorrow.",
+        "REVIEW": "Draft filled in. Please review and edit before saving.",
+        "CONFIRM": "This will replace the current description and instructions with an AI draft. Continue?"
       },
       "TEST": {
         "TITLE": "Verify this API",
@@ -885,6 +906,8 @@
     },
     "LIMITS": {
       "USAGE_TITLE": "Usage and limits",
+      "SPOKE_AI_GENERATE": "Generate with AI (last 24 hours)",
+      "SPOKE_AI_GENERATE_HINT": "Used by the Generate with AI button on the API spoke form. Not charged to credits.",
       "REACHED": "{label} limit reached.",
       "TITLE": "Package limits",
       "DESCRIPTION": "Per-account limits for AI spokes and knowledge base. 0 or blank means unlimited.",
@@ -1068,6 +1091,9 @@
     "LOADING": "Loading configurations...",
     "NO_RECORDS": "No configurations found.",
     "NO_RESULTS": "No matching configurations found.",
+    "PAGINATION": {
+      "PER_PAGE": "Per page"
+    },
     "SEARCH": "Search configurations",
     "COUNT": "{count} records"
   },

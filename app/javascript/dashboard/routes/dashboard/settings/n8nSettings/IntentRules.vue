@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import Button from 'dashboard/components-next/button/Button.vue';
@@ -10,6 +10,8 @@ import {
 } from 'dashboard/components-next/table';
 import { n8nAiIntentRulesAPI } from 'dashboard/api/n8nSettings';
 import SettingsLayout from '../SettingsLayout.vue';
+import ListPaginationFooter from './ListPaginationFooter.vue';
+import { useListPagination } from 'dashboard/composables/useListPagination';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 
 const { t } = useI18n();
@@ -48,6 +50,14 @@ const filteredRecords = computed(() => {
       .filter(Boolean)
       .some(value => value.toLowerCase().includes(query))
   );
+});
+
+const { page, perPage, totalItems, pagedItems } = useListPagination(
+  filteredRecords,
+  'ai_settings'
+);
+watch(searchQuery, () => {
+  page.value = 1;
 });
 
 const apiError = error => {
@@ -177,7 +187,7 @@ onMounted(fetchRecords);
     <template #body>
       <BaseTable
         :headers="headers"
-        :items="filteredRecords"
+        :items="pagedItems"
         :no-data-message="t('N8N_SETTINGS.NO_RESULTS')"
       >
         <template #row="{ items }">
@@ -239,10 +249,15 @@ onMounted(fetchRecords);
           </BaseTableRow>
         </template>
       </BaseTable>
+      <ListPaginationFooter
+        v-model:page="page"
+        v-model:per-page="perPage"
+        :total-items="totalItems"
+      />
     </template>
   </SettingsLayout>
 
-  <woot-modal :show="showForm" :on-close="closeForm">
+  <woot-modal :show="showForm" contained :on-close="closeForm">
     <div class="flex flex-col gap-3 p-6">
       <h3 class="mb-0 text-lg font-medium text-n-slate-12">
         {{

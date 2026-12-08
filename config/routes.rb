@@ -334,6 +334,8 @@ Rails.application.routes.draw do
           resources :n8n_spoke_configs, only: [:index, :show, :create, :update, :destroy] do
             collection do
               post :test
+              post :describe
+              get :describe_status
               match :verify_pending, via: [:get, :post]
             end
             member { post :verify }
@@ -827,6 +829,8 @@ Rails.application.routes.draw do
         patch :reindex_schedule, on: :member, action: :update_reindex_schedule
         get :ai_handoff, on: :member
         patch :ai_handoff, on: :member, action: :update_ai_handoff
+        get :spoke_describe, on: :member
+        patch :spoke_describe, on: :member, action: :update_spoke_describe
         get :gap_feature, on: :member
         patch :gap_feature, on: :member, action: :update_gap_feature
         post :ai_credits, on: :member

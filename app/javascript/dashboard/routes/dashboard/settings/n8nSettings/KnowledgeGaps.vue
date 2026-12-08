@@ -11,6 +11,11 @@ import {
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { useCountdown } from 'dashboard/composables/useCountdown';
+import {
+  readPageSize,
+  savePageSize,
+} from 'dashboard/composables/useListPagination';
+import ListPaginationFooter from './ListPaginationFooter.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 import {
   BaseTable,
@@ -34,6 +39,11 @@ const searchQuery = ref('');
 const statusFilter = ref('open');
 const originFilter = ref('all');
 const page = ref(1);
+const perPage = ref(readPageSize('ai_settings'));
+const changePage = value => {
+  page.value = value;
+  return refresh();
+};
 const recordToDelete = ref(null);
 const showDeleteConfirmation = ref(false);
 const gapSettings = ref({});
@@ -85,8 +95,6 @@ const isSpokeReview = computed(
   () => !isManualReview.value && !!reviewRecord.value?.ai_analysis?.spoke_draft
 );
 let pollTimer = null;
-
-const hasMore = computed(() => (meta.value.count || 0) > records.value.length);
 
 const filteredRecords = computed(() => {
   const query = searchQuery.value.trim().toLowerCase();
@@ -177,10 +185,9 @@ const statusClass = status =>
 const intentRouteLabel = record =>
   [record.intent, record.route].filter(Boolean).join(' · ');
 
-const fetchRecords = async ({ append = false } = {}) => {
+const fetchRecords = async () => {
   isLoading.value = true;
   try {
-    const nextPage = append ? page.value + 1 : 1;
     const suggested = statusFilter.value === 'suggested';
     const { data } = await n8nAiUnansweredQueriesAPI.get({
       status: ['all', 'suggested'].includes(statusFilter.value)
@@ -188,12 +195,18 @@ const fetchRecords = async ({ append = false } = {}) => {
         : statusFilter.value,
       fix_status: suggested ? 'ready' : undefined,
       origin: originFilter.value === 'all' ? undefined : originFilter.value,
-      page: nextPage,
+      page: page.value,
+      per_page: perPage.value,
     });
     const payload = data.payload || [];
-    records.value = append ? [...records.value, ...payload] : payload;
-    page.value = nextPage;
     meta.value = data.meta || {};
+    if (!payload.length && page.value > 1) {
+      // The last row of the page was removed, so step back to the previous page.
+      page.value -= 1;
+      await fetchRecords();
+      return;
+    }
+    records.value = payload;
   } catch (error) {
     useAlert(
       error?.response?.data?.error ||
@@ -203,8 +216,6 @@ const fetchRecords = async ({ append = false } = {}) => {
     isLoading.value = false;
   }
 };
-
-const loadMore = () => fetchRecords({ append: true });
 
 const updateStatus = async (record, status) => {
   updatingId.value = record.id;
@@ -262,6 +273,17 @@ const schedulePoll = () => {
 const refresh = async () => {
   await fetchRecords();
   schedulePoll();
+};
+
+const changeFilter = () => {
+  page.value = 1;
+  return refresh();
+};
+
+const changePerPage = size => {
+  perPage.value = size;
+  savePageSize(size);
+  return changeFilter();
 };
 
 const analysisSeconds = computed(
@@ -707,7 +729,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             <select
               v-model="statusFilter"
               class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-              @change="refresh()"
+              @change="changeFilter()"
             >
               <option
                 v-for="option in statusOptions"
@@ -723,7 +745,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             <select
               v-model="originFilter"
               class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-              @change="refresh()"
+              @change="changeFilter()"
             >
               <option value="all">
                 {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.ORIGINS.ALL') }}
@@ -932,20 +954,19 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
           </BaseTableRow>
         </template>
       </BaseTable>
-      <div v-if="hasMore" class="flex justify-center p-4">
-        <Button
-          faded
-          slate
-          size="sm"
-          :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.LOAD_MORE')"
-          @click="loadMore"
-        />
-      </div>
+      <ListPaginationFooter
+        :page="page"
+        :per-page="perPage"
+        :total-items="meta.count || 0"
+        @update:page="changePage"
+        @update:per-page="changePerPage"
+      />
     </template>
   </SettingsLayout>
 
   <woot-modal
     :show="!!reviewRecord"
+    contained
     :on-close="closeReview"
     size="!w-[60rem] !max-w-[95vw]"
   >

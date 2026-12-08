@@ -28,10 +28,13 @@ import ModelProvidersPanel from './ModelProvidersPanel.vue';
 import ReindexSettingsPanel from './ReindexSettingsPanel.vue';
 import SpokeLimitsPanel from './SpokeLimitsPanel.vue';
 import PlaygroundLimitPanel from './PlaygroundLimitPanel.vue';
+import SpokeDescribePanel from './SpokeDescribePanel.vue';
 import PiiGuardPanel from './PiiGuardPanel.vue';
 import AiOnlyModePanel from './AiOnlyModePanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
+import ListPaginationFooter from './ListPaginationFooter.vue';
+import { useListPagination } from 'dashboard/composables/useListPagination';
 
 const props = defineProps({
   resource: {
@@ -67,6 +70,7 @@ const testingId = ref(null);
 const selectedRecord = ref(null);
 const recordToDelete = ref(null);
 const showForm = ref(false);
+const importPanel = ref(null);
 const showDeleteConfirmation = ref(false);
 
 const isHubConfigs = computed(() => resourceKey.value === 'hubConfigs');
@@ -142,6 +146,24 @@ const filteredRecords = computed(() => {
     return JSON.stringify(record).toLowerCase().includes(query);
   });
 });
+
+const { page, perPage, totalItems, pagedItems } = useListPagination(
+  filteredRecords,
+  'ai_settings'
+);
+watch(
+  [
+    resourceKey,
+    searchQuery,
+    configTypeFilter,
+    spokeSourceFilter,
+    spokeImportFilter,
+    spokeStatusFilter,
+  ],
+  () => {
+    page.value = 1;
+  }
+);
 
 const tableHeaders = computed(() => [
   ...resourceConfig.value.columns.map(column => t(column.label)),
@@ -357,6 +379,7 @@ onMounted(fetchRecords);
       <ReindexSettingsPanel v-if="isHubConfigs" />
       <SpokeLimitsPanel v-if="isHubConfigs" />
       <PlaygroundLimitPanel v-if="isHubConfigs" />
+      <SpokeDescribePanel v-if="isHubConfigs" />
       <GapFeaturePanel v-if="isHubConfigs" />
       <BaseSettingsHeader
         v-model:search-query="searchQuery"
@@ -370,6 +393,14 @@ onMounted(fetchRecords);
           </span>
         </template>
         <template #actions>
+          <Button
+            v-if="isSpokeConfigs"
+            size="sm"
+            faded
+            icon="i-lucide-link"
+            :label="t('N8N_SETTINGS.IMPORTS.ADD')"
+            @click="importPanel?.openForm()"
+          />
           <Button
             v-if="canCreate"
             size="sm"
@@ -386,6 +417,12 @@ onMounted(fetchRecords);
     </template>
 
     <template #preBody>
+      <QuotaPanel
+        v-if="isSpokeConfigs"
+        :keys="['spokes', 'spoke_imports']"
+        show-describe
+      />
+
       <div
         v-if="isHubConfigs"
         class="flex flex-wrap items-end gap-3 p-4 mb-4 border rounded-xl border-n-weak"
@@ -491,7 +528,6 @@ onMounted(fetchRecords);
         </label>
       </div>
 
-      <QuotaPanel v-if="isSpokeConfigs" :keys="['spokes', 'spoke_imports']" />
       <QuotaPanel
         v-if="isRag"
         :keys="['rag_sources', 'rag_pages', 'ai_replies_month']"
@@ -503,7 +539,11 @@ onMounted(fetchRecords);
         :pending-count="pendingSpokeCount"
         @changed="fetchRecords"
       />
-      <SpokeImportPanel v-if="isSpokeConfigs" @changed="fetchRecords" />
+      <SpokeImportPanel
+        v-if="isSpokeConfigs"
+        ref="importPanel"
+        @changed="fetchRecords"
+      />
 
       <RagIndexPanel
         v-if="resourceConfig.panel === 'rag'"
@@ -522,7 +562,7 @@ onMounted(fetchRecords);
     <template #body>
       <BaseTable
         :headers="tableHeaders"
-        :items="filteredRecords"
+        :items="pagedItems"
         :no-data-message="t('N8N_SETTINGS.NO_RESULTS')"
       >
         <template #row="{ items }">
@@ -600,10 +640,20 @@ onMounted(fetchRecords);
           </BaseTableRow>
         </template>
       </BaseTable>
+      <ListPaginationFooter
+        v-model:page="page"
+        v-model:per-page="perPage"
+        :total-items="totalItems"
+      />
     </template>
   </SettingsLayout>
 
-  <woot-modal v-model:show="showForm" full-width :on-close="closeForm">
+  <woot-modal
+    v-model:show="showForm"
+    full-width
+    contained
+    :on-close="closeForm"
+  >
     <SpokeConfigForm
       v-if="isSpokeConfigs"
       :record="selectedRecord"

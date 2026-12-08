@@ -1,8 +1,12 @@
 class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSettingsController
   before_action :check_spoke_limit, only: :create
-  before_action :check_test_rate, only: %i[test verify]
+  before_action :check_test_rate, only: %i[test verify describe]
 
   TEST_LIMIT_PER_HOUR = 30
+
+  def index
+    render json: record_scope.includes(:spoke_import).order(:name).map { |record| serialize_record(record) }
+  end
 
   def create
     @record = record_scope.create!(permitted_params)
@@ -29,6 +33,28 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
     render json: result
   end
 
+  # Whether the "Generate with AI" button is available, and how many generations are left today.
+  def describe_status
+    render json: Ai::SpokeDescribeFeature.payload(Current.account.id)
+  end
+
+  # Drafts the description/instructions from the response of a successful verify (sent by the form).
+  # Nothing is saved; the admin reviews the draft in the form.
+  def describe
+    account_id = Current.account.id
+    preview = params[:preview].to_s.strip.first(N8n::SpokeTester::PREVIEW_CHARS)
+    return render json: { ok: false, error: 'Verify the API first.' }, status: :unprocessable_entity if preview.blank?
+
+    Ai::SpokeDescribeFeature.check!(account_id)
+    render json: { ok: true, suggestions: describe_fields(account_id, preview) }
+  rescue Ai::SpokeDescribeFeature::DisabledError => e
+    render json: { ok: false, error: e.message }, status: :forbidden
+  rescue Ai::SpokeDescribeFeature::InvalidError => e
+    render json: { ok: false, error: e.message }, status: :too_many_requests
+  rescue Ai::SpokeDescriber::Error => e
+    render json: { ok: false, error: e.message }, status: :unprocessable_entity
+  end
+
   # Tests a saved spoke and marks it verified when the call succeeds.
   def verify
     spoke = record_scope.find(params[:id])
@@ -44,15 +70,11 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
 
     unless Ai::SpokeVerifyJob.running?(account_id)
       Ai::SpokeVerifyJob.save_progress(account_id, { 'state' => 'running', 'started_at' => Time.current.iso8601,
-                                                    'total' => [pending_count, Ai::SpokeVerifyJob::MAX_PER_RUN].min, 'done' => 0,
-                                                    'passed' => 0, 'failed' => 0, 'skipped' => 0, 'results' => [] })
+                                                     'total' => [pending_count, Ai::SpokeVerifyJob::MAX_PER_RUN].min, 'done' => 0,
+                                                     'passed' => 0, 'failed' => 0, 'skipped' => 0, 'results' => [] })
       Ai::SpokeVerifyJob.perform_later(account_id)
     end
     render json: Ai::SpokeVerifyJob.progress(account_id).merge(pending: pending_count), status: :accepted
-  end
-
-  def index
-    render json: record_scope.includes(:spoke_import).order(:name).map { |record| serialize_record(record) }
   end
 
   def render_record(status: :ok)
@@ -113,6 +135,14 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
     )
   end
 
+  def describe_fields(account_id, preview)
+    template, = test_template
+    Ai::SpokeDescriber.new(
+      account_id: account_id, name: params.dig(resource_param, :name).to_s, method: params.dig(resource_param, :api_method).to_s,
+      url: params.dig(resource_param, :api_url).to_s, placeholders: N8n::SpokeRequest.placeholders(template), preview: preview
+    ).call
+  end
+
   def pending_count
     record_scope.active.count { |spoke| !spoke.verified? }
   end
@@ -153,4 +183,3 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
     render json: { error: e.message }, status: :unprocessable_entity
   end
 end
-
