@@ -7,7 +7,7 @@ module Ai
     Row = Struct.new(:account_id, :account_name, :replies, :credits, :llm_calls, :input_tokens, :output_tokens,
                      :reply_cost, :rag_cost, :gap_cost, :roles, :package_credits, :package_unlimited,
                      :playground_cost, :playground_runs, :playground_limit, :days_in_month,
-                     :peak_rate, :peak_run_cost, :low_rate, :low_run_cost, :spoke_cost, :spoke_runs, :spoke_models, keyword_init: true) do
+                     :peak_rate, :peak_run_cost, :low_rate, :low_run_cost, :spoke_cost, :spoke_runs, :spoke_models, :spoke_limit, :spoke_peak_cost, :spoke_low_cost, keyword_init: true) do
       # Cost of the features that consume package credits.
       def credit_cost
         reply_cost.to_f + rag_cost.to_f + gap_cost.to_f
@@ -55,9 +55,20 @@ module Ai
         [limit * days_in_month.to_i * per_run, playground_cost.to_f].max
       end
 
+      # Same idea as the playground: with a daily cap the worst case is every allowed use, every day.
+      def spoke_package_cost(scenario = :max)
+        limit = spoke_limit.to_i
+        return spoke_cost.to_f unless limit.positive? && spoke_runs.to_i.positive?
+
+        average = spoke_cost.to_f / spoke_runs
+        per_run = { min: spoke_low_cost, avg: average, max: spoke_peak_cost }[scenario].to_f
+        per_run = average unless per_run.positive?
+        [limit * days_in_month.to_i * per_run, spoke_cost.to_f].max
+      end
+
       def package_total_cost(scenario = :max)
         credit_part = package_credit_cost(scenario)
-        credit_part && (credit_part + playground_package_cost(scenario))
+        credit_part && (credit_part + playground_package_cost(scenario) + spoke_package_cost(scenario))
       end
 
       # Revenue and margin if the whole package is consumed; nil when the package size or cost is unknown.
@@ -93,7 +104,9 @@ module Ai
                 playground_limit: Ai::PlaygroundLimit.max_per_day(id), days_in_month: days_in_month,
                 peak_rate: rate_range(id)&.last, low_rate: rate_range(id)&.first,
                 peak_run_cost: playground[id]&.dig(:peak).to_f, low_run_cost: playground[id]&.dig(:low).to_f,
-                spoke_cost: spoke[id]&.dig(:cost).to_f, spoke_runs: spoke[id]&.dig(:runs).to_i, spoke_models: spoke[id]&.dig(:models) || [])
+                spoke_cost: spoke[id]&.dig(:cost).to_f, spoke_runs: spoke[id]&.dig(:runs).to_i, spoke_models: spoke[id]&.dig(:models) || [],
+                spoke_limit: Ai::SpokeDescribeFeature.max_per_day(id),
+                spoke_peak_cost: spoke[id]&.dig(:peak).to_f, spoke_low_cost: spoke[id]&.dig(:low).to_f)
       end.select { |r| active?(r) }.sort_by { |r| -r.total_cost }
     end
 
@@ -165,7 +178,7 @@ module Ai
       @llm ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, { calls: r['calls'].to_i, input: r['i'].to_i, output: r['o'].to_i }] }
         SELECT account_id, count(*) AS calls, COALESCE(sum(input_tokens), 0) AS i, COALESCE(sum(output_tokens), 0) AS o
         FROM n8n_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
-        AND COALESCE(role, '') NOT IN ('embedding', 'gap') AND COALESCE(source, '') <> 'playground' GROUP BY 1
+        AND COALESCE(role, '') NOT IN ('embedding', 'gap') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe') GROUP BY 1
       SQL
     end
 
@@ -173,7 +186,7 @@ module Ai
       @role_costs ||= query(<<~SQL.squish).each_with_object({}) { |r, h| (h[r['account_id'].to_i] ||= {})[r['role']] = r['cost'].to_f }
         SELECT account_id, COALESCE(role, 'other') AS role, COALESCE(sum(cost_usd), 0) AS cost
         FROM n8n_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
-        AND COALESCE(role, '') NOT IN ('embedding', 'gap') AND COALESCE(source, '') <> 'playground' GROUP BY 1, 2
+        AND COALESCE(role, '') NOT IN ('embedding', 'gap') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe') GROUP BY 1, 2
       SQL
     end
 
@@ -188,10 +201,11 @@ module Ai
     # "Generate with AI" on the spoke form: free for the user, so it is not part of credit cost.
     def spoke
       @spoke ||= query(<<~SQL.squish).group_by { |r| r['account_id'].to_i }.transform_values do |list|
-        SELECT account_id, model, count(*) AS n, COALESCE(sum(cost_usd), 0) AS cost FROM n8n_ai_llm_usages
+        SELECT account_id, model, count(*) AS n, COALESCE(sum(cost_usd), 0) AS cost, COALESCE(max(cost_usd), 0) AS peak, COALESCE(min(cost_usd), 0) AS low FROM n8n_ai_llm_usages
         WHERE source = 'spoke_describe' AND account_id IS NOT NULL AND created_at >= :since AND created_at < :until GROUP BY 1, 2
       SQL
-        { runs: list.sum { |r| r['n'].to_i }, cost: list.sum { |r| r['cost'].to_f }, models: list.map { |r| r['model'].to_s }.compact_blank.sort }
+        { runs: list.sum { |r| r['n'].to_i }, cost: list.sum { |r| r['cost'].to_f }, peak: list.map { |r| r['peak'].to_f }.max,
+          low: list.map { |r| r['low'].to_f }.min, models: list.map { |r| r['model'].to_s }.compact_blank.sort }
       end
     end
 
@@ -234,7 +248,7 @@ module Ai
         [daily(<<~SQL.squish), daily(<<~SQL.squish), daily(<<~SQL.squish)].each do |part|
           SELECT account_id, created_at::date AS day, sum(cost_usd) AS v FROM n8n_ai_llm_usages
           WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
-          AND COALESCE(role, '') NOT IN ('embedding', 'gap') AND COALESCE(source, '') <> 'playground' GROUP BY 1, 2
+          AND COALESCE(role, '') NOT IN ('embedding', 'gap') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe') GROUP BY 1, 2
         SQL
           SELECT account_id, created_at::date AS day, sum(provider_cost_usd) AS v FROM n8n_rag_reindex_usages
           WHERE created_at >= :since AND created_at < :until GROUP BY 1, 2

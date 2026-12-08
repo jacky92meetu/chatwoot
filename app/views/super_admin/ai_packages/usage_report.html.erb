@@ -113,6 +113,7 @@
                       <div>RAG re-index: <%= usd.call(r.rag_cost * scale) %></div>
                       <div>Knowledge gap AI fix: <%= usd.call(r.gap_cost * scale) %></div>
                       <div>AI playground<%= r.playground_limit.to_i.positive? ? " (#{r.playground_limit}/day limit)" : ' (no limit, actual)' %>: <%= usd.call(r.playground_package_cost) %></div>
+                      <div>Spoke AI generate<%= r.spoke_limit.to_i.positive? ? " (#{r.spoke_limit}/day limit)" : ' (no limit, actual)' %>: <%= usd.call(r.spoke_package_cost) %></div>
                     <% end %>
                     <div>Package total cost (min / avg / max): <%= scenarios.keys.map { |sc| pkg_cost.call(r, sc) }.join(' / ') %></div>
                     <div><%= link_to 'Open AI Hub', ai_hub_super_admin_ai_package_path(r.account_id) %></div>
