@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
+import { useCountdown } from 'dashboard/composables/useCountdown';
 import { n8nRagRunsAPI } from 'dashboard/api/n8nSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
 
@@ -19,12 +20,19 @@ const runs = ref([]);
 const stats = ref({ chunks: 0, pages: 0, sites: [] });
 const reindexQuota = ref({});
 const dailyLimit = ref({});
+const waitSeconds = ref(0);
 const isRunning = ref(false);
 const isBusy = ref(false);
 const busyByOther = ref(false);
 const isStarting = ref(false);
 const showAllRuns = ref(false);
 let timer = null;
+
+const dailySeconds = computed(
+  () => dailyLimit.value.seconds_until_available || 0
+);
+const dailyCountdown = useCountdown(dailySeconds, () => load());
+const waitCountdown = useCountdown(waitSeconds, () => load());
 
 const latest = computed(() => runs.value[0]);
 const visibleRuns = computed(() =>
@@ -91,6 +99,7 @@ const load = async () => {
     stats.value = data.stats;
     reindexQuota.value = data.reindex_quota || {};
     dailyLimit.value = data.daily_limit || {};
+    waitSeconds.value = data.wait_seconds || 0;
     isRunning.value = data.running;
     isBusy.value = data.busy;
     busyByOther.value = data.busy_by_other;
@@ -157,6 +166,13 @@ onBeforeUnmount(stopPolling);
           limit: dailyLimit.limit,
         })
       }}
+      <template v-if="dailyCountdown.active.value">
+        {{
+          t('N8N_SETTINGS.REINDEX_COOLDOWN.NEXT_REINDEX_IN', {
+            time: dailyCountdown.text.value,
+          })
+        }}
+      </template>
     </p>
     <p
       v-else-if="dailyLimit.limit > 0"
@@ -204,9 +220,26 @@ onBeforeUnmount(stopPolling);
             )
           "
           :is-loading="isRunning || isStarting"
-          :disabled="isRunning || isBusy || isStarting || !props.hasSources"
+          :disabled="
+            isRunning ||
+            isBusy ||
+            isStarting ||
+            !props.hasSources ||
+            dailyLimit.reached ||
+            waitCountdown.active.value
+          "
           @click="start"
         />
+        <p
+          v-if="waitCountdown.active.value && !dailyLimit.reached"
+          class="mb-0 text-xs text-n-slate-11"
+        >
+          {{
+            t('N8N_SETTINGS.REINDEX_COOLDOWN.WAIT_REINDEX', {
+              time: waitCountdown.text.value,
+            })
+          }}
+        </p>
         <p v-if="busyByOther" class="mb-0 text-xs text-n-amber-11">
           {{ t('N8N_SETTINGS.RAG.PANEL.BUSY_OTHER') }}
         </p>

@@ -7,7 +7,7 @@
     <div>
       <h1 class="main-content__page-title"><%= content_for(:title) %></h1>
       <p class="mt-1 mb-0 text-sm text-slate-600">
-        Manage this account's Hub configuration, package limits, and embedding settings.
+        Manage this account's AI configuration, package limits, and embedding settings.
       </p>
     </div>
     <%= link_to 'Back to AI Packages', super_admin_ai_packages_path, class: 'button' %>
@@ -46,7 +46,8 @@
       <div class="text-xs text-slate-500"><%= @row.credit_mode? ? 'this month' : 'this period' %></div>
       <% if gap_daily[:limit].positive? %>
         <div class="text-xs <%= gap_daily[:reached] ? 'text-amber-700' : 'text-slate-500' %>">
-          <%= [gap_daily[:limit] - gap_daily[:used], 0].max %> of <%= gap_daily[:limit] %> analyses left today
+          <%= [gap_daily[:limit] - gap_daily[:used], 0].max %> of <%= gap_daily[:limit] %> analyses available (rolling 24 hours)
+        <% if gap_daily[:reached] %>· next in <span data-countdown="<%= gap_daily[:seconds_until_available] %>"></span><% end %>
         </div>
       <% end %>
     </div>
@@ -55,7 +56,8 @@
       <div class="text-lg"><%= rag[:tokens_used].to_i %> tokens</div>
       <% if reindex_daily[:limit].positive? %>
         <div class="text-xs <%= reindex_daily[:reached] ? 'text-amber-700' : 'text-slate-500' %>">
-          <%= [reindex_daily[:limit] - reindex_daily[:used], 0].max %> of <%= reindex_daily[:limit] %> re-index runs left today
+          <%= [reindex_daily[:limit] - reindex_daily[:used], 0].max %> of <%= reindex_daily[:limit] %> re-index runs available (rolling 24 hours)
+          <% if reindex_daily[:reached] %>· next in <span data-countdown="<%= reindex_daily[:seconds_until_available] %>"></span><% end %>
         </div>
       <% end %>
       <div class="text-xs text-slate-500">
@@ -81,3 +83,22 @@
     accountName: @account.name
   }) %>
 </section>
+
+<script>
+  (function () {
+    var nodes = document.querySelectorAll('[data-countdown]');
+    if (!nodes.length) return;
+    var pad = function (n) { return String(n).padStart(2, '0'); };
+    var ends = Array.prototype.map.call(nodes, function (node) {
+      return Date.now() + parseInt(node.dataset.countdown, 10) * 1000;
+    });
+    var tick = function () {
+      nodes.forEach(function (node, i) {
+        var left = Math.max(Math.ceil((ends[i] - Date.now()) / 1000), 0);
+        node.textContent = pad(Math.floor(left / 3600)) + ':' + pad(Math.floor((left % 3600) / 60)) + ':' + pad(left % 60);
+      });
+    };
+    tick();
+    setInterval(tick, 1000);
+  })();
+</script>

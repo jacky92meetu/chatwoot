@@ -24,3 +24,29 @@ RSpec.describe N8nAiUnansweredQuery, '#analysis_allowed?' do
     expect(record.analysis_allowed?).to be(false)
   end
 end
+
+RSpec.describe N8nAiUnansweredQuery, '.daily_analysis_limit' do
+  let(:account) { create(:account) }
+
+  def add_run(created_at)
+    N8nAiGapAnalysisRun.create!(account_id: account.id, query_id: 1, auto: false, created_at: created_at)
+  end
+
+  it 'reports no wait while under the cap' do
+    Ai::GapSettings.update!(account.id, 'maxAnalysesPerDay' => 2)
+    add_run(1.hour.ago)
+
+    expect(described_class.daily_analysis_limit(account.id)).to include(reached: false, seconds_until_available: 0)
+  end
+
+  it 'counts down to when the oldest run leaves the 24 hour window' do
+    Ai::GapSettings.update!(account.id, 'maxAnalysesPerDay' => 2)
+    add_run(20.hours.ago)
+    add_run(1.hour.ago)
+
+    status = described_class.daily_analysis_limit(account.id)
+
+    expect(status[:reached]).to be(true)
+    expect(status[:seconds_until_available]).to be_within(5).of(4.hours.to_i)
+  end
+end

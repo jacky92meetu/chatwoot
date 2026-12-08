@@ -30,4 +30,28 @@ RSpec.describe Ai::GapAnalyzer do
     expect(result['fix_type']).to eq('none')
     expect(result).not_to have_key('spoke_draft')
   end
+
+  describe 'deep research trigger' do
+    def deep?(analysis, settings = {})
+      described_class.new(query, settings: settings).send(:deep_research?, analysis)
+    end
+
+    it 'runs automatically when the content exists but no answer was found' do
+      expect(deep?({ 'answer_found' => false, 'verdict' => 'retrieval_miss' })).to be true
+    end
+
+    it 'stays off when the content is missing unless the setting is on' do
+      expect(deep?({ 'answer_found' => false, 'verdict' => 'content_missing' })).to be false
+      expect(deep?({ 'answer_found' => false, 'verdict' => 'content_missing' }, { 'deepResearch' => true })).to be true
+    end
+
+    it 'does not run when an answer or a spoke draft exists' do
+      expect(deep?({ 'answer_found' => true, 'verdict' => 'retrieval_miss' })).to be false
+      expect(deep?({ 'answer_found' => false, 'verdict' => 'retrieval_miss', 'spoke_draft' => { 'name' => 'x' } })).to be false
+    end
+  end
+
+  it 'tells the model to write without technical terms' do
+    expect(described_class::SYSTEM_PROMPT).to include('WRITING STYLE').and include('business owner')
+  end
 end

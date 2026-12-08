@@ -366,12 +366,12 @@
     "DATA": "Data",
     "PROFILE_SETTINGS": "Profile Settings",
     "ACCOUNT_SETTINGS": "Account Settings",
-    "HUB_CONFIGS": "Hub Configs",
-    "HUB_GLOBAL_VARS": "Hub Global Vars",
+    "HUB_CONFIGS": "AI Configs",
+    "HUB_GLOBAL_VARS": "AI Global Vars",
     "AI_PLAYGROUND": "AI Playground",
     "AI_KNOWLEDGE_GAPS": "AI Knowledge Gaps",
     "AI_INTENTS": "Keyword Rules",
-    "SPOKE_CONFIGS": "Hub Spoke/APIs",
+    "SPOKE_CONFIGS": "AI Spoke/APIs",
     "RAG": "Knowledge Base (RAG)",
     "APPLICATIONS": "Applications",
     "LABELS": "Labels",
@@ -452,12 +452,12 @@
   },
   "N8N_SETTINGS": {
     "AI_HUB": {
-      "TITLE": "Hub configuration",
+      "TITLE": "AI configuration",
       "SUBTITLE": "{accountName} · Super Admin only",
       "BACK": "Back to AI Packages"
     },
     "HUB_CONFIGS": {
-      "TITLE": "Hub Configs",
+      "TITLE": "AI Configs",
       "DESCRIPTION": "Edit the fixed account configuration values used by the AI hub. Config rows cannot be added or deleted here.",
       "SINGULAR": "hub config",
       "FIXED_HINT": "These rows are system-defined. Filter by type, then edit the value; add/delete is disabled."
@@ -520,7 +520,9 @@
       "DESCRIPTION": "Wait time: minutes an account must wait after a re-index run starts before \"Start indexing\" can start another one. Use 0 for no wait.",
       "MINUTES": "Wait time between runs (minutes)",
       "MAX_RUNS": "Max re-index runs per day (0 = no limit)",
-      "DAILY_REMAINING": "Re-index runs left today: {remaining} of {limit} (rolling 24 hours).",
+      "DAILY_REMAINING": "Re-index runs available: {remaining} of {limit}. Each one comes back 24 hours after you use it.",
+      "NEXT_REINDEX_IN": "Next re-index available in {time}.",
+      "WAIT_REINDEX": "You can re-index again in {time}.",
       "DAILY_LIMIT_REACHED": "Daily re-index limit reached ({used} of {limit} runs in the last 24 hours). New runs, manual or scheduled, are paused until usage drops below the limit. Contact support to raise it."
     },
     "GAP_FEATURE": {
@@ -560,6 +562,12 @@
       "OFF_HINT": "Disabled. Customer messages are sent to the AI model as written, including any personal data they contain. Enable to redact personal data before it reaches the model.",
       "ON_HINT": "Enabled. Personal data is redacted from customer messages before they are sent to the AI model. If the redaction service fails, the AI reply is not sent.",
       "SAVED": "PII Guard setting saved."
+    },
+    "AI_ONLY": {
+      "TITLE": "AI-only replies (never hand off to a human)",
+      "OFF_HINT": "Off. When the AI cannot answer, or a customer asks for a person, the conversation can be passed to your team. Turn on to keep every conversation with the AI assistant.",
+      "ON_HINT": "On. The AI assistant answers every message and customers are never passed to a human agent, even if they ask for one or the AI cannot find an answer. Make sure your content is complete, because nobody will take over.",
+      "SAVED": "AI-only setting saved."
     },
     "INTENTS": {
       "TITLE": "Keyword Rules",
@@ -602,7 +610,7 @@
       "PLACEHOLDER": "Leave blank to keep the current key"
     },
     "GLOBAL_VARS": {
-      "TITLE": "Hub Global Vars",
+      "TITLE": "AI Global Vars",
       "DESCRIPTION": "Shared values available to API spokes. Values can be plain strings or JSON.",
       "SINGULAR": "global variable"
     },
@@ -658,9 +666,14 @@
         "DELETE": "Delete"
       },
       "FIX": {
+        "SECTION_FOUND": "What the AI found",
+        "SECTION_ANSWER": "Your answer",
+        "OTHER_WAYS": "Other ways to fix this",
+        "DATA_URL_TOGGLE": "Optional: link to a page or file with the data",
         "AUTO_FIX": "Auto-analyse new gaps",
         "ROW_CREDITS": "{count} credit(s)",
-        "DAILY_REMAINING": "AI analyses left today: {remaining} of {limit} (rolling 24 hours).",
+        "DAILY_REMAINING": "AI analyses available: {remaining} of {limit}. Each one comes back 24 hours after you use it.",
+        "NEXT_ANALYSIS_IN": "Next analysis available in {time}.",
         "DAILY_LIMIT_REACHED": "Daily AI analysis limit reached ({used} of {limit} in the last 24 hours). New gap analyses, manual or automatic, are paused until usage drops below the limit. Contact support to raise it.",
         "CREDITS_SUMMARY": "Gap AI usage: {month} this month · {total} total",
         "ANALYSE": "Analyse with AI",
@@ -704,7 +717,7 @@
         "URL_LABEL": "Or paste a page URL (optional, used instead of the answer above)",
         "URL_PLACEHOLDER": "https://example.com/page",
         "URL_NOTICE": "The URL is saved as a URL source and the knowledge base is re-indexed in the background, which can take a few minutes. The FAQ answer above is not saved.",
-        "NO_DRAFT": "The AI could not draft an answer. Write one yourself, or reject this suggestion.",
+        "NO_DRAFT": "The AI could not find the answer in your content. Type the answer yourself, or reject this suggestion.",
         "FREE_NOTICE": "Approving is free. The FAQ is saved and indexed, then the question is re-tested.",
         "APPROVE": "Approve and save to knowledge base",
         "REJECT": "Reject",
@@ -738,11 +751,11 @@
           "failed": "Analysis failed"
         },
         "VERDICTS": {
-          "content_missing": "Content is missing from the sources",
-          "retrieval_miss": "Content exists but was not retrieved",
-          "answer_rejected": "Context found but the model declined",
-          "source_extraction_miss": "Page has the answer but indexing missed it",
-          "unclear": "Unclear, needs your review"
+          "content_missing": "Not found in your content",
+          "retrieval_miss": "Your content may have the answer, but the AI missed it",
+          "answer_rejected": "Related content found, but the AI was not sure how to answer",
+          "source_extraction_miss": "Your page has the answer, but the AI has an old copy",
+          "unclear": "Needs your review"
         }
       },
       "NO_SOURCES": "No sources retrieved",
@@ -757,7 +770,7 @@
       }
     },
     "PLAYGROUND": {
-      "TITLE": "AI Hub Playground",
+      "TITLE": "AI Playground",
       "DESCRIPTION": "Chat with the AI hub to test keyword rules, API spokes and Knowledge Base. The answer cache is never used, and questions the AI cannot answer are recorded in AI Knowledge Gaps.",
       "CLEAR": "Clear chat",
       "EMPTY": "Start a test conversation",
@@ -783,7 +796,7 @@
       "EXAMPLE_KNOWLEDGE": "What is your refund policy?"
     },
     "SPOKE_CONFIGS": {
-      "TITLE": "Hub Spoke/APIs",
+      "TITLE": "AI Spoke/APIs",
       "DESCRIPTION": "Define an API by method, URL, parameters and optional headers; the AI uses it when matching a keyword rule.",
       "SINGULAR": "spoke/API",
       "BASIC": "Basic details",

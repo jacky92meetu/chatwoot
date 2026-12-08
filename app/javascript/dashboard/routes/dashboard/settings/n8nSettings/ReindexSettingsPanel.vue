@@ -1,7 +1,8 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
+import { useCountdown } from 'dashboard/composables/useCountdown';
 import {
   n8nReindexScheduleAPI,
   n8nReindexCooldownAPI,
@@ -17,6 +18,9 @@ const maxRuns = ref(0);
 const daily = ref({});
 const isLoading = ref(false);
 const isSaving = ref(false);
+
+const dailySeconds = computed(() => daily.value.seconds_until_available || 0);
+const dailyCountdown = useCountdown(dailySeconds, () => load());
 
 const apiError = error =>
   error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR');
@@ -140,6 +144,13 @@ onMounted(load);
           limit: daily.limit,
         })
       }}
+      <template v-if="daily.reached && dailyCountdown.active.value">
+        {{
+          t('N8N_SETTINGS.REINDEX_COOLDOWN.NEXT_REINDEX_IN', {
+            time: dailyCountdown.text.value,
+          })
+        }}
+      </template>
     </p>
     <p class="mt-2 mb-0 text-xs text-n-slate-11">
       {{ t('N8N_SETTINGS.REINDEX_COOLDOWN.DESCRIPTION') }}

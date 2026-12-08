@@ -1,7 +1,8 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
+import { useCountdown } from 'dashboard/composables/useCountdown';
 import { n8nGapFeatureAPI } from 'dashboard/api/n8nSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
 
@@ -26,6 +27,9 @@ const spend = ref(null);
 const daily = ref({});
 const isLoading = ref(false);
 const isSaving = ref(false);
+
+const dailySeconds = computed(() => daily.value.seconds_until_available || 0);
+const dailyCountdown = useCountdown(dailySeconds, () => load());
 
 const apiError = error =>
   error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR');
@@ -146,6 +150,13 @@ onMounted(load);
                 limit: daily.limit,
               })
             }}
+            <template v-if="daily.reached && dailyCountdown.active.value">
+              {{
+                t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.NEXT_ANALYSIS_IN', {
+                  time: dailyCountdown.text.value,
+                })
+              }}
+            </template>
           </span>
         </label>
         <label class="text-xs text-n-slate-11">

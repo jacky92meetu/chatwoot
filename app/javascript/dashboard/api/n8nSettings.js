@@ -40,6 +40,10 @@ class N8nSettingsAPI extends ApiClient {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/reindex_cooldown`;
     }
 
+    if (this.resource === 'ai_handoff') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_handoff`;
+    }
+
     if (this.resource === 'gap_feature') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/gap_feature`;
     }
@@ -138,6 +142,16 @@ class N8nAiPrivacyAPI extends N8nSettingsAPI {
   }
 }
 
+class N8nAiHandoffAPI extends N8nSettingsAPI {
+  getSettings() {
+    return axios.get(this.url);
+  }
+
+  updateSettings(aiOnlyMode) {
+    return axios.patch(this.url, { ai_only_mode: aiOnlyMode });
+  }
+}
+
 class N8nAiCacheAPI extends N8nSettingsAPI {
   getSettings() {
     return axios.get(this.url);
@@ -152,6 +166,7 @@ class N8nAiCacheAPI extends N8nSettingsAPI {
   }
 }
 
+export const n8nAiHandoffAPI = new N8nAiHandoffAPI('ai_handoff');
 export const n8nAiCacheAPI = new N8nAiCacheAPI('ai_cache');
 
 class N8nGapFeatureAPI extends N8nSettingsAPI {

@@ -241,4 +241,39 @@ RSpec.describe Ai::HubRouter do
       expect(router.send(:rag_search_query)).to eq('hi')
     end
   end
+
+  describe 'AI-only mode (handoffEnabled off)' do
+    let(:ai_only_router) do
+      described_class.new(account_id: 1, conversation_id: 1, inbox_id: 1, question: 'I want a human').tap do |instance|
+        instance.instance_variable_set(:@cfg, {
+          settings: { 'handoffEnabled' => false, 'aiBotEnabled' => false },
+          messages: {}, n8n_rag: {}, instructions: {}, spokes: {},
+          intents: [{ 'name' => 'human_request', 'directMessage' => 'handoff', 'direct' => true }]
+        })
+        instance.instance_variable_set(:@custom_attributes, { 'pending_handoff' => true })
+        instance.instance_variable_set(:@intent_source, 'keyword')
+        allow(instance).to receive(:resolve_intent).and_return('human_request')
+      end
+    end
+
+    it 'never forces a handoff, even when the AI bot is switched off or a handoff is pending' do
+      expect(ai_only_router.send(:resolve_route)).to eq('rag')
+      expect(ai_only_router.instance_variable_get(:@clear_pending_handoff)).to be(true)
+    end
+
+    it 'tells customers who ask for a person that only the AI assistant is available' do
+      ai_only_router.send(:resolve_route)
+      reply = { reply: 'Here is the answer.' }
+      ai_only_router.send(:add_ai_only_notice, reply)
+
+      expect(reply[:reply]).to start_with("I'm the AI assistant").and end_with('Here is the answer.')
+    end
+
+    it 'does not hand off when the AI has no answer' do
+      ai_only_router.send(:resolve_route)
+      result = ai_only_router.send(:apply_handoff_gate, ai_only_router.send(:result_base), true)
+
+      expect(result).to include(handoff: false, set_pending_flag: false)
+    end
+  end
 end

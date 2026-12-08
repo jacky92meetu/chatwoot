@@ -24,12 +24,14 @@ class Ai::HubReplyJob < ApplicationJob
     client = Ai::ChatwootClient.new(base_url: cfg[:tenant][:chatwoot_base_url],
                                     bot_token: cfg[:tenant][:bot_api_token],
                                     agent_token: cfg[:tenant][:agent_api_token])
+    ai_only = cfg[:settings]['handoffEnabled'] == false
     msg = cfg[:messages]['handoff']
     reply = msg.is_a?(String) ? msg : (msg.is_a?(Hash) ? (msg[detect_lang(question)] || msg['en']) : nil)
+    reply = 'Sorry, something went wrong on our end. Please try again in a moment.' if ai_only
     reply = reply.presence || "Sorry, something went wrong on our end. I've passed your message to our team and someone will reply to you shortly."
     reply = Ai::HubConfig.reply_with_show_name(reply, cfg)
     client.send_message(account_id, conversation_id, reply, private: false)
-    client.toggle_status(account_id, conversation_id, 'open')
+    client.toggle_status(account_id, conversation_id, 'open') unless ai_only
   rescue StandardError => e
     Rails.logger.error("[Ai::HubReplyJob] error handling failed: #{e.class}: #{e.message}")
   end

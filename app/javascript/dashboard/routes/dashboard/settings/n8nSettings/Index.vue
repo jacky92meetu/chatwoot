@@ -25,6 +25,7 @@ import GapFeaturePanel from './GapFeaturePanel.vue';
 import ModelProvidersPanel from './ModelProvidersPanel.vue';
 import ReindexSettingsPanel from './ReindexSettingsPanel.vue';
 import PiiGuardPanel from './PiiGuardPanel.vue';
+import AiOnlyModePanel from './AiOnlyModePanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
 
@@ -409,6 +410,7 @@ onMounted(fetchRecords);
         :keys="['rag_sources', 'rag_pages', 'ai_replies_month']"
       />
       <PiiGuardPanel v-if="isGlobalVars" />
+      <AiOnlyModePanel v-if="isGlobalVars || isHubConfigs" />
       <SpokeImportPanel v-if="isSpokeConfigs" @changed="fetchRecords" />
 
       <RagIndexPanel

@@ -108,8 +108,13 @@ class N8nAiUnansweredQuery < ApplicationRecord
 
   def self.daily_analysis_limit(account_id)
     limit = Ai::GapSettings.for(account_id)['maxAnalysesPerDay'].to_i
-    used = limit.positive? ? N8nAiGapAnalysisRun.where(account_id: account_id).where('created_at >= ?', 1.day.ago).count : 0
-    { limit: limit, used: used, reached: limit.positive? && used >= limit }
+    runs = limit.positive? ? N8nAiGapAnalysisRun.where(account_id: account_id).where('created_at >= ?', 1.day.ago) : N8nAiGapAnalysisRun.none
+    used = runs.count
+    reached = limit.positive? && used >= limit
+    # The run that frees a slot is the (used - limit + 1)th oldest one.
+    freeing = reached ? runs.order(:created_at).offset(used - limit).pick(:created_at) : nil
+    { limit: limit, used: used, reached: reached,
+      seconds_until_available: freeing ? [(freeing + 1.day - Time.current).ceil, 0].max : 0 }
   end
 
   # Returns true when the gap was queued, subject to the per-question analysis cap.

@@ -22,7 +22,7 @@ class Ai::ReindexCooldown
 
     def payload(account_id)
       { reindex_cooldown_minutes: minutes(account_id), reindex_max_runs_per_day: max_runs_per_day(account_id),
-        reindex_daily: daily_status(account_id) }
+        reindex_daily: daily_status(account_id), reindex_wait_seconds: wait_seconds(account_id) }
     end
 
     # Re-index runs allowed in a rolling 24 hours. 0 means no limit.
@@ -34,8 +34,21 @@ class Ai::ReindexCooldown
 
     def daily_status(account_id)
       limit = max_runs_per_day(account_id)
-      used = limit.positive? ? N8nRagRun.where(account_id: account_id).where('started_at >= ?', 1.day.ago).count : 0
-      { limit: limit, used: used, reached: limit.positive? && used >= limit }
+      runs = limit.positive? ? N8nRagRun.where(account_id: account_id).where('started_at >= ?', 1.day.ago) : N8nRagRun.none
+      used = runs.count
+      reached = limit.positive? && used >= limit
+      # The run that frees a slot is the (used - limit + 1)th oldest one.
+      freeing = reached ? runs.order(:started_at).offset(used - limit).pick(:started_at) : nil
+      { limit: limit, used: used, reached: reached,
+        seconds_until_available: freeing ? [(freeing + 1.day - Time.current).ceil, 0].max : 0 }
+    end
+
+    # Seconds left of the short wait between two re-index runs.
+    def wait_seconds(account_id)
+      last = N8nRagRun.where(account_id: account_id).order(started_at: :desc).pick(:started_at)
+      return 0 unless last
+
+      [((last + duration(account_id)) - Time.current).ceil, 0].max
     end
 
     def update_max_runs!(account_id, value)

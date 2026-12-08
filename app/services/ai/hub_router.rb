@@ -52,6 +52,7 @@ module Ai
                end
 
       result = apply_agent_gate(result)
+      add_ai_only_notice(result)
       finish(result)
     rescue StandardError
       record_llm_error
@@ -62,6 +63,11 @@ module Ai
 
     def settings
       @cfg[:settings]
+    end
+
+    # `handoffEnabled == false` means AI-only mode: customers are never passed to a human agent.
+    def ai_only_mode?
+      settings['handoffEnabled'] == false
     end
 
     def messages
@@ -205,9 +211,10 @@ module Ai
       pending_handoff = !!@custom_attributes['pending_handoff']
       q0 = @question.to_s.downcase.strip
       is_affirmative = AFFIRMATIVE_REGEX.match?(q0) || /\A(ok(ay)?|y|是|好|可以)\z/i.match?(q0) || /(是的|可以|好的)/.match?(q0)
-      @resolved_pending_handoff = pending_handoff && is_affirmative
-      @clear_pending_handoff = pending_handoff && !is_affirmative
-      force_handoff = !ai_enabled || @resolved_pending_handoff
+      ai_only = ai_only_mode?
+      @resolved_pending_handoff = !ai_only && pending_handoff && is_affirmative
+      @clear_pending_handoff = pending_handoff && (ai_only || !is_affirmative)
+      force_handoff = !ai_only && (!ai_enabled || @resolved_pending_handoff)
 
       @intent = resolve_intent
       rule = intents.find { |i| i['name'] == @intent } || {}
@@ -215,9 +222,12 @@ module Ai
       is_slash = SLASH_CMD_REGEX.match?(@question.to_s.strip)
       @direct_message = rule['directMessage']
       @direct_reply = rule['directReply'].presence
+      @human_requested = ai_only && rule['directMessage'] == 'handoff'
 
       if force_handoff
         'handoff'
+      elsif @human_requested
+        'rag'
       elsif is_slash
         'rag'
       elsif @pending_spoke.present?
@@ -948,6 +958,15 @@ module Ai
 
 
     # ---- Agent gate & finish -----------------------------------------------
+
+    # Tells customers who asked for a person that only the AI assistant is available.
+    def add_ai_only_notice(result)
+      return unless @human_requested && result[:reply].present?
+
+      notice = pick_or(messages['aiOnlyNotice'], @question,
+                       "I'm the AI assistant and can't transfer you to a person, but I'll do my best to help.")
+      result[:reply] = "#{notice}\n\n#{result[:reply]}"
+    end
 
     def apply_agent_gate(result)
       gate_on = settings['handoffWhenAgentOnline'] == true

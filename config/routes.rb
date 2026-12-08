@@ -337,6 +337,7 @@ Rails.application.routes.draw do
           end
           resource :n8n_ai_playground, only: [:create], controller: 'n8n_ai_playground'
           resource :n8n_ai_privacy, only: [:show, :update], controller: 'n8n_ai_privacy'
+          resource :n8n_ai_handoff, path: 'ai_handoff', only: [:show, :update], controller: 'n8n_ai_handoff'
           resources :n8n_ai_intent_rules, only: [:index, :show, :create, :update, :destroy]
           resources :n8n_ai_unanswered_queries, only: [:index, :update, :destroy] do
             collection do
@@ -814,6 +815,8 @@ Rails.application.routes.draw do
         patch :model_providers, on: :member, action: :update_model_providers
         get :reindex_schedule, on: :member
         patch :reindex_schedule, on: :member, action: :update_reindex_schedule
+        get :ai_handoff, on: :member
+        patch :ai_handoff, on: :member, action: :update_ai_handoff
         get :gap_feature, on: :member
         patch :gap_feature, on: :member, action: :update_gap_feature
         post :ai_credits, on: :member

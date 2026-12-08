@@ -13,7 +13,8 @@ class Api::V1::Accounts::N8nRagRunsController < Api::V1::Accounts::BaseControlle
       runs: serialize_runs(runs), stats: stats, engine: engine, running: running,
       busy: running, busy_by_other: false,
       reindex_quota: N8n::RagReindexQuota.status(Current.account.id),
-      daily_limit: Ai::ReindexCooldown.daily_status(Current.account.id)
+      daily_limit: Ai::ReindexCooldown.daily_status(Current.account.id),
+      wait_seconds: Ai::ReindexCooldown.wait_seconds(Current.account.id)
     }
   end
 
