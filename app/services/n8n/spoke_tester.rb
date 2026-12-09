@@ -28,7 +28,7 @@ module N8n
     # Placeholders the tester has to ask for: not a Global Var and not a stored parameter default.
     def self.input_fields(api_template, parameters, account_id, auth_vars: {})
       filled = (parameters || {}).reject { |_, v| v.to_s.strip.empty? }
-      known = global_vars(account_id).keys + filled.keys + (auth_vars || {}).keys
+      known = global_vars(account_id).keys + filled.keys + (auth_vars || {}).keys + Ai::CustomerPhone::PLACEHOLDERS
       N8n::SpokeRequest.placeholders(api_template) - known
     end
 
@@ -36,13 +36,13 @@ module N8n
       @account_id = account_id
       @auth_vars = auth_vars.is_a?(Hash) ? auth_vars : {}
       @api_template = api_template.to_s
-      @parameters = parameters.is_a?(Hash) ? parameters : {}
+      @parameters = parameters.is_a?(Hash) ? parameters.reject { |_, v| Ai::CustomerPhone.reference?(v) } : {}
       @inputs = inputs.is_a?(Hash) ? inputs.transform_keys(&:to_s) : {}
     end
 
     def call
       globals = self.class.global_vars(@account_id).merge(@auth_vars)
-      vars = globals.merge(@parameters).merge(@inputs.reject { |_, v| v.to_s.strip.empty? }).merge(@auth_vars)
+      vars = globals.merge(sample_customer_vars).merge(@parameters).merge(@inputs.reject { |_, v| v.to_s.strip.empty? }).merge(@auth_vars)
       missing = N8n::SpokeRequest.placeholders(@api_template) - vars.keys
       return failure("Missing test input: #{missing.join(', ')}", missing: missing) if missing.any?
 
@@ -57,6 +57,11 @@ module N8n
     end
 
     private
+
+    # Verification has no real customer, so the reserved phone placeholders get a sample number.
+    def sample_customer_vars
+      Ai::CustomerPhone::PLACEHOLDERS.index_with { Ai::CustomerPhone::SAMPLE }
+    end
 
     def url_error(url)
       @url_error ||= N8n::SpokeUrlGuard.allowed?(url, account_id: @account_id) ? nil : 'URL is not allowed (private or blocked address)'

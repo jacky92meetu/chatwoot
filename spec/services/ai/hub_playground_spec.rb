@@ -21,9 +21,9 @@ RSpec.describe Ai::HubPlayground do
     expect(Ai::HubRouter).to have_received(:new).with(hash_including(customer_phone: '+60123456789'))
   end
 
-  it 'passes nil when no test phone is supplied' do
+  it 'falls back to the default test phone when none is supplied' do
     described_class.new(account: account, message: 'check my order', limited: false).call
 
-    expect(Ai::HubRouter).to have_received(:new).with(hash_including(customer_phone: nil))
+    expect(Ai::HubRouter).to have_received(:new).with(hash_including(customer_phone: '+60123456789'))
   end
 end

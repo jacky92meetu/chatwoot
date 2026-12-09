@@ -613,7 +613,9 @@ module Ai
     # blank optional parameters stay as empty values and are never requested.
     def fixed_spoke_parameters(spoke)
       required = Array(spoke['required_parameters']).map(&:to_s)
-      (spoke['parameters'] || {}).reject { |key, value| value.to_s.strip.empty? && required.include?(key.to_s) }
+      (spoke['parameters'] || {}).reject do |key, value|
+        Ai::CustomerPhone.reference?(value) || (value.to_s.strip.empty? && required.include?(key.to_s))
+      end
     end
 
     # Reserved customer context filled by the WhatsApp contact. It is merged last

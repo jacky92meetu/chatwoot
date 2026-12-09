@@ -354,6 +354,22 @@ RSpec.describe Ai::HubRouter do
       )
     end
 
+    it 'treats a parameter set to a phone placeholder as the customer phone, not a literal' do
+      spoke_config['order']['parameters'] = { 'phone_number' => '{customer_phone}' }
+      router = router_with_phone('+60123456789')
+      request = { method: 'GET', url: 'https://api.test/orders', headers: {}, body: nil }
+      result = N8n::SpokeRequest::Result.new(status: 200, data: {}, raw: '{}', bytes: 2, ms: 1)
+      allow(N8n::SpokeRequest).to receive(:build).and_return(request)
+      allow(N8n::SpokeRequest).to receive(:perform).and_return(result)
+      allow(router).to receive(:spoke_url_allowed?).and_return(true)
+
+      router.send(:spoke_step3, { spoke: 'order', action: 'call', needed: [], preset_params: {}, llm_body: nil })
+
+      expect(N8n::SpokeRequest).to have_received(:build).with(
+        anything, hash_including('phone_number' => '+60123456789')
+      )
+    end
+
     it 'asks only for blank required parameters and skips blank optional ones' do
       spoke_config['order']['api_template'] = "curl -X GET 'https://api.test/orders?id={id}&note={note}'"
       spoke_config['order']['parameters'] = { 'id' => '', 'note' => '' }

@@ -7,7 +7,15 @@ class Ai::CustomerPhone
   WHATSAPP_SUFFIXES = %w[@s.whatsapp.net @c.us].freeze
   PHONE_PATTERN = /\A\+?[0-9][0-9\s().-]{6,20}\z/
 
+  SAMPLE = '+60123456789'.freeze
+  REFERENCE = /\A\s*\{(#{PLACEHOLDERS.join('|')})\}\s*\z/
+
   class << self
+    # True when a parameter value only points at the customer's phone, e.g. "{customer_phone}".
+    def reference?(value)
+      value.to_s.match?(REFERENCE)
+    end
+
     def for(message:, conversation:)
       new(message: message, conversation: conversation).value
     end

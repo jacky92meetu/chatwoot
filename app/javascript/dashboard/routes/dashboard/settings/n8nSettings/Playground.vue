@@ -2,7 +2,6 @@
 import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Button from 'dashboard/components-next/button/Button.vue';
-import Input from 'dashboard/components-next/input/Input.vue';
 import { n8nAiPlaygroundAPI } from 'dashboard/api/n8nSettings';
 import SettingsLayout from '../SettingsLayout.vue';
 
@@ -14,7 +13,6 @@ const isLoading = ref(false);
 const messageList = ref(null);
 const pendingSpoke = ref(null);
 const pendingHandoff = ref(false);
-const customerPhone = ref('');
 
 const canSend = computed(() => input.value.trim() && !isLoading.value);
 const examples = computed(() => [
@@ -50,7 +48,6 @@ const sendMessage = async () => {
       history,
       pending_spoke: pendingSpoke.value,
       pending_handoff: pendingHandoff.value,
-      customer_phone: customerPhone.value.trim() || undefined,
     });
     pendingSpoke.value = data.pending_spoke || null;
     pendingHandoff.value = data.pending_handoff === true;
@@ -76,7 +73,6 @@ const clearChat = () => {
   input.value = '';
   pendingSpoke.value = null;
   pendingHandoff.value = false;
-  customerPhone.value = '';
 };
 </script>
 
@@ -108,16 +104,6 @@ const clearChat = () => {
       <div
         class="flex flex-col h-[calc(100vh-14rem)] min-h-[30rem] overflow-hidden border rounded-xl border-n-weak"
       >
-        <div class="px-3 pt-3">
-          <Input
-            v-model="customerPhone"
-            :label="t('N8N_SETTINGS.PLAYGROUND.CUSTOMER_PHONE')"
-            :message="t('N8N_SETTINGS.PLAYGROUND.CUSTOMER_PHONE_HINT')"
-            message-type="info"
-            placeholder="+60123456789"
-            class="max-w-sm"
-          />
-        </div>
         <div ref="messageList" class="flex-1 p-4 overflow-y-auto">
           <div
             v-if="!messages.length"
@@ -202,15 +188,6 @@ const clearChat = () => {
                       }}{{ t('N8N_SETTINGS.PLAYGROUND.SEPARATOR') }}
                       {{
                         message.trace.handoff
-                          ? t('N8N_SETTINGS.PLAYGROUND.YES')
-                          : t('N8N_SETTINGS.PLAYGROUND.NO')
-                      }}
-                    </span>
-                    <span>
-                      {{ t('N8N_SETTINGS.PLAYGROUND.CUSTOMER_PHONE_PRESENT')
-                      }}{{ t('N8N_SETTINGS.PLAYGROUND.SEPARATOR') }}
-                      {{
-                        message.trace.customer_phone_present
                           ? t('N8N_SETTINGS.PLAYGROUND.YES')
                           : t('N8N_SETTINGS.PLAYGROUND.NO')
                       }}

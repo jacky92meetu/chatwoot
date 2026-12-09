@@ -15,7 +15,7 @@ module Ai
       @skip_intent = skip_intent
       @extra_context = extra_context
       @limited = limited
-      @customer_phone = CustomerPhone.normalize(customer_phone)
+      @customer_phone = CustomerPhone.normalize(customer_phone) || CustomerPhone.normalize(CustomerPhone::SAMPLE)
     end
 
     def call
