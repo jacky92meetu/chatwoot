@@ -1,0 +1,198 @@
+# Superadmin what-if calculator: provider cost of a fully consumed AI package, for cycle and credit mode.
+# Cycle mode: the package is a monthly reply limit, so RAG re-index and gap fixes cost extra but use no replies.
+# Credit mode: replies, RAG re-index and gap fixes all draw from one credit pool, so they shrink the reply count.
+module Ai
+  class CostCalculator
+    DEFAULTS = {
+      'package_size' => 1000, 'price' => 0.0, 'days' => 30,
+      'input_tokens' => 3000, 'output_tokens' => 300, 'input_price' => 0.15, 'output_price' => 0.6,
+      'cache_hit_pct' => 0.0, 'embedding_cost' => 0.00001,
+      'rag_tokens' => 200_000, 'rag_reindexes' => 2, 'rag_tokens_per_credit' => 50_000, 'rag_price' => 0.02,
+      'gap_fixes' => 10, 'gap_credits' => 1, 'gap_cost' => 0.002,
+      'playground_daily' => 10, 'playground_cost' => 0.003,
+      'spoke_daily' => 10, 'spoke_cost' => 0.0005,
+      'intent_input_tokens' => 500, 'intent_output_tokens' => 20,
+      'gap_input_tokens' => 3000, 'gap_output_tokens' => 500
+    }.freeze
+
+    MODEL_ROLES = %w[chat embedding intent gap].freeze
+    EMBEDDING_QUERY_TOKENS = 500
+
+    attr_reader :inputs, :models, :sources
+
+    class << self
+      # Defaults overridden by what this installation actually spent in the month covered by the report.
+      # Real measurements replace the submitted values; fields without real data keep what the user typed.
+      # `row` is one account's report row (or the totals); `peak` uses the most expensive run instead of the average.
+      def with_real_usage(params, row, peak: false)
+        params = (params.respond_to?(:to_unsafe_h) ? params.to_unsafe_h : params.to_h).stringify_keys
+        params.merge(per_reply(row)).merge(per_run(row, peak))
+      end
+
+      private
+
+      def per_reply(totals)
+        return {} unless totals.replies.to_i.positive?
+
+        { 'input_tokens' => (totals.input_tokens.to_f / totals.replies).round,
+          'output_tokens' => (totals.output_tokens.to_f / totals.replies).round }.select { |_, v| v.positive? }
+      end
+
+      def per_run(totals, peak)
+        {}.tap do |h|
+          if totals.playground_runs.to_i.positive?
+            h['playground_cost'] = (peak ? totals.peak_run_cost : totals.playground_cost.to_f / totals.playground_runs).to_f.round(6)
+          end
+          if totals.spoke_runs.to_i.positive?
+            h['spoke_cost'] = (peak ? totals.spoke_peak_cost : totals.spoke_cost.to_f / totals.spoke_runs).to_f.round(6)
+          end
+        end
+      end
+    end
+
+    # `pricing` is Ai::ModelPricing.resolve output; typed prices win over model prices, which win over defaults.
+    # Without pricing the calculator only uses the typed numbers and defaults.
+    def initialize(params = {}, defaults: DEFAULTS, pricing: {})
+      params = (params.respond_to?(:to_unsafe_h) ? params.to_unsafe_h : params.to_h).stringify_keys
+      @pricing = pricing.to_h
+      @sources = {}
+      @inputs = defaults.to_h do |key, default|
+        raw = params[key]
+        [key, raw.to_s.strip.empty? ? default : number(raw, default)]
+      end
+      @models = MODEL_ROLES.index_with { |role| params["#{role}_model"].to_s.strip }
+      @typed = defaults.keys.reject { |key| params[key].to_s.strip.empty? }
+      apply_model_prices
+    end
+
+    # Everything a form/scenario needs to rebuild this calculator: numbers plus the typed model names.
+    def form_values
+      @inputs.merge(MODEL_ROLES.to_h { |role| ["#{role}_model", @models[role]] })
+    end
+
+    def result
+      { 'cycle' => cycle, 'credit' => credit }
+    end
+
+    private
+
+    def apply_model_prices
+      price_from('chat', 'input_price' => 'input', 'output_price' => 'output')
+      price_from('gap', 'gap_input_price' => 'input', 'gap_output_price' => 'output')
+      price_from('intent', 'intent_input_price' => 'input', 'intent_output_price' => 'output')
+      emb = model_price('embedding')
+      return unless emb
+
+      set_price('rag_price', emb['input'], 'embedding') unless typed?('rag_price')
+      set_price('embedding_cost', emb['input'] * EMBEDDING_QUERY_TOKENS / 1_000_000.0, 'embedding') unless typed?('embedding_cost')
+    end
+
+    def price_from(role, mapping)
+      price = model_price(role)
+      mapping.each do |key, side|
+        next if typed?(key)
+
+        set_price(key, price[side], role) if price
+      end
+    end
+
+    def model_price(role)
+      @pricing.dig(role, :price)
+    end
+
+    def typed?(key)
+      @typed.include?(key)
+    end
+
+    def set_price(key, value, source)
+      @inputs[key] = value.to_f
+      @sources[key] = source
+    end
+
+    def number(raw, default)
+      value = Float(raw.to_s)
+      value.negative? ? default : value
+    rescue ArgumentError, TypeError
+      default
+    end
+
+    def i(key)
+      @inputs[key]
+    end
+
+    def reply_cost_each
+      llm = tokens_cost('input_tokens', 'output_tokens', 'input_price', 'output_price')
+      (llm * (1 - ([i('cache_hit_pct'), 100].min / 100.0))) + i('embedding_cost') + intent_cost
+    end
+
+    def tokens_cost(input_tokens, output_tokens, input_price, output_price)
+      ((i(input_tokens) * i(input_price).to_f) + (i(output_tokens) * i(output_price).to_f)) / 1_000_000.0
+    end
+
+    # Intent classification runs on every reply but only costs anything once an intent model price is known.
+    def intent_cost
+      tokens_cost('intent_input_tokens', 'intent_output_tokens', 'intent_input_price', 'intent_output_price')
+    end
+
+    def rag_credits
+      (i('rag_tokens') * i('rag_reindexes') / [i('rag_tokens_per_credit'), 1].max).ceil
+    end
+
+    def rag_cost
+      i('rag_tokens') * i('rag_reindexes') * i('rag_price') / 1_000_000.0
+    end
+
+    def gap_credits
+      (i('gap_fixes') * i('gap_credits')).ceil
+    end
+
+    def gap_cost
+      per_fix = if typed?('gap_cost') || !@inputs.key?('gap_input_price')
+                  i('gap_cost')
+                else
+                  tokens_cost('gap_input_tokens', 'gap_output_tokens',
+                              'gap_input_price', 'gap_output_price')
+                end
+      i('gap_fixes') * per_fix
+    end
+
+    def playground_cost
+      i('playground_daily') * i('days') * i('playground_cost')
+    end
+
+    def spoke_cost
+      i('spoke_daily') * i('days') * i('spoke_cost')
+    end
+
+    def cycle
+      build(replies: i('package_size'), pool: nil, rag: rag_cost, gap: gap_cost)
+    end
+
+    def credit
+      pool = i('package_size').floor
+      replies = [pool - rag_credits - gap_credits, 0].max
+      build(replies: replies, pool: pool, rag: rag_cost, gap: gap_cost, rag_credits: rag_credits, gap_credits: gap_credits)
+    end
+
+    # Credits are charged per reply, RAG re-index and gap fix; playground and spoke generate are free for the customer.
+    def build(replies:, pool:, rag:, gap:, rag_credits: 0, gap_credits: 0)
+      reply = replies * reply_cost_each
+      total = reply + rag + gap + playground_cost + spoke_cost
+      price = i('price')
+      units = pool || replies
+      { 'replies' => replies.to_i, 'credits' => pool, 'rag_credits' => rag_credits, 'gap_credits' => gap_credits,
+        'reply_cost' => reply, 'rag_cost' => rag, 'gap_cost' => gap, 'playground_cost' => playground_cost,
+        'spoke_cost' => spoke_cost, 'total' => total,
+        'reply_charge' => share(price, replies, units), 'rag_charge' => share(price, rag_credits, units),
+        'gap_charge' => share(price, gap_credits, units),
+        'cost_per_unit' => (total / units if units.to_f.positive?),
+        'price_per_unit' => (price / units if price.positive? && units.to_f.positive?),
+        'margin_per_unit' => ((price / units) - (total / units) if price.positive? && units.to_f.positive?),
+        'revenue' => (price if price.positive?), 'margin' => (price - total if price.positive?) }
+    end
+
+    def share(price, part, units)
+      units.to_f.positive? ? price * part / units : 0.0
+    end
+  end
+end

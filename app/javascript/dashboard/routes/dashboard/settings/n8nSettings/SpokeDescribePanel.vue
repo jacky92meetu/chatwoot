@@ -56,13 +56,10 @@ onMounted(load);
 </script>
 
 <template>
-  <div
-    class="p-4 mb-4 border rounded-lg bg-n-alpha-1 border-n-slate-3"
-    :class="{ 'opacity-60': isLoading }"
-  >
-    <h3 class="mb-1 text-sm font-medium text-n-slate-12">
+  <div :class="{ 'opacity-60': isLoading }">
+    <h4 class="mb-1 text-sm font-medium text-n-slate-12">
       {{ t('N8N_SETTINGS.SPOKE_DESCRIBE.TITLE') }}
-    </h3>
+    </h4>
     <p class="mb-3 text-xs text-n-slate-11">
       {{ t('N8N_SETTINGS.SPOKE_DESCRIBE.DESCRIPTION') }}
     </p>

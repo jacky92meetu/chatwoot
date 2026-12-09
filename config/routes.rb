@@ -808,8 +808,18 @@ Rails.application.routes.draw do
       end
       resources :platform_apps, only: [:index, :new, :create, :show, :edit, :update, :destroy]
       resources :platform_banners
+      resources :ai_package_catalog, only: [:index, :update] do
+        post :assign, on: :member
+        post :unassign, on: :member
+        post :sync, on: :member
+        post :apply, on: :collection
+      end
       resources :ai_packages, only: [:index] do
         get :usage_report, on: :collection
+        get :cost_calculator, on: :collection
+        post :save_cost_scenario, on: :collection
+        post :save_cost_to_package, on: :collection
+        delete 'cost_scenarios/:scenario_id', on: :collection, action: :destroy_cost_scenario, as: :destroy_cost_scenario
         post :renew, on: :member
         post :set_credits, on: :member
         get :ai_hub, on: :member

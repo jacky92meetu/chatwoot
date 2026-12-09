@@ -1,0 +1,79 @@
+# Super Admin dashboard to manage AI packages (limits, daily caps, models...) and the accounts using them.
+class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
+  before_action :set_package, only: %i[update assign unassign sync]
+
+  def index
+    @packages = N8n::PackageCatalog.packages
+    @groups = Ai::PackageSettings.groups
+    @accounts = Account.order(:name, :id)
+    @members = @packages.to_h { |package| [package.id, member_rows(package)] }
+  end
+
+  def update
+    @package.update!(name: params[:name].presence || @package.name, settings: submitted_settings,
+                    price: params.fetch(:price, @package.price).to_d)
+    notice = "#{@package.name} saved."
+    notice += " #{sync_notice(N8n::PackageCatalog.sync!(@package))}" if params[:sync] == '1'
+    redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{@package.id}"), notice: notice
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to super_admin_ai_package_catalog_index_path, alert: e.record.errors.full_messages.to_sentence
+  end
+
+  def assign
+    accounts = Account.where(id: Array(params[:account_ids]))
+    results = accounts.to_h { |account| [account.id, N8n::PackageCatalog.apply!(@package, account.id)] }
+    redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{@package.id}"),
+                notice: "Applied #{@package.name} to #{accounts.size} account(s). #{sync_notice(results)}"
+  end
+
+  def unassign
+    N8n::PackageCatalog.unassign!(Account.find(params[:account_id]).id)
+    redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{@package.id}"), notice: 'Account removed from the package.'
+  end
+
+  def sync
+    results = N8n::PackageCatalog.sync!(@package)
+    redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{@package.id}"), notice: sync_notice(results, force: true)
+  end
+
+  # Used by the AI Management list.
+  def apply
+    package = N8nAiPackage.find(params[:package_id])
+    account = Account.find(params[:account_id])
+    result = N8n::PackageCatalog.apply!(package, account.id)
+    redirect_to super_admin_ai_packages_path, notice: "#{package.name} applied to #{account.name}. #{sync_notice({ account.id => result })}"
+  end
+
+  private
+
+  def set_package
+    N8n::PackageCatalog.packages
+    @package = N8nAiPackage.find(params[:id])
+  end
+
+  def submitted_settings
+    submitted = params.fetch(:settings, {}).to_unsafe_h
+    Ai::PackageSettings.fields.to_h do |key, field|
+      value = Ai::PackageSettings.cast(field, submitted.fetch(key, @package.values[key]))
+      value = field.default if field.options && field.options.exclude?(value)
+      value = @package.values[key] if field.type == :secret && value.blank?
+      [key, value]
+    end
+  end
+
+  def member_rows(package)
+    N8n::PackageCatalog.accounts_for(package).map do |account|
+      { account: account, diff: N8n::PackageCatalog.diff(package, account.id) }
+    end
+  end
+
+  def sync_notice(results, force: false)
+    return 'No accounts use this package.' if force && results.empty?
+
+    errors = results.values.flat_map(&:errors)
+    parts = ["Synced #{results.size} account(s)."]
+    parts << "Re-index started for #{results.values.count(&:reindex)} account(s) (embedding changed)." if results.values.any?(&:reindex)
+    parts << "Errors: #{errors.first(3).join('; ')}" if errors.any?
+    parts.join(' ')
+  end
+end

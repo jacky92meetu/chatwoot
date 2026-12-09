@@ -1,0 +1,267 @@
+# Registry of every per-account AI setting a package manages. Each field reads and writes through the same
+# hub settings (and validating services) the per-account AI pages use.
+module Ai
+  class PackageSettings
+    Field = Struct.new(:key, :group, :label, :type, :default, :reader, :writer, :unmanaged_blank, :options, keyword_init: true)
+
+    LIMIT_SETTING = 'package_limit'.freeze
+    PROVIDERS = Ai::ModelProviders::PROVIDERS
+    ROUTING = Ai::ModelProviders::ROUTING
+
+    class << self
+      def fields
+        @fields ||= build_fields.index_by(&:key)
+      end
+
+      def defaults
+        fields.transform_values(&:default)
+      end
+
+      def groups
+        fields.values.group_by(&:group)
+      end
+
+      def read(account_id, key)
+        fields.fetch(key).reader.call(account_id)
+      rescue StandardError
+        fields.fetch(key).default
+      end
+
+      def read_all(account_id)
+        fields.keys.index_with { |key| read(account_id, key) }
+      end
+
+      def write(account_id, key, value)
+        field = fields.fetch(key)
+        field.writer.call(account_id, cast(field, value))
+      end
+
+      def assign_package(account_id, package_id)
+        write_limit(account_id, 'package_id', package_id.to_i)
+      end
+
+      # Whether a package value equals the account's current value. Blank model overrides marked unmanaged are ignored.
+      def match?(field, package_value, account_value)
+        return true if field.unmanaged_blank && [0, ''].include?(cast(field, package_value))
+
+        cast(field, package_value) == cast(field, account_value)
+      end
+
+      SECTION_TITLES = { 'intent' => 'Intent (routing)', 'chat' => 'Chat (answers)', 'embedding' => 'Embedding & RAG search',
+                         'gap' => 'Knowledge gap models' }.freeze
+      SECTION_ORDER = %w[provider base_url api_key routing model deep_model top_k].freeze
+      SHORT_LABELS = { 'provider' => 'Provider', 'base_url' => 'Base URL (custom / OpenAI-compatible)', 'api_key' => 'API key',
+                       'routing' => 'Routing', 'model' => 'Model', 'deep_model' => 'Deep research model',
+                       'top_k' => 'RAG top K (0 = leave as is)' }.freeze
+
+      # Splits the Models fields into one tidy section per role: [[title, [[field, short label], ...]], ...].
+      def model_sections(fields)
+        by_role = fields.group_by { |f| f.key.start_with?('model.top_k') ? 'embedding' : f.key.split('.')[1] }
+        SECTION_TITLES.filter_map do |role, title|
+          rows = by_role[role].to_a.sort_by { |f| SECTION_ORDER.index(f.key.split('.').last) || 99 }
+          [title, rows.map { |f| [f, SHORT_LABELS[f.key.split('.').last] || f.label] }] if rows.any?
+        end
+      end
+
+      # Never shows an API key; only whether one is set.
+      def display(field, value)
+        field.type == :secret ? ('(key set)' if value.present?) : value
+      end
+
+      def cast(field, value)
+        case field.type
+        when :bool then ActiveModel::Type::Boolean.new.cast(value) == true
+        when :int then value.to_s.strip.empty? ? 0 : value.to_i
+        else value.to_s.strip
+        end
+      end
+
+      private
+
+      def build_fields
+        limit_fields + daily_fields + reindex_fields + spoke_limit_fields + model_fields + gap_fields + toggle_fields
+      end
+
+      def field(key, group, label, type, default, reader:, writer:, **extra)
+        Field.new(key: key, group: group, label: label, type: type, default: default, reader: reader, writer: writer, **extra)
+      end
+
+      def limit_fields
+        labels = N8n::Limits::KEYS.merge('rag_reindex_tokens_per_credit' => 'RAG re-index tokens per credit (credit mode; 0 = default)')
+        labels.map do |key, label|
+          field(key, 'Package limits (0 = unlimited)', label, :int, 0,
+                reader: ->(id) { N8n::Limits.setting_values(id)[key].to_i },
+                writer: ->(id, v) { write_limit(id, key, v) })
+        end
+      end
+
+      def write_limit(account_id, key, value)
+        row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: LIMIT_SETTING)
+        values = N8n::Limits.setting_values(account_id).merge(key => value, 'ai_quota_mode' => 'cycle')
+        config = { 'name' => LIMIT_SETTING, 'type' => 'setting', 'value' => values }
+        row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
+      end
+
+      def daily_fields
+        group = 'Daily limits (0 = unlimited)'
+        [
+          field('playground_max_per_day', group, 'Playground runs / day', :int, 0,
+                reader: ->(id) { Ai::PlaygroundLimit.max_per_day(id) },
+                writer: ->(id, v) { Ai::PlaygroundLimit.update!(id, v) }),
+          field('spoke_describe_max_per_day', group, 'Spoke "Generate with AI" / day', :int, 0,
+                reader: ->(id) { Ai::SpokeDescribeFeature.max_per_day(id) },
+                writer: ->(id, v) { Ai::SpokeDescribeFeature.update!(id, max_per_day: v) }),
+          field('reindex_max_runs_per_day', group, 'RAG re-index runs / day', :int, 0,
+                reader: ->(id) { Ai::ReindexCooldown.max_runs_per_day(id) },
+                writer: ->(id, v) { Ai::ReindexCooldown.update_max_runs!(id, v) }),
+          field('gap_max_analyses_per_day', group, 'Knowledge gap analyses / day', :int, 0,
+                reader: ->(id) { Ai::GapSettings.for(id)['maxAnalysesPerDay'].to_i },
+                writer: ->(id, v) { Ai::GapSettings.update!(id, 'maxAnalysesPerDay' => v) })
+        ]
+      end
+
+      def reindex_fields
+        group = 'RAG re-index'
+        [
+          field('reindex_cooldown_minutes', group, 'Wait between re-index runs (minutes)', :int, Ai::ReindexCooldown::DEFAULT_MINUTES,
+                reader: ->(id) { Ai::ReindexCooldown.minutes(id) },
+                writer: ->(id, v) { Ai::ReindexCooldown.update!(id, v) }),
+          field('reindex_schedule', group, 'Automatic re-index schedule', :select, Ai::ReindexSchedule::OFF,
+                reader: ->(id) { Ai::ReindexSchedule.value(id) }, options: Ai::ReindexSchedule::OPTIONS,
+                writer: ->(id, v) { Ai::ReindexSchedule.update!(id, v) })
+        ]
+      end
+
+      def spoke_limit_fields
+        Ai::SpokeLimits::DEFAULTS.map do |key, default|
+          field("spoke_limit.#{key}", 'API spoke limits', key.underscore.humanize, :int, default,
+                reader: ->(id) { Ai::SpokeLimits.for(id)[key] },
+                writer: ->(id, v) { Ai::SpokeLimits.update!(id, key => v) })
+        end
+      end
+
+      def model_fields
+        role_fields + [
+          model_field('model.intent.model', 'Intent model (blank = default)', false,
+                      ->(id) { role_entry(id, 'intent')[:model] }, ->(id, v) { write_role(id, 'intent', 'model' => v) }),
+          model_field('model.chat.model', 'Chat (answer) model (blank = leave as is)', true,
+                      ->(id) { rag_engine(id)['chatModel'].to_s }, ->(id, v) { write_engine(id, 'chatModel' => v) }),
+          model_field('model.embedding.model', 'Embedding model (blank = leave as is)', true,
+                      ->(id) { rag_engine(id)['embeddingModel'].to_s }, ->(id, v) { write_engine(id, 'embeddingModel' => v) }),
+          model_field('model.gap.model', 'Knowledge gap model (blank = default)', false,
+                      ->(id) { Ai::GapSettings.for(id)['model'].to_s }, ->(id, v) { Ai::GapSettings.update!(id, 'model' => v) }),
+          model_field('model.gap.deep_model', 'Knowledge gap deep research model', false,
+                      ->(id) { Ai::GapSettings.for(id)['deepModel'].to_s }, ->(id, v) { Ai::GapSettings.update!(id, 'deepModel' => v) }),
+          field('model.top_k', 'Models', 'RAG top K (0 = leave as is)', :int, 0, unmanaged_blank: true,
+                                                                                 reader: ->(id) { rag_engine(id)['topK'].to_i },
+                                                                                 writer: ->(id, v) { v.to_i.zero? || write_engine(id, 'topK' => v) })
+        ]
+      end
+
+      def role_fields
+        Ai::ModelProviders::ROLES.flat_map do |role|
+          [
+            field("model.#{role}.base_url", 'Models', "#{role.capitalize} base URL (custom/OpenAI-compatible)", :string, '',
+                  reader: ->(id) { role_entry(id, role)[:base_url] },
+                  writer: ->(id, v) { write_role(id, role, 'base_url' => v) }),
+            field("model.#{role}.api_key", 'Models', "#{role.capitalize} API key (blank = leave as is)", :secret, '',
+                  unmanaged_blank: true,
+                  reader: ->(id) { Ai::ModelProviders.roles(id)[role].to_h['api_key'].to_s },
+                  writer: ->(id, v) { write_role(id, role, 'api_key' => v) }),
+            field("model.#{role}.provider", 'Models', "#{role.capitalize} provider", :select, 'openrouter', options: PROVIDERS,
+                                                                                                            reader: lambda { |id|
+                                                                                                              role_entry(id, role)[:provider]
+                                                                                                            },
+                                                                                                            writer: lambda { |id, v|
+                                                                                                              write_role(id, role, 'provider' => v)
+                                                                                                            }),
+            field("model.#{role}.routing", 'Models', "#{role.capitalize} routing", :select, 'default', options: ROUTING,
+                                                                                                       reader: lambda { |id|
+                                                                                                         role_entry(id, role)[:routing]
+                                                                                                       },
+                                                                                                       writer: lambda { |id, v|
+                                                                                                         write_role(id, role, 'routing' => v)
+                                                                                                       })
+          ]
+        end
+      end
+
+      def model_field(key, label, unmanaged, reader, writer)
+        field(key, 'Models', label, :string, '', reader: reader, writer: writer, unmanaged_blank: unmanaged)
+      end
+
+      def role_entry(account_id, role)
+        Ai::ModelProviders.payload(account_id)[:roles][role]
+      end
+
+      def rag_engine(account_id)
+        Ai::ModelProviders.payload(account_id)[:engine].to_h.stringify_keys
+      end
+
+      # Keeps the role's other values and saved API key; only the given input changes.
+      def write_role(account_id, role, changes)
+        current = role_entry(account_id, role)
+        input = { 'provider' => current[:provider], 'routing' => current[:routing], 'base_url' => current[:base_url] }
+        input['model'] = current[:model] if role == 'intent'
+        Ai::ModelProviders.update!(account_id, roles: { role => input.merge(changes) })
+      end
+
+      def write_engine(account_id, changes)
+        Ai::ModelProviders.update!(account_id, engine: changes)
+      end
+
+      def gap_fields
+        group = 'Knowledge gap AI'
+        bools = { 'hybridSearch' => 'Hybrid search', 'fullVerify' => 'Full verify', 'deepResearch' => 'Deep research',
+                  'draftTestSkipIntent' => 'Draft tests skip intent' }
+        ints = { 'maxAnalysesPerQuestion' => ['Max analyses per question (0 = unlimited)', 0],
+                 'maxFaqTests' => ['Max FAQ tests', 3], 'maxSpokeTests' => ['Max spoke tests', 5],
+                 'approveChargeCredits' => ['Credits charged on approve', 0] }
+        bools.map { |key, label| gap_setting(key, group, label, :bool, false) } +
+          ints.map { |key, (label, default)| gap_setting(key, group, label, :int, default) }
+      end
+
+      def gap_setting(key, group, label, type, default)
+        field("gap.#{key}", group, label, type, default,
+              reader: ->(id) { Ai::GapSettings.for(id)[key] },
+              writer: ->(id, v) { Ai::GapSettings.update!(id, key => v) })
+      end
+
+      def toggle_fields
+        group = 'Features'
+        [
+          hub_toggle('spoke_describe_enabled', group, 'Spoke "Generate with AI" enabled', true, Ai::SpokeDescribeFeature::ENABLED),
+          hub_toggle('gap_fix_enabled', group, 'Knowledge gap fix enabled', true, Ai::GapFeature::FIX),
+          hub_toggle('gap_auto_fix_enabled', group, 'Knowledge gap auto fix enabled', true, Ai::GapFeature::AUTO_FIX),
+          hub_toggle('pii_guard_enabled', group, 'PII guard enabled', false, Ai::PiiSettings::NAME),
+          hub_toggle('cache_enabled', group, 'Answer cache enabled', true, 'cacheEnabled'),
+          field('cache_expiry_hours', group, 'Answer cache expiry (hours)', :int, Ai::CacheSettings::DEFAULT_EXPIRY_HOURS,
+                reader: ->(id) { hub_value(id, 'cacheExpiryHours', Ai::CacheSettings::DEFAULT_EXPIRY_HOURS) },
+                writer: ->(id, v) { Ai::CacheSettings.new(id).update!(expiry_hours: v) }),
+          field('ai_only_mode', group, 'AI only mode (never hand over to a human)', :bool, false,
+                reader: ->(id) { Ai::HandoffSettings.ai_only?(id) },
+                writer: ->(id, v) { Ai::HandoffSettings.update!(id, v) })
+        ]
+      end
+
+      def hub_toggle(key, group, label, default, name)
+        field(key, group, label, :bool, default,
+              reader: ->(id) { hub_value(id, name, default) },
+              writer: ->(id, v) { write_hub(id, name, v) })
+      end
+
+      def hub_value(account_id, name, default)
+        row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: name, is_active: true)
+        return default unless row
+
+        (row.value.presence || row.default_value).to_h.fetch('value', default)
+      end
+
+      def write_hub(account_id, name, value)
+        row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: name)
+        config = { 'name' => name, 'type' => 'setting', 'value' => value }
+        row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
+      end
+    end
+  end
+end

@@ -26,7 +26,7 @@ class Whatsapp::NumberRegistry
 
     raise DuplicateNumberError,
           "This WhatsApp number already exists in Evolution as '#{instance[:name]}' but is not linked to this Chatwoot inbox. " \
-          'Clear the orphan instance from Super Admin → AI Packages first.'
+          'Clear the orphan instance from Super Admin → AI Management first.'
   end
 
   def duplicate_connection(phone, except_id: nil)

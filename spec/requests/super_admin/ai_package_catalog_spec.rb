@@ -1,0 +1,125 @@
+require 'rails_helper'
+
+RSpec.describe 'Super Admin AI package catalog', type: :request do
+  let!(:super_admin) { create(:super_admin) }
+  let!(:account) { create(:account) }
+  let(:starter) { N8n::PackageCatalog.packages.find { |p| p.slug == 'starter' } }
+
+  before do
+    allow(Whatsapp::EvolutionClient).to receive(:configured?).and_return(false)
+    sign_in(super_admin, scope: :super_admin)
+  end
+
+  it 'seeds Starter and Pro and renders the dashboard' do
+    get '/super_admin/ai_package_catalog'
+
+    expect(response).to have_http_status(:success)
+    expect(N8nAiPackage.pluck(:slug)).to contain_exactly('starter', 'pro')
+    expect(response.body).to include('Starter', 'Pro', 'Playground runs / day', 'Intent (routing)')
+  end
+
+  it 'applies a package and shows its name until a field drifts, then Customize' do
+    N8n::PackageCatalog.apply!(starter, account.id)
+
+    expect(N8n::Limits.limit_for(account.id, 'spokes')).to eq(3)
+    expect(Ai::PlaygroundLimit.max_per_day(account.id)).to eq(0)
+    expect(N8n::PackageCatalog.label_for(account.id)).to eq('Starter')
+
+    Ai::PlaygroundLimit.update!(account.id, 25)
+    expect(N8n::PackageCatalog.label_for(account.id)).to eq('Customize')
+    expect(N8n::PackageCatalog.diff(starter, account.id).map { |field, *| field.key }).to eq(['playground_max_per_day'])
+  end
+
+  it 'saves package fields and syncs the accounts using it when asked' do
+    N8n::PackageCatalog.apply!(starter, account.id)
+
+    patch "/super_admin/ai_package_catalog/#{starter.id}",
+          params: { name: 'Starter', sync: '1', settings: { 'spokes' => '4', 'playground_max_per_day' => '7', 'reindex_schedule' => 'bogus' } }
+
+    expect(response).to redirect_to(%r{/super_admin/ai_package_catalog})
+    expect(starter.reload.settings).to include('spokes' => 4, 'playground_max_per_day' => 7, 'reindex_schedule' => 'off')
+    expect(N8n::Limits.limit_for(account.id, 'spokes')).to eq(4)
+    expect(Ai::PlaygroundLimit.max_per_day(account.id)).to eq(7)
+    expect(N8n::PackageCatalog.label_for(account.id)).to eq('Starter')
+  end
+
+  it 'leaves accounts as Customize when saved without syncing, then syncs manually' do
+    N8n::PackageCatalog.apply!(starter, account.id)
+
+    patch "/super_admin/ai_package_catalog/#{starter.id}", params: { sync: '0', settings: { 'spokes' => '9' } }
+    expect(N8n::PackageCatalog.label_for(account.id)).to eq('Customize')
+
+    post "/super_admin/ai_package_catalog/#{starter.id}/sync"
+    expect(N8n::PackageCatalog.label_for(account.id)).to eq('Starter')
+  end
+
+  it 'assigns, applies from the AI Management list and unassigns' do
+    post "/super_admin/ai_package_catalog/#{starter.id}/assign", params: { account_ids: [account.id] }
+    expect(N8n::PackageCatalog.package_for(account.id)).to eq(starter)
+
+    post "/super_admin/ai_package_catalog/#{starter.id}/unassign", params: { account_id: account.id }
+    expect(N8n::PackageCatalog.package_for(account.id)).to be_nil
+
+    post '/super_admin/ai_package_catalog/apply', params: { account_id: account.id, package_id: starter.id }
+    expect(N8n::PackageCatalog.label_for(account.id)).to eq('Starter')
+  end
+
+  it 'writes model provider and gap settings without touching the saved API key' do
+    Ai::ModelProviders.update!(account.id, roles: { 'chat' => { 'provider' => 'openrouter', 'api_key' => 'secret' } })
+    Ai::PackageSettings.write(account.id, 'model.chat.routing', 'floor')
+    Ai::PackageSettings.write(account.id, 'model.gap.model', 'openai/gpt-4o-mini')
+
+    expect(Ai::ModelProviders.roles(account.id).dig('chat', 'api_key')).to eq('secret')
+    expect(Ai::PackageSettings.read(account.id, 'model.gap.model')).to eq('openai/gpt-4o-mini')
+  end
+
+  it 'manages the per-role API key and base URL in a package, keeps the stored key on blank, and never shows it' do
+    Ai::ModelProviders.update!(account.id, roles: { 'chat' => { 'provider' => 'openrouter', 'api_key' => 'old-key' } })
+    starter.update!(settings: starter.values.merge('model.chat.api_key' => 'pkg-key', 'model.chat.provider' => 'openai'))
+    N8n::PackageCatalog.apply!(starter, account.id)
+
+    expect(Ai::ModelProviders.roles(account.id).dig('chat', 'api_key')).to eq('pkg-key')
+    expect(Ai::ModelProviders.roles(account.id).dig('chat', 'provider')).to eq('openai')
+
+    patch "/super_admin/ai_package_catalog/#{starter.id}", params: { name: 'Starter', settings: { 'model.chat.api_key' => '' } }
+    expect(starter.reload.values['model.chat.api_key']).to eq('pkg-key')
+
+    get '/super_admin/ai_package_catalog'
+    expect(response.body).not_to include('pkg-key')
+    expect(response.body).to include('Chat (answers)', 'API key')
+  end
+
+  describe 'cost calculator integration' do
+    before { allow(Ai::ModelPricing).to receive(:catalog).and_return('vendor/chat' => { 'input' => 0.2, 'output' => 0.8 }) }
+
+    it 'loads a package into the calculator' do
+      starter.update!(price: 9, settings: starter.values.merge('ai_replies_month' => 777, 'model.chat.model' => 'vendor/chat'))
+
+      get '/super_admin/ai_packages/cost_calculator', params: { package_id: starter.id, load: '1', calc: { package_size: '5' } }
+
+      expect(response.body).to include('value="777"', 'value="vendor/chat"', 'Save to package')
+    end
+
+    it 'saves calculator values, models, price and package settings to a package without syncing accounts' do
+      expect(N8n::PackageCatalog).not_to receive(:sync!)
+
+      post '/super_admin/ai_packages/save_cost_to_package',
+           params: { package_id: starter.id, calc: { package_size: '1234', price: '12.5', chat_model: 'vendor/chat', playground_daily: '4' },
+                     pkg: { 'cache_expiry_hours' => '48', 'spokes' => '9' } }
+
+      starter.reload
+      expect(response).to redirect_to(%r{/cost_calculator})
+      expect(starter.price).to eq(12.5)
+      expect(starter.values).to include('ai_replies_month' => 1234, 'playground_max_per_day' => 4, 'model.chat.model' => 'vendor/chat',
+                                        'cache_expiry_hours' => 48, 'spokes' => 9)
+    end
+
+    it 'keeps the package model when the calculator model is blank' do
+      starter.update!(settings: starter.values.merge('model.chat.model' => 'keep/me'))
+
+      post '/super_admin/ai_packages/save_cost_to_package', params: { package_id: starter.id, calc: { package_size: '10' } }
+
+      expect(starter.reload.values['model.chat.model']).to eq('keep/me')
+    end
+  end
+end

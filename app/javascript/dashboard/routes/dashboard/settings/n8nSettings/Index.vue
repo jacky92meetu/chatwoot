@@ -26,9 +26,8 @@ import AiCachePanel from './AiCachePanel.vue';
 import GapFeaturePanel from './GapFeaturePanel.vue';
 import ModelProvidersPanel from './ModelProvidersPanel.vue';
 import ReindexSettingsPanel from './ReindexSettingsPanel.vue';
-import SpokeLimitsPanel from './SpokeLimitsPanel.vue';
+import SpokeSettingsPanel from './SpokeSettingsPanel.vue';
 import PlaygroundLimitPanel from './PlaygroundLimitPanel.vue';
-import SpokeDescribePanel from './SpokeDescribePanel.vue';
 import PiiGuardPanel from './PiiGuardPanel.vue';
 import AiOnlyModePanel from './AiOnlyModePanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
@@ -377,10 +376,10 @@ onMounted(fetchRecords);
       <PackageLimitPanel v-if="isHubConfigs" />
       <AiCachePanel v-if="isHubConfigs" />
       <ReindexSettingsPanel v-if="isHubConfigs" />
-      <SpokeLimitsPanel v-if="isHubConfigs" />
+      <SpokeSettingsPanel v-if="isHubConfigs" />
       <PlaygroundLimitPanel v-if="isHubConfigs" />
-      <SpokeDescribePanel v-if="isHubConfigs" />
       <GapFeaturePanel v-if="isHubConfigs" />
+      <AiOnlyModePanel v-if="isHubConfigs" />
       <BaseSettingsHeader
         v-model:search-query="searchQuery"
         :title="t(resourceConfig.title)"
@@ -533,7 +532,7 @@ onMounted(fetchRecords);
         :keys="['rag_sources', 'rag_pages', 'ai_replies_month']"
       />
       <PiiGuardPanel v-if="isGlobalVars" />
-      <AiOnlyModePanel v-if="isGlobalVars || isHubConfigs" />
+      <AiOnlyModePanel v-if="isGlobalVars" />
       <SpokeVerifyPanel
         v-if="isSpokeConfigs"
         :pending-count="pendingSpokeCount"

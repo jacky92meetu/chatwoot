@@ -45,6 +45,58 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(response.body).to include('AI Packages', account.name, 'Renew now')
   end
 
+  describe 'AI cost calculator' do
+    before do
+      sign_in(super_admin, scope: :super_admin)
+      allow(Ai::ModelPricing).to receive(:catalog).and_return({})
+    end
+
+    it 'computes cycle and credit results where RAG and gap fixes consume credits only in credit mode' do
+      result = Ai::CostCalculator.new({ 'package_size' => '100', 'rag_tokens' => '100000', 'rag_reindexes' => '1',
+                                        'rag_tokens_per_credit' => '50000', 'gap_fixes' => '5', 'gap_credits' => '1' }).result
+
+      expect(result['cycle']['replies']).to eq(100)
+      expect(result['credit']['replies']).to eq(100 - 2 - 5)
+      expect(result['credit']['total']).to be < result['cycle']['total']
+      priced = Ai::CostCalculator.new({ 'package_size' => '1000', 'price' => '10' }).result
+      expect(priced['credit']['price_per_unit']).to eq(0.01)
+    end
+
+    it 'lets real usage override the submitted per-run costs, by average or peak, and keeps other typed values' do
+      row = instance_double(Ai::UsageCostReport::Row, account_id: 1, account_name: 'Acme', replies: 0, playground_runs: 4, playground_cost: 0.002,
+                                                       peak_run_cost: 0.001, spoke_runs: 0)
+      report = instance_double(Ai::UsageCostReport, totals: row, rows: [row], month_start: Time.zone.today.beginning_of_month)
+      allow(Ai::UsageCostReport).to receive(:new).and_return(report)
+
+      get '/super_admin/ai_packages/cost_calculator', params: { real: '1', calc: { playground_cost: '0.003', package_size: '500' } }
+      expect(response.body).to include('value="0.0005"').and include('value="500"')
+
+      get '/super_admin/ai_packages/cost_calculator', params: { real: '1', real_basis: 'peak', real_account: '1', calc: { playground_cost: '0.003' } }
+      expect(response.body).to include('value="0.001"').and include('Acme')
+    end
+
+    it 'renders, saves, loads and deletes a scenario' do
+      get '/super_admin/ai_packages/cost_calculator', params: { calc: { package_size: 250 } }
+      expect(response.body).to include('AI Cost Calculator', 'value="250"')
+
+      expect do
+        post '/super_admin/ai_packages/save_cost_scenario', params: { name: 'Starter', calc: { package_size: 250 } }
+      end.to change(N8nAiCostScenario, :count).by(1)
+      scenario = N8nAiCostScenario.last
+      expect(scenario.result['cycle']['replies']).to eq(250)
+
+      get '/super_admin/ai_packages/cost_calculator', params: { scenario_id: scenario.id }
+      expect(response.body).to include('Starter', 'value="250"')
+
+      expect { delete "/super_admin/ai_packages/cost_scenarios/#{scenario.id}" }.to change(N8nAiCostScenario, :count).by(-1)
+    end
+
+    it 'does not save a scenario without a name' do
+      expect { post '/super_admin/ai_packages/save_cost_scenario', params: { calc: { package_size: 1 } } }
+        .not_to change(N8nAiCostScenario, :count)
+    end
+  end
+
   it 'renders the usage & cost report and CSV for super admins' do
     sign_in(super_admin, scope: :super_admin)
     N8nAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.0123, created_at: Time.current)

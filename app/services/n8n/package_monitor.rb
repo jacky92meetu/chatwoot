@@ -1,5 +1,5 @@
 module N8n
-  # Read-only aggregation for the Super Admin AI Packages page. Alerts are
+  # Read-only aggregation for the Super Admin AI Management page. Alerts are
   # rendered in-page only; this service deliberately does not send email.
   class PackageMonitor
     ALERT_PRECEDENCE = %i[

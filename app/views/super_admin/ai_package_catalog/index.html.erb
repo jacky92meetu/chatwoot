@@ -1,0 +1,101 @@
+<% content_for(:title) do %>
+  AI Packages
+<% end %>
+
+<header class="main-content__header" role="banner">
+  <h1 class="main-content__page-title" id="page-title">AI Packages</h1>
+  <div><%= link_to 'Back to AI Management', super_admin_ai_packages_path, class: 'button' %></div>
+</header>
+
+<section class="main-content__body">
+  <p class="pb-3 text-sm text-slate-600">
+    A package is a set of per-account AI settings. An account shows the package name while every value below matches;
+    otherwise it shows <strong>Customize</strong>.
+  </p>
+
+  <% @packages.each do |package| %>
+    <% members = @members[package.id] %>
+    <% member_ids = members.map { |m| m[:account].id } %>
+    <div id="package-<%= package.id %>" class="p-4 mb-6 border rounded-lg bg-n-alpha-1 border-n-slate-3">
+      <%= form_with url: super_admin_ai_package_catalog_path(package), method: :patch, local: true,
+                    html: { data: { package_form: true, members: members.size, name: package.name } } do |form| %>
+        <%= hidden_field_tag :sync, '0', data: { sync_field: true } %>
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2">
+            <%= text_field_tag :name, package.name, class: 'rounded border border-slate-300 px-2 py-1 text-lg font-semibold', aria: { label: 'Package name' } %>
+            <label class="text-xs">Price (USD)
+              <%= number_field_tag :price, package.price.to_f, min: 0, step: 'any', class: 'rounded border border-slate-300 px-2 py-1 w-24' %>
+            </label>
+            <span class="text-xs text-slate-500">cycle mode · <%= members.size %> account(s)</span>
+          </div>
+          <%= submit_tag 'Save package', class: 'button' %>
+        </div>
+
+        <% @groups.each do |group, fields| %>
+          <details class="mb-2" <%= 'open' if group.start_with?('Package limits') %>>
+            <summary class="cursor-pointer font-semibold py-1"><%= group %></summary>
+            <div class="py-2">
+              <%= render 'super_admin/ai_package_catalog/group_fields', group: group, fields: fields, values: package.values, prefix: 'settings' %>
+            </div>
+          </details>
+        <% end %>
+      <% end %>
+
+      <h3 class="font-semibold mt-4 mb-2">Accounts using this package</h3>
+      <% if members.empty? %>
+        <p class="text-sm text-slate-500 mb-2">No accounts yet.</p>
+      <% else %>
+        <table class="collection-data mb-2">
+          <thead><tr><th>Account</th><th>Status</th><th></th></tr></thead>
+          <tbody>
+            <% members.each do |member| %>
+              <tr>
+                <td><%= link_to member[:account].name, super_admin_account_path(member[:account]) %> <span class="text-xs text-slate-500">#<%= member[:account].id %></span></td>
+                <td>
+                  <% if member[:diff].empty? %>
+                    <span class="text-green-700">In sync</span>
+                  <% else %>
+                    <span class="text-amber-700">Customize</span>
+                    <div class="text-xs text-slate-500">
+                      <%= member[:diff].first(6).map { |field, expected, actual| "#{field.label}: #{Ai::PackageSettings.display(field, actual).presence || '—'} → #{Ai::PackageSettings.display(field, expected).presence || '—'}" }.join('; ') %>
+                      <%= "(+#{member[:diff].size - 6} more)" if member[:diff].size > 6 %>
+                    </div>
+                  <% end %>
+                </td>
+                <td><%= button_to 'Remove', unassign_super_admin_ai_package_catalog_path(package, account_id: member[:account].id), method: :post, class: 'button button--small' %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+        <%= button_to 'Sync accounts', sync_super_admin_ai_package_catalog_path(package), method: :post, class: 'button mb-3',
+                      data: { confirm: "Overwrite the settings of #{members.size} account(s) with #{package.name}?" } %>
+      <% end %>
+
+      <%= form_with url: assign_super_admin_ai_package_catalog_path(package), method: :post, local: true,
+                    html: { class: 'flex items-end gap-2', data: { confirm: "Apply #{package.name} to the selected accounts? Their settings will be overwritten." } } do %>
+        <label class="text-xs block">
+          <span class="block mb-1">Add accounts (applies the package now)</span>
+          <%= select_tag 'account_ids[]', options_for_select(@accounts.reject { |a| member_ids.include?(a.id) }.map { |a| ["#{a.name} (##{a.id})", a.id] }),
+                         multiple: true, size: 4, class: 'rounded border border-slate-300 px-2 py-1' %>
+        </label>
+        <%= submit_tag 'Apply to selected', class: 'button' %>
+      <% end %>
+    </div>
+  <% end %>
+</section>
+
+<script>
+  document.querySelectorAll('[data-package-form]').forEach(function (form) {
+    var snapshot = function () { return new URLSearchParams(new FormData(form)).toString(); };
+    var initial = snapshot();
+    form.addEventListener('submit', function () {
+      var members = parseInt(form.dataset.members, 10);
+      var field = form.querySelector('[data-sync-field]');
+      field.value = '0';
+      if (members > 0 && snapshot() !== initial &&
+          confirm('Sync ' + members + ' account(s) using ' + form.dataset.name + ' now?\n\nOK = save and sync. Cancel = save only (accounts will show Customize).')) {
+        field.value = '1';
+      }
+    });
+  });
+</script>

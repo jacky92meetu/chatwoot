@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_29_000000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_31_000100) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1278,6 +1278,15 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_29_000000) do
     t.index ["source_id"], name: "index_messages_on_source_id"
   end
 
+  create_table "n8n_ai_cost_scenarios", force: :cascade do |t|
+    t.string "name", null: false
+    t.jsonb "inputs", default: {}, null: false
+    t.jsonb "result", default: {}, null: false
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
   create_table "n8n_ai_credit_accounts", primary_key: "account_id", force: :cascade do |t|
     t.integer "balance", default: 0, null: false
     t.datetime "created_at", null: false
@@ -1370,6 +1379,17 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_29_000000) do
     t.index ["account_id", "period_start"], name: "index_n8n_ai_package_renewals_on_account_period"
     t.index ["account_id", "renewed_at"], name: "index_n8n_ai_package_renewals_on_account_renewed_at"
     t.index ["account_id"], name: "index_n8n_ai_package_renewals_on_account_id"
+  end
+
+  create_table "n8n_ai_packages", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "slug", null: false
+    t.integer "position", default: 0, null: false
+    t.jsonb "settings", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.decimal "price", precision: 10, scale: 2, default: "0.0", null: false
+    t.index ["slug"], name: "index_n8n_ai_packages_on_slug", unique: true
   end
 
   create_table "n8n_ai_playground_runs", force: :cascade do |t|

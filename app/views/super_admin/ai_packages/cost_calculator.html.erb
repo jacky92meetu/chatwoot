@@ -1,0 +1,204 @@
+<% content_for(:title) do %>
+  AI Cost Calculator
+<% end %>
+
+<% usd = ->(v) { v.nil? ? '—' : format('$%.4f', v.to_f) } %>
+<% inputs = @calculator.inputs %>
+<% plain = ->(v) { BigDecimal(v.to_s).to_s('F').sub(/\.0\z/, '').sub(/(\.\d*?)0+\z/, '\\1') } %>
+<% groups = [
+     ['Package', [
+       ['package_size', 'Package size (replies / credits)'], ['price', 'Price per package (USD)'], ['days', 'Days in month']
+     ]],
+     ['Reply LLM', [
+       ['input_tokens', 'Input tokens / reply'], ['output_tokens', 'Output tokens / reply'],
+       ['input_price', 'Input price (USD / 1M tokens)'], ['output_price', 'Output price (USD / 1M tokens)'],
+       ['cache_hit_pct', 'QA cache hit (% of replies, no LLM cost)'], ['embedding_cost', 'Embedding cost / reply (USD)']
+     ]],
+     ['Intent and knowledge gap LLM', [
+       ['intent_input_tokens', 'Intent input tokens / reply'], ['intent_output_tokens', 'Intent output tokens / reply'],
+       ['gap_input_tokens', 'Gap fix input tokens / fix'], ['gap_output_tokens', 'Gap fix output tokens / fix']
+     ]],
+     ['RAG re-index', [
+       ['rag_tokens', 'Tokens per re-index'], ['rag_reindexes', 'Re-indexes / month'],
+       ['rag_tokens_per_credit', 'Tokens per 1 credit'], ['rag_price', 'Embedding price (USD / 1M tokens)']
+     ]],
+     ['Knowledge gap AI fix', [
+       ['gap_fixes', 'Fixes approved / month'], ['gap_credits', 'Credits charged / fix'], ['gap_cost', 'LLM cost / fix (USD)']
+     ]],
+     ['Playground and spoke generate', [
+       ['playground_daily', 'Playground runs / day (cap)'], ['playground_cost', 'Cost / playground run (USD)'],
+       ['spoke_daily', 'Spoke generate runs / day (cap)'], ['spoke_cost', 'Cost / spoke generate run (USD)']
+     ]]
+   ] %>
+<% model_roles = [['chat', 'Chat model'], ['embedding', 'Embedding model'], ['intent', 'Intent model'], ['gap', 'Knowledge gap model']] %>
+<% pkg_hidden = Ai::CostPackageMapping.calculator_keys %>
+<% pkg_groups = Ai::PackageSettings.groups.transform_values { |fs| fs.reject { |f| pkg_hidden.include?(f.key) } }.reject { |_, fs| fs.empty? } %>
+<% rows = [
+     ['AI replies (credit mode: pool minus RAG and gap credits)', 'replies', :count], ['Reply LLM cost', 'reply_cost', :money],
+     ['RAG re-index cost', 'rag_cost', :money], ['Knowledge gap fix cost', 'gap_cost', :money],
+     ['Playground cost (not charged to customer)', 'playground_cost', :money], ['Spoke AI generate cost (not charged to customer)', 'spoke_cost', :money],
+     ['Total provider cost (fully consumed)', 'total', :money], ['Cost per reply / credit', 'cost_per_unit', :money],
+     ['Price per reply / credit (package price ÷ credits)', 'price_per_unit', :money], ['Margin per reply / credit', 'margin_per_unit', :money],
+     ['Credits charged: RAG re-index', 'rag_credits', :count], ['Credits charged: gap fixes', 'gap_credits', :count],
+     ['Charge for replies (share of package price)', 'reply_charge', :money], ['Charge for RAG re-index (share of price)', 'rag_charge', :money],
+     ['Charge for gap fixes (share of price)', 'gap_charge', :money],
+     ['Revenue (package price)', 'revenue', :money], ['Margin', 'margin', :money]
+   ] %>
+
+<header class="main-content__header" role="banner">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="main-content__page-title"><%= raw content_for(:title) %></h1>
+      <p class="mt-1 mb-0 text-sm text-slate-600">
+        Estimated provider cost when a package is fully consumed. Cycle mode: monthly reply limit, RAG and gap fixes cost extra.
+        Credit mode: replies, RAG re-index and gap fixes share one credit pool.
+      </p>
+    </div>
+    <%= link_to 'AI Usage & Cost', usage_report_super_admin_ai_packages_path, class: 'button' %>
+  </div>
+</header>
+
+<section class="main-content__body">
+  <%= form_with url: cost_calculator_super_admin_ai_packages_path, method: :get, local: true do %>
+    <% groups.each do |title, fields| %>
+      <fieldset class="p-3 mb-4 border border-slate-200 rounded">
+        <legend class="px-1 text-sm font-semibold"><%= title %></legend>
+        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+          <% fields.each do |key, label| %>
+            <label class="text-sm"><%= label %><br>
+              <% from = @calculator.sources[key] %>
+              <input type="number" step="any" min="0" name="calc[<%= key %>]" value="<%= from ? '' : plain.call(inputs[key]) %>"
+                     <% if from %>placeholder="<%= plain.call(inputs[key]) %> (<%= from %> model price)"<% end %> class="w-full">
+            </label>
+          <% end %>
+        </div>
+      </fieldset>
+    <% end %>
+
+    <fieldset class="p-3 mb-4 border border-slate-200 rounded">
+      <legend class="px-1 text-sm font-semibold">LLM models (empty = system default, prices from OpenRouter)</legend>
+      <datalist id="model-suggestions">
+        <% Ai::ModelPricing.cached_ids.each do |id| %><option value="<%= id %>"><% end %>
+      </datalist>
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+        <% model_roles.each do |role, label| %>
+          <% info = @pricing[role] %>
+          <label class="text-sm"><%= label %><br>
+            <input type="text" list="model-suggestions" name="calc[<%= role %>_model]" value="<%= @calculator.models[role] %>"
+                   placeholder="<%= info[:model].presence || 'not configured' %>" class="w-full">
+            <span class="text-xs text-slate-500">
+              <%= info[:source] == :set ? 'Selected' : 'Default' %>:
+              <%= info[:price] ? "#{info[:model]} · in $#{plain.call(info[:price]['input'])} / out $#{plain.call(info[:price]['output'])} per 1M" : "#{info[:model].presence || '—'} · no live price, using manual/default values" %>
+            </span>
+          </label>
+        <% end %>
+      </div>
+      <button type="submit" name="refresh_prices" value="1" class="button mt-2">Fetch latest prices</button>
+    </fieldset>
+
+    <details class="p-3 mb-4 border border-slate-200 rounded" <%= 'open' if params[:package_id].present? || params[:pkg].present? %>>
+      <summary class="cursor-pointer text-sm font-semibold">Package settings (all other fields of AI Packages)</summary>
+      <p class="text-xs text-slate-500 pt-2">Limits, models, daily caps and credits already above are shared with the package. These are saved to the package with "Save to package".</p>
+      <% pkg_groups.each do |group, fields| %>
+        <h3 class="pt-2 text-sm font-semibold"><%= group %></h3>
+        <div class="py-2">
+          <%= render 'super_admin/ai_package_catalog/group_fields', group: group, fields: fields, values: @package_values, prefix: 'pkg' %>
+        </div>
+      <% end %>
+    </details>
+
+    <div class="flex flex-wrap items-end gap-3 pb-4">
+      <label class="text-sm">Package<br>
+        <select name="package_id" style="width:auto;min-width:8rem;flex:none;">
+          <% @packages.each do |pkg| %>
+            <option value="<%= pkg.id %>" <%= 'selected' if params[:package_id].to_i == pkg.id %>><%= pkg.name %></option>
+          <% end %>
+        </select>
+      </label>
+      <button type="submit" name="load" value="1" class="button" formmethod="get" title="Replace the values above with the chosen package">Load from package</button>
+      <button type="submit" class="button" formmethod="post" formaction="<%= save_cost_to_package_super_admin_ai_packages_path %>"
+              onclick="return confirm('Overwrite the chosen package with the values above (limits, models, price and settings)? Accounts are not synced.')"
+              title="Push the values above into the package. Sync accounts from AI Packages.">Save to package</button>
+    </div>
+
+    <div class="flex flex-wrap items-end gap-3 pb-6">
+      <button type="submit" class="button">Calculate</button>
+      <button type="submit" name="real" value="1" class="button" title="Fill tokens per reply and per-run costs from real usage using the month, account and basis chosen here">Load from real usage</button>
+      <label class="text-sm">Usage month<br>
+        <input type="month" name="real_month" value="<%= real_usage_report.month_start.strftime('%Y-%m') %>">
+      </label>
+      <label class="text-sm">Account<br>
+        <select name="real_account">
+          <option value="">All accounts</option>
+          <% real_usage_report.rows.each do |r| %>
+            <option value="<%= r.account_id %>" <%= 'selected' if params[:real_account].to_i == r.account_id %>><%= r.account_name %></option>
+          <% end %>
+        </select>
+      </label>
+      <label class="text-sm">Per-run cost basis<br>
+        <select name="real_basis">
+          <option value="avg">Average</option>
+          <option value="peak" <%= 'selected' if params[:real_basis] == 'peak' %>>Peak (most expensive run)</option>
+        </select>
+      </label>
+      <%= link_to 'Reset to defaults', cost_calculator_super_admin_ai_packages_path, class: 'button' %>
+      <label class="text-sm ml-auto">Scenario name<br>
+        <input type="text" name="name" maxlength="120" value="<%= @scenario&.name %>" placeholder="e.g. Starter plan">
+      </label>
+      <button type="submit" class="button" formmethod="post" formaction="<%= save_cost_scenario_super_admin_ai_packages_path %>">Save scenario</button>
+      <input type="hidden" name="authenticity_token" value="<%= form_authenticity_token %>">
+    </div>
+  <% end %>
+
+  <% if @scenario %>
+    <p class="text-sm text-slate-600">Loaded scenario: <strong><%= @scenario.name %></strong> (saved <%= @scenario.created_at.strftime('%Y-%m-%d %H:%M') %>)</p>
+  <% end %>
+
+  <div class="overflow-x-auto pb-6">
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-left"><th>Item</th><th class="text-right">Cycle mode</th><th class="text-right">Credit mode</th></tr>
+      </thead>
+      <tbody>
+        <% rows.each do |label, key, kind| %>
+          <tr class="<%= key == 'total' ? 'font-bold border-t border-slate-300' : '' %>">
+            <td><%= label %></td>
+            <% %w[cycle credit].each do |mode| %>
+              <% v = @result[mode][key] %>
+              <td class="text-right"><%= kind == :money ? usd.call(v) : v %></td>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="text-lg font-semibold">Saved scenarios</h2>
+  <% if @scenarios.empty? %>
+    <p class="text-sm text-slate-600">None yet. Enter a name and click "Save scenario".</p>
+  <% else %>
+    <table class="w-full text-sm">
+      <thead>
+        <tr class="text-left"><th>Name</th><th>Saved</th><th class="text-right">Package</th><th class="text-right">Cycle total</th><th class="text-right">Credit total</th><th></th></tr>
+      </thead>
+      <tbody>
+        <% @scenarios.each do |s| %>
+          <tr>
+            <td><%= s.name %></td>
+            <td><%= s.created_at.strftime('%Y-%m-%d %H:%M') %></td>
+            <td class="text-right"><%= s.inputs['package_size'] %></td>
+            <td class="text-right"><%= usd.call(s.result.dig('cycle', 'total')) %></td>
+            <td class="text-right"><%= usd.call(s.result.dig('credit', 'total')) %></td>
+            <td class="text-right">
+              <%= link_to 'Load', cost_calculator_super_admin_ai_packages_path(scenario_id: s.id) %>
+              |
+              <%= button_to 'Delete', destroy_cost_scenario_super_admin_ai_packages_path(scenario_id: s.id), method: :delete,
+                            form: { class: 'inline', data: { turbo_confirm: 'Delete this scenario?' }, onsubmit: "return confirm('Delete this scenario?')" },
+                            class: 'text-red-600 underline bg-transparent border-0 p-0' %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  <% end %>
+</section>

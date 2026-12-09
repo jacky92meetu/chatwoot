@@ -1,0 +1,14 @@
+<%# locals: field (Ai::PackageSettings::Field), value, name %>
+<% css = 'w-full rounded border border-slate-300 px-2 py-1' %>
+<% case field.type %>
+<% when :bool %>
+  <%= select_tag name, options_for_select([['On', 'true'], ['Off', 'false']], value.to_s), class: css %>
+<% when :int %>
+  <%= number_field_tag name, value, min: 0, class: css %>
+<% when :select %>
+  <%= select_tag name, options_for_select(field.options, value), class: css %>
+<% when :secret %>
+  <%= password_field_tag name, nil, autocomplete: 'new-password', placeholder: (value.present? ? 'Saved - leave blank to keep' : 'Not set'), class: css %>
+<% else %>
+  <%= text_field_tag name, value, class: css %>
+<% end %>

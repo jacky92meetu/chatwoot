@@ -534,6 +534,10 @@
       "SAVE": "Save playground limit",
       "SAVED": "Playground limit saved."
     },
+    "SPOKE_SETTINGS": {
+      "TITLE": "Spoke / API settings",
+      "DESCRIPTION": "Limits and AI options for API spokes."
+    },
     "SPOKE_LIMITS": {
       "TITLE": "API data limits",
       "DESCRIPTION": "Caps how much API data is sent, read and passed to the AI, so large API responses do not raise AI cost.",

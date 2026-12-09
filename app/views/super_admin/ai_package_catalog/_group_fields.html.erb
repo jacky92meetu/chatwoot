@@ -1,0 +1,28 @@
+<%# locals: group, fields, values, prefix %>
+<% grid = 'display:grid;gap:0.75rem;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));' %>
+<% if group == 'Models' %>
+  <div style="display:grid;gap:0.75rem;grid-template-columns:repeat(auto-fill,minmax(520px,1fr));">
+    <% Ai::PackageSettings.model_sections(fields).each do |title, rows| %>
+      <fieldset class="p-3 border border-slate-200 rounded">
+        <legend class="px-1 text-xs font-semibold uppercase text-slate-500"><%= title %></legend>
+        <div style="<%= grid %>">
+          <% rows.each do |field, label| %>
+            <label class="text-xs block">
+              <span class="block mb-1"><%= label %></span>
+              <%= render 'super_admin/ai_package_catalog/field_input', field: field, value: values[field.key], name: "#{prefix}[#{field.key}]" %>
+            </label>
+          <% end %>
+        </div>
+      </fieldset>
+    <% end %>
+  </div>
+<% else %>
+  <div style="<%= grid %>">
+    <% fields.each do |field| %>
+      <label class="text-xs block">
+        <span class="block mb-1"><%= field.label %></span>
+        <%= render 'super_admin/ai_package_catalog/field_input', field: field, value: values[field.key], name: "#{prefix}[#{field.key}]" %>
+      </label>
+    <% end %>
+  </div>
+<% end %>

@@ -118,6 +118,7 @@ module Ai
                           package_credits: nil, package_unlimited: false,
                           playground_cost: rows.sum(&:playground_cost), playground_runs: rows.sum(&:playground_runs),
                           playground_limit: nil, days_in_month: days_in_month,
+                          peak_run_cost: rows.map { |r| r.peak_run_cost.to_f }.max.to_f, spoke_peak_cost: rows.map { |r| r.spoke_peak_cost.to_f }.max.to_f,
                           spoke_cost: rows.sum(&:spoke_cost), spoke_runs: rows.sum(&:spoke_runs),
                           spoke_models: rows.flat_map(&:spoke_models).uniq,
                           roles: rows.flat_map { |r| r.roles.to_a }.each_with_object(Hash.new(0)) { |(k, v), h| h[k] += v })

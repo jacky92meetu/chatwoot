@@ -5,6 +5,8 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     @summary = @monitor.summary
     @rows = filtered_rows(@monitor.rows)
     @orphan_instances = Whatsapp::OrphanInstanceCleanup.new.preview
+    @packages = N8n::PackageCatalog.packages
+    @package_info = @rows.to_h { |row| [row.account.id, package_info(row.account.id)] }
 
     respond_to do |format|
       format.html
@@ -28,6 +30,47 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
       format.html
       format.csv { send_data usage_report_csv, filename: "ai-usage-#{@month}.csv", type: 'text/csv' }
     end
+  end
+
+  def cost_calculator
+    Rails.cache.delete(Ai::ModelPricing::CACHE_KEY) if params[:refresh_prices] == '1'
+    scenario = N8nAiCostScenario.find_by(id: params[:scenario_id]) if params[:scenario_id].present?
+    source = calculator_source(scenario)
+    source = real_usage_source(source) if params[:real] == '1' && !scenario
+    @calculator = build_calculator(source)
+    @result = @calculator.result
+    @scenario = scenario
+    @scenarios = N8nAiCostScenario.order(created_at: :desc).limit(100)
+    @packages = N8n::PackageCatalog.packages
+    @package_values = package_values_for(scenario)
+    @pricing = Ai::ModelPricing.resolve(@calculator.models)
+  end
+
+  def save_cost_scenario
+    calculator = build_calculator(params.fetch(:calc, {}))
+    scenario = N8nAiCostScenario.new(name: params[:name].to_s.strip, inputs: calculator.form_values.merge('pkg' => pkg_params),
+                                     result: calculator.result, created_by_id: current_super_admin&.id)
+    if scenario.save
+      redirect_to cost_calculator_super_admin_ai_packages_path(scenario_id: scenario.id), notice: 'Scenario saved.'
+    else
+      redirect_to cost_calculator_super_admin_ai_packages_path(calc: calculator.form_values), alert: scenario.errors.full_messages.to_sentence
+    end
+  end
+
+  # Pushes the calculator values (limits, models, price and package settings) into a package. Accounts are never synced here.
+  def save_cost_to_package
+    package = N8nAiPackage.find(params[:package_id])
+    calculator = build_calculator(params.fetch(:calc, {}))
+    package.update!(settings: Ai::CostPackageMapping.settings_for(package, calculator, pkg_params), price: calculator.inputs['price'].to_d)
+    redirect_to cost_calculator_super_admin_ai_packages_path(package_id: package.id),
+                notice: "Saved to #{package.name}. Accounts using it are not changed yet: use \"Sync accounts\" in AI Packages."
+  rescue ActiveRecord::RecordInvalid, ActiveRecord::RecordNotFound => e
+    redirect_to cost_calculator_super_admin_ai_packages_path, alert: e.message
+  end
+
+  def destroy_cost_scenario
+    N8nAiCostScenario.find(params[:scenario_id]).destroy
+    redirect_to cost_calculator_super_admin_ai_packages_path, notice: 'Scenario deleted.'
   end
 
   def ai_hub
@@ -225,6 +268,42 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
 
   private
 
+  def real_usage_report
+    @real_usage_report ||= Ai::UsageCostReport.new(month: params[:real_month])
+  end
+  helper_method :real_usage_report
+
+  def build_calculator(source)
+    models = (source.respond_to?(:to_unsafe_h) ? source.to_unsafe_h : source.to_h).stringify_keys.slice(*Ai::CostCalculator::MODEL_ROLES.map { |r| "#{r}_model" })
+    pricing = Ai::ModelPricing.resolve(Ai::CostCalculator::MODEL_ROLES.index_with { |r| models["#{r}_model"] })
+    Ai::CostCalculator.new(source, pricing: pricing)
+  end
+
+  def calculator_source(scenario)
+    return scenario.inputs if scenario
+
+    package = N8nAiPackage.find_by(id: params[:package_id]) if params[:package_id].present? && (params[:calc].blank? || params[:load] == '1')
+    package ? Ai::CostPackageMapping.calculator_params(package) : params.fetch(:calc, {})
+  end
+
+  def package_values_for(scenario)
+    return Ai::PackageSettings.defaults.merge(scenario.inputs['pkg'].to_h) if scenario&.inputs&.key?('pkg')
+    return Ai::PackageSettings.defaults.merge(pkg_params) if params[:pkg].present? && params[:load] != '1'
+
+    package = N8nAiPackage.find_by(id: params[:package_id]) if params[:package_id].present?
+    package ? package.values : Ai::PackageSettings.defaults
+  end
+
+  def pkg_params
+    params.fetch(:pkg, {}).to_unsafe_h
+  end
+
+  def real_usage_source(source)
+    account_id = params[:real_account].to_i
+    row = (real_usage_report.rows.find { |r| r.account_id == account_id } if account_id.positive?) || real_usage_report.totals
+    Ai::CostCalculator.with_real_usage(source, row, peak: params[:real_basis] == 'peak')
+  end
+
   def gap_spend(account_id)
     scope = N8nAiUnansweredQuery.where(account_id: account_id)
     { analysis_cost_usd: scope.sum(:analysis_cost_usd).to_f, analyses_count: scope.where.not(analysed_at: nil).count,
@@ -254,6 +333,13 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   end
 
   # Vectors from a different embedding model/provider are not comparable, so rebuild them.
+  def package_info(account_id)
+    package = N8n::PackageCatalog.package_for(account_id)
+    diff = package ? N8n::PackageCatalog.diff(package, account_id) : []
+    { package: package, label: package && diff.empty? ? package.name : N8n::PackageCatalog::CUSTOMIZE,
+      differs: diff.first(8).map { |field, expected, actual| "#{field.label}: #{Ai::PackageSettings.display(field, actual).presence || '-'} -> #{Ai::PackageSettings.display(field, expected).presence || '-'}" } }
+  end
+
   def restart_embeddings(account)
     N8n::RagIndexer.new(account, nil).start!
     'started'
