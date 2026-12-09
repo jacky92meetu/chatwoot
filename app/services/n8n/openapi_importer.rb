@@ -182,11 +182,10 @@ module N8n
       end
 
       body = nil
-      if operation['requestBody'].is_a?(Hash)
-        body = '{data}'
-        headers['Content-Type'] = 'application/json'
-      elsif parameters.any? { |parameter| parameter.is_a?(Hash) && parameter['in'] == 'body' }
-        body = '{data}'
+      body_fields = { required: [], optional: [] }
+      schema = body_schema(spec, operation, parameters)
+      if schema
+        body, body_fields = body_template(spec, schema)
         headers['Content-Type'] = 'application/json'
       end
       headers = apply_auth_headers(headers) if auth
@@ -197,10 +196,11 @@ module N8n
         next unless parameter.is_a?(Hash)
         next unless parameter['required'] == true
         # Headers (including auth keys) are fixed in the request template, not asked from the customer.
-        next if parameter['in'] == 'header'
+        next if %w[header body].include?(parameter['in'])
 
         [parameter['name'], parameter['description']].compact.join(': ')
       end
+      parameter_hints += body_fields[:required]
       instruction = [operation['description'].presence, summary,
                      parameter_hints.any? ? "Required: #{parameter_hints.join(', ')}" : nil]
                     .compact.join("\n").truncate(2000)
@@ -211,10 +211,55 @@ module N8n
         url: url,
         headers: headers,
         body: body,
+        optional_body_fields: body_fields[:optional],
         instruction: instruction,
         header_parameters: parameters.filter_map { |parameter| parameter['name'].to_s if parameter['in'] == 'header' },
         output_instruction: summary.truncate(1000)
       }
+    end
+
+    # Returns the request body schema (or {} when the body exists but has no usable schema); nil when there is no body.
+    def body_schema(spec, operation, parameters)
+      request_body = resolve_reference(spec, operation['requestBody'])
+      if request_body.is_a?(Hash)
+        content = request_body['content'].is_a?(Hash) ? request_body['content'] : {}
+        media = content['application/json'] || content.values.first
+        return media.is_a?(Hash) && media['schema'].is_a?(Hash) ? media['schema'] : {}
+      end
+
+      body_parameter = parameters.find { |parameter| parameter['in'] == 'body' }
+      return nil unless body_parameter
+
+      body_parameter['schema'].is_a?(Hash) ? body_parameter['schema'] : {}
+    end
+
+    # Turns an object schema into a JSON body whose fields are placeholders the AI fills in.
+    # Schemas without named properties fall back to a single {data} placeholder.
+    def body_template(spec, schema)
+      properties, required = object_properties(spec, schema)
+      names = properties.keys.map(&:to_s).grep(/\A[A-Za-z0-9_]+\z/)
+      return ['{data}', { required: [], optional: [] }] if names.empty?
+
+      lines = names.map do |name|
+        property = resolve_reference(spec, properties[name])
+        quoted = property.is_a?(Hash) && property['type'].to_s == 'string'
+        "  \"#{name}\": #{quoted ? "\"{#{name}}\"" : "{#{name}}"}"
+      end
+      ["{\n#{lines.join(",\n")}\n}", { required: names & required, optional: names - required }]
+    end
+
+    def object_properties(spec, schema, depth = 0)
+      schema = resolve_reference(spec, schema)
+      return [{}, []] unless schema.is_a?(Hash) && depth < 5
+
+      properties = schema['properties'].is_a?(Hash) ? schema['properties'].dup : {}
+      required = Array(schema['required']).map(&:to_s)
+      Array(schema['allOf']).each do |part|
+        sub_properties, sub_required = object_properties(spec, part, depth + 1)
+        properties.merge!(sub_properties)
+        required |= sub_required
+      end
+      [properties, required]
     end
 
     # Auth is added only to operations that require it: an operation-level `security` overrides the document-level
@@ -297,7 +342,7 @@ module N8n
       record.assign_attributes(
         description: operation[:description],
         parameters: parameters_for(operation),
-        required_parameters: parameters_for(operation).keys - ['data'],
+        required_parameters: parameters_for(operation).keys - ['data'] - operation[:optional_body_fields].to_a,
         api_template: N8n::SpokeTemplate.build(
           method: operation[:method], url: operation[:url],
           headers: operation[:headers], body: operation[:body]

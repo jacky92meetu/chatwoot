@@ -122,6 +122,23 @@ RSpec.describe N8n::OpenapiImporter do
     expect(result[:headers]).to include('Content-Type' => 'application/json')
   end
 
+  it 'expands a Swagger 2 body $ref schema into body field placeholders' do
+    swagger = { 'definitions' => { 'ItemInput' => {
+      'required' => ['name'],
+      'properties' => { 'name' => { 'type' => 'string' }, 'price' => { 'type' => 'number' } }
+    } } }
+    post_operation = operation.merge('parameters' => [
+                                       { 'name' => 'body', 'in' => 'body', 'required' => true,
+                                         'schema' => { '$ref' => '#/definitions/ItemInput' } }
+                                     ])
+
+    result = importer.send(:build_operation, swagger, 'https://api.test', '/items', 'post', post_operation, {})
+
+    expect(result[:body]).to eq("{\n  \"name\": \"{name}\",\n  \"price\": {price}\n}")
+    expect(result[:optional_body_fields]).to eq(['price'])
+    expect(result[:instruction]).to include('Required: name')
+  end
+
   it 'keeps header placeholders out of parameters and reactivates the import on sync' do
     import.update!(is_active: false)
     spoke = importer.send(:upsert_operation, operation_data.merge(
