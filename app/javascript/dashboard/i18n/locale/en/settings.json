@@ -370,9 +370,9 @@
     "HUB_GLOBAL_VARS": "AI Global Vars",
     "AI_PLAYGROUND": "AI Playground",
     "AI_KNOWLEDGE_GAPS": "AI Knowledge Gaps",
-    "AI_INTENTS": "Keyword Rules",
+    "AI_INTENTS": "AI Keyword Rules",
     "SPOKE_CONFIGS": "AI Spoke/APIs",
-    "RAG": "Knowledge Base (RAG)",
+    "RAG": "AI Knowledge Base",
     "APPLICATIONS": "Applications",
     "LABELS": "Labels",
     "CUSTOM_ATTRIBUTES": "Custom Attributes",
@@ -615,7 +615,7 @@
       "SAVED": "AI-only setting saved."
     },
     "INTENTS": {
-      "TITLE": "Keyword Rules",
+      "TITLE": "AI Keyword Rules",
       "DESCRIPTION": "When a customer message contains one of your keywords, the AI uses this rule right away. Add a reply to answer with fixed text for free, or leave it empty to only guide the AI.",
       "ADD": "Add keyword rule",
       "EDIT_TITLE": "Edit keyword rule",
@@ -884,10 +884,10 @@
         "NO_REQUEST": "AI data request instruction left empty: this API needs no values from the customer (the URL, headers and body have no placeholders).",
         "GENERATE": "Generate with AI",
         "GENERATING": "Generating...",
-        "HINT": "Uses the verified API response to draft the AI intent instruction, data request instruction and output instruction in one AI call. Nothing is saved until you click Save.",
+        "HINT": "Uses the API description, request body, parameters and (if verified) the API response to draft the AI intent instruction, data request instruction and output instruction in one AI call. Nothing is saved until you click Save.",
         "USED": "Generations used in the last 24 hours: {used} of {limit}",
         "USED_UNLIMITED": "Generations used in the last 24 hours: {used} (no daily limit)",
-        "NEED_VERIFY": "Run Verify this API below first. Generate with AI works from the verified response.",
+        "NEED_VERIFY": "Not verified yet: the output instruction is drafted from the API details only. Run Verify this API for a more accurate result.",
         "LIMIT_REACHED": "Daily limit reached ({limit} generations). Try again tomorrow.",
         "REVIEW": "Draft filled in. Please review and edit before saving.",
         "CONFIRM": "This will replace the current AI intent instruction and instructions with an AI draft. Continue?"
@@ -1007,7 +1007,7 @@
       "REINDEX_HINT": "Every complete {per} cumulative knowledge base indexing tokens uses 1 AI credit. Website re-indexing and uploaded files share the same bucket. The counter resets at the next billing cycle; a partial block is not charged."
     },
     "RAG": {
-      "TITLE": "Knowledge Base (RAG)",
+      "TITLE": "AI Knowledge Base",
       "DESCRIPTION": "Manage the websites, document URLs and text files the AI reads, then re-index them to refresh the knowledge base.",
       "SINGULAR": "source",
       "SOURCE_TYPE": "Source type",

@@ -216,9 +216,7 @@ const dailyReached = computed(
 const hasVerifyResponse = computed(
   () => !!(testResult.value?.ok && testResult.value?.preview)
 );
-const canGenerate = computed(
-  () => hasVerifyResponse.value && !dailyReached.value && !isDescribing.value
-);
+const canGenerate = computed(() => !dailyReached.value && !isDescribing.value);
 
 const generateWithAI = async () => {
   describeError.value = '';
@@ -234,6 +232,7 @@ const generateWithAI = async () => {
     const { data } = await n8nSpokeConfigsAPI.describe({
       n8n_spoke_config: {
         name: form.name,
+        description: form.description,
         api_method: form.api_method,
         api_url: form.api_url.trim(),
         api_body: form.api_body,
@@ -241,7 +240,7 @@ const generateWithAI = async () => {
         parameters: buildParameters(),
         required_parameters: buildRequiredParameters(),
       },
-      preview: testResult.value.preview,
+      preview: hasVerifyResponse.value ? testResult.value.preview : '',
       fields: GENERATED_FIELDS,
     });
     let filledAny = false;

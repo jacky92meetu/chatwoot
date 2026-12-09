@@ -84,7 +84,7 @@ module Ai
     private
 
     def spoke_row(spoke)
-      spoke.as_json(only: %w[name description ai_intent_instruction parameters api_template response_template output_template
+      spoke.as_json(only: %w[name description ai_intent_instruction parameters required_parameters api_template response_template output_template
                             ai_data_request_instruction ai_output_instruction]).merge('auth_vars' => spoke.auth_vars)
     end
   end

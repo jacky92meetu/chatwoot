@@ -26,9 +26,19 @@ RSpec.describe 'API spoke describe', type: :request do
     expect(Ai::SpokeDescriber::FIELDS.keys).not_to include('description')
   end
 
-  it 'needs a verified response' do
+  it 'drafts from the API details when there is no verified response' do
+    describer = instance_double(Ai::SpokeDescriber, call: suggestions)
+    allow(Ai::SpokeDescriber).to receive(:new).and_return(describer)
     post_describe(body.merge(preview: ''))
-    expect(response).to have_http_status(:unprocessable_entity)
+    expect(response).to have_http_status(:ok)
+    expect(Ai::SpokeDescriber).to have_received(:new).with(hash_including(preview: ''))
+  end
+
+  it 'puts the body and description in the prompt without a response' do
+    describer = Ai::SpokeDescriber.new(account_id: 1, name: 'items', method: 'POST', url: 'https://x/items', placeholders: %w[name],
+                                       description: 'Create item', body: '{"name":"{name}"}', required: %w[name])
+    prompt = describer.send(:user_prompt)
+    expect(prompt).to include('Create item', '{"name":"{name}"}', 'Required values: name', 'no sample API response')
   end
 
   it 'is refused when switched off' do

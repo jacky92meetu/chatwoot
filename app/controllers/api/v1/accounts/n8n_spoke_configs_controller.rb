@@ -43,8 +43,6 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
   def describe
     account_id = Current.account.id
     preview = params[:preview].to_s.strip.first(N8n::SpokeTester::PREVIEW_CHARS)
-    return render json: { ok: false, error: 'Verify the API first.' }, status: :unprocessable_entity if preview.blank?
-
     Ai::SpokeDescribeFeature.check!(account_id)
     render json: { ok: true, suggestions: describe_fields(account_id, preview) }
   rescue Ai::SpokeDescribeFeature::DisabledError => e
@@ -143,7 +141,9 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
     template, = test_template
     Ai::SpokeDescriber.new(
       account_id: account_id, name: params.dig(resource_param, :name).to_s, method: params.dig(resource_param, :api_method).to_s,
-      url: params.dig(resource_param, :api_url).to_s, placeholders: N8n::SpokeRequest.placeholders(template), preview: preview
+      url: params.dig(resource_param, :api_url).to_s, placeholders: N8n::SpokeRequest.placeholders(template), preview: preview,
+      description: params.dig(resource_param, :description).to_s, body: params.dig(resource_param, :api_body).to_s,
+      required: Array(params.dig(resource_param, :required_parameters))
     ).call
   end
 

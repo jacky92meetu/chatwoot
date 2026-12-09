@@ -337,6 +337,47 @@ RSpec.describe Ai::HubRouter do
       )
     end
 
+    it 'fills the customer phone even when the spoke lists the placeholder with a blank value' do
+      spoke_config['order']['parameters'] = { 'phone_number' => '' }
+      spoke_config['order']['required_parameters'] = ['phone_number']
+      router = router_with_phone('+60123456789')
+      request = { method: 'GET', url: 'https://api.test/orders', headers: {}, body: nil }
+      result = N8n::SpokeRequest::Result.new(status: 200, data: {}, raw: '{}', bytes: 2, ms: 1)
+      allow(N8n::SpokeRequest).to receive(:build).and_return(request)
+      allow(N8n::SpokeRequest).to receive(:perform).and_return(result)
+      allow(router).to receive(:spoke_url_allowed?).and_return(true)
+
+      router.send(:spoke_step3, { spoke: 'order', action: 'call', needed: [], preset_params: {}, llm_body: nil })
+
+      expect(N8n::SpokeRequest).to have_received(:build).with(
+        anything, hash_including('phone_number' => '+60123456789')
+      )
+    end
+
+    it 'asks only for blank required parameters and skips blank optional ones' do
+      spoke_config['order']['api_template'] = "curl -X GET 'https://api.test/orders?id={id}&note={note}'"
+      spoke_config['order']['parameters'] = { 'id' => '', 'note' => '' }
+      spoke_config['order']['required_parameters'] = ['id']
+      spoke_config['order']['ai_data_request_instruction'] = 'Ask for the order id'
+      router = router_with_phone(nil)
+
+      result = router.send(:spoke_step2, { pending: '', spoke: 'order', need_match: false, slash: false, args: nil })
+
+      expect(result[:needed]).to eq(['id'])
+      expect(result[:action]).to eq('extract')
+    end
+
+    it 'calls directly when only optional parameters are blank' do
+      spoke_config['order']['api_template'] = "curl -X GET 'https://api.test/orders?note={note}'"
+      spoke_config['order']['parameters'] = { 'note' => '' }
+      router = router_with_phone(nil)
+
+      result = router.send(:spoke_step2, { pending: '', spoke: 'order', need_match: false, slash: false, args: nil })
+
+      expect(result[:needed]).to be_empty
+      expect(result[:action]).to eq('call')
+    end
+
     it 'keeps the phone placeholder as a required input when no phone is available' do
       router = router_with_phone(nil)
 

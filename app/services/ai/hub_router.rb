@@ -445,7 +445,7 @@ module Ai
 
       tpl = sc['api_template'].to_s
       global_vars = (@cfg[:global_vars] || {}).merge(sc['auth_vars'] || {})
-      scoped_vars = sc['parameters'] || {}
+      scoped_vars = fixed_spoke_parameters(sc)
       context_vars = customer_context
       needed = []
       tpl.to_s.gsub(/\\([{}])/, '\1').scan(/\{([A-Za-z0-9_]+)\}/).flatten.uniq.each do |m|
@@ -484,9 +484,6 @@ module Ai
           action = 'extract'
           llm_body = rest.merge(response_format: { type: 'json_object' },
                                 messages: [{ role: 'system', content: spoke_extract_prompt(sc, tpl, needed, req_ins) }, { role: 'user', content: prep[:args] }])
-        elsif prep[:pending].blank? && req_ins.present? && needed.any?
-          action = 'ask'
-          llm_body = rest.merge(messages: [{ role: 'system', content: "#{gp}\n\n#{req_ins}\nParameters needed: #{needed.join(', ')}" }] + hist + [{ role: 'user', content: @question }])
         elsif needed.empty?
           action = 'call'
         else
@@ -556,7 +553,7 @@ module Ai
       end
 
       Rails.logger.info("[Ai::HubSpoke] conv=#{@conversation_id} spoke=#{s2[:spoke]} params=#{params.keys.inspect}")
-      scoped_vars = sc['parameters'] || {}
+      scoped_vars = fixed_spoke_parameters(sc)
       context_vars = customer_context.reject { |key, _| scoped_vars.key?(key) }
       vars = (@cfg[:global_vars] || {}).merge(scoped_vars).merge(params).merge(context_vars).merge(sc['auth_vars'] || {})
       request = N8n::SpokeRequest.build(sc['api_template'], vars)
@@ -610,6 +607,13 @@ module Ai
 
     def spoke_limits
       @spoke_limits ||= Ai::SpokeLimits.for(@account_id)
+    end
+
+    # A blank value means "let the AI ask for it" only when the parameter is marked required;
+    # blank optional parameters stay as empty values and are never requested.
+    def fixed_spoke_parameters(spoke)
+      required = Array(spoke['required_parameters']).map(&:to_s)
+      (spoke['parameters'] || {}).reject { |key, value| value.to_s.strip.empty? && required.include?(key.to_s) }
     end
 
     # Reserved customer context filled by the WhatsApp contact. It is merged last
