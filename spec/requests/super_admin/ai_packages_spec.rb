@@ -51,9 +51,19 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       allow(Ai::ModelPricing).to receive(:catalog).and_return({})
     end
 
+    it 'adds the spoke call made at reply time to the reply cost' do
+      base = { 'package_size' => '100', 'input_tokens' => '0', 'output_tokens' => '0', 'embedding_cost' => '0',
+               'input_price' => '1', 'output_price' => '2', 'spoke_reply_input_tokens' => '1000', 'spoke_reply_output_tokens' => '500' }
+      none = Ai::CostCalculator.new(base).result['cycle']['reply_cost']
+      half = Ai::CostCalculator.new(base.merge('spoke_reply_pct' => '50')).result['cycle']['reply_cost']
+
+      expect(none).to eq(0)
+      expect(half).to be_within(1e-9).of(100 * 0.5 * (1000 * 1 + 500 * 2) / 1_000_000.0)
+    end
+
     it 'computes cycle and credit results where RAG and gap fixes consume credits only in credit mode' do
-      result = Ai::CostCalculator.new({ 'package_size' => '100', 'rag_tokens' => '100000', 'rag_reindexes' => '1',
-                                        'rag_tokens_per_credit' => '50000', 'gap_fixes' => '5', 'gap_credits' => '1' }).result
+      result = Ai::CostCalculator.new({ 'package_size' => '100', 'rag_tokens' => '20000', 'rag_reindexes' => '1', 'days' => '5',
+                                        'rag_tokens_per_credit' => '50000', 'gap_fixes' => '1', 'gap_credits' => '1' }).result
 
       expect(result['cycle']['replies']).to eq(100)
       expect(result['credit']['replies']).to eq(100 - 2 - 5)
@@ -75,6 +85,16 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       expect(response.body).to include('value="0.001"').and include('Acme')
     end
 
+    it 'hides provider, base URL, API key and routing from the calculator package settings' do
+      get '/super_admin/ai_packages/cost_calculator'
+      expect(response.body).not_to include('pkg[model.chat.api_key]', 'pkg[model.chat.base_url]', 'pkg[model.intent.routing]',
+                                           'pkg[model.top_k]', 'pkg[model.gap.deep_model]', 'pkg[spoke_describe_enabled]', 'pkg[cache_enabled]',
+                                           'pkg[gap.hybridSearch]', 'pkg[reindex_max_runs_per_day]', 'pkg[gap_max_analyses_per_day]',
+                                           'pkg[reindex_cooldown_minutes]', 'pkg[reindex_schedule]',
+                                           'pkg[spokes]', 'pkg[spoke_imports]', 'pkg[rag_sources]', 'pkg[rag_pages]', 'pkg[spoke_limit.maxRequestChars]')
+      expect(response.body).to include('calc[deep_model]', 'calc[rag_reindexes]', 'calc[gap_fixes]')
+    end
+
     it 'renders, saves, loads and deletes a scenario' do
       get '/super_admin/ai_packages/cost_calculator', params: { calc: { package_size: 250 } }
       expect(response.body).to include('AI Cost Calculator', 'value="250"')
@@ -89,6 +109,14 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       expect(response.body).to include('Starter', 'value="250"')
 
       expect { delete "/super_admin/ai_packages/cost_scenarios/#{scenario.id}" }.to change(N8nAiCostScenario, :count).by(-1)
+    end
+
+    it 'updates the scenario with the same name instead of creating a new one' do
+      post '/super_admin/ai_packages/save_cost_scenario', params: { name: 'Starter', calc: { package_size: 250 } }
+      expect do
+        post '/super_admin/ai_packages/save_cost_scenario', params: { name: ' starter ', calc: { package_size: 400 } }
+      end.not_to change(N8nAiCostScenario, :count)
+      expect(N8nAiCostScenario.last.result['cycle']['replies']).to eq(400)
     end
 
     it 'does not save a scenario without a name' do

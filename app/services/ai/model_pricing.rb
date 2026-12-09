@@ -6,7 +6,7 @@ module Ai
     CACHE_KEY = 'ai/model_pricing/catalog'.freeze
     ENDPOINTS = %w[https://openrouter.ai/api/v1/models https://openrouter.ai/api/v1/embeddings/models].freeze
     ROUTING_SUFFIXES = %w[flex nitro floor].freeze
-    ROLES = %w[chat embedding intent gap].freeze
+    ROLES = %w[chat embedding intent gap deep].freeze
 
     class << self
       # { 'vendor/model' => { 'input' => per 1M, 'output' => per 1M } }; {} when the catalog is unreachable.
@@ -35,7 +35,7 @@ module Ai
         engine = N8nHubConfig.where(config_type: 'rag_engine', is_active: true).order(:account_id).first
         engine_default = engine&.default_value.to_h
         case role.to_s
-        when 'chat', 'gap' then engine_default['chatModel'].to_s
+        when 'chat', 'gap', 'deep' then engine_default['chatModel'].to_s
         when 'embedding' then engine_default['embeddingModel'].to_s
         else intent_default_model
         end
@@ -46,6 +46,8 @@ module Ai
       def resolve(models)
         ROLES.index_with do |role|
           typed = models[role].to_s.strip
+          # The deep research model falls back to the knowledge gap model before the system default.
+          typed = models['gap'].to_s.strip if role == 'deep' && typed.empty?
           model = typed.presence || default_model(role)
           { model: model, source: typed.present? ? :set : :default, price: price(model) }
         end

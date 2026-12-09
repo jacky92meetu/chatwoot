@@ -11,6 +11,12 @@ RSpec.describe Ai::ModelPricing do
     expect(described_class.price('')).to be_nil
   end
 
+  it 'resolves the deep research model from the gap model when blank' do
+    resolved = described_class.resolve('gap' => 'vendor/chat', 'deep' => '')
+    expect(resolved['deep'][:model]).to eq('vendor/chat')
+    expect(described_class.resolve('gap' => 'vendor/chat', 'deep' => 'vendor/embed')['deep'][:model]).to eq('vendor/embed')
+  end
+
   it 'converts OpenRouter per-token prices to USD per 1M tokens and survives bad payloads' do
     body = { data: [{ id: 'a/b', pricing: { prompt: '0.00000015', completion: '0.0000006' } }] }.to_json
 
@@ -24,15 +30,16 @@ RSpec.describe Ai::ModelPricing do
         'embedding' => { model: 'vendor/embed', source: :set, price: catalog['vendor/embed'] } }
     end
 
-    it 'prefers typed prices over model prices over defaults' do
+    it 'prefers model prices over typed prices, and typed prices over defaults' do
       from_model = described_class.new({ 'chat_model' => 'vendor/chat' }, pricing: pricing)
       typed = described_class.new({ 'chat_model' => 'vendor/chat', 'input_price' => '1' }, pricing: pricing)
+      typed_only = described_class.new({ 'input_price' => '1' })
       plain = described_class.new({})
 
       expect(from_model.inputs.values_at('input_price', 'output_price')).to eq([0.2, 0.8])
       expect(from_model.sources['input_price']).to eq('chat')
-      expect(typed.inputs['input_price']).to eq(1.0)
-      expect(typed.inputs['output_price']).to eq(0.8)
+      expect(typed.inputs['input_price']).to eq(0.2)
+      expect(typed_only.inputs['input_price']).to eq(1.0)
       expect(plain.inputs['input_price']).to eq(0.15)
       expect(from_model.inputs['rag_price']).to eq(0.01)
     end
@@ -43,6 +50,21 @@ RSpec.describe Ai::ModelPricing do
       with_intent = described_class.new({ 'package_size' => '100' }, pricing: intent).result['cycle']['reply_cost']
 
       expect(with_intent).to be > base
+    end
+
+    it 'derives per-run costs from live prices, lets typed values win, and prices deep research on the deep model' do
+      gap = { 'model' => 'vendor/chat', 'source' => :set, price: catalog['vendor/chat'] }.symbolize_keys
+      live = pricing.merge('gap' => gap, 'deep' => gap.merge(price: { 'input' => 1.0, 'output' => 2.0 }))
+      calc = described_class.new({ 'gap_input_tokens' => '1000000', 'gap_output_tokens' => '0', 'gap_deep_pct' => '50' }, pricing: live)
+
+      expect(calc.inputs['gap_cost']).to eq(0.2 + (0.5 * 1.0))
+      expect(calc.inputs['spoke_cost']).to be_within(1e-9).of((1500 * 0.2 + 600 * 0.8) / 1_000_000.0)
+      expect(calc.derived.keys).to include('gap_cost', 'playground_cost', 'spoke_cost')
+
+      typed = described_class.new({ 'spoke_cost' => '0.5' }, pricing: live)
+      expect(typed.inputs['spoke_cost']).to eq(0.5)
+      expect(typed.derived).not_to have_key('spoke_cost')
+      expect(described_class.new({}).inputs['spoke_cost']).to eq(0.0005)
     end
   end
 end

@@ -6,17 +6,17 @@ module Ai
       'rag_tokens_per_credit' => 'rag_reindex_tokens_per_credit',
       'playground_daily' => 'playground_max_per_day',
       'spoke_daily' => 'spoke_describe_max_per_day',
+      'rag_reindexes' => 'reindex_max_runs_per_day',
+      'gap_fixes' => 'gap_max_analyses_per_day',
       'gap_credits' => 'gap.approveChargeCredits'
     }.freeze
     MODELS = {
       'chat_model' => 'model.chat.model',
       'embedding_model' => 'model.embedding.model',
       'intent_model' => 'model.intent.model',
-      'gap_model' => 'model.gap.model'
+      'gap_model' => 'model.gap.model',
+      'deep_model' => 'model.gap.deep_model'
     }.freeze
-    # Daily caps are per day; the calculator works per month, so they only load (0 = unlimited keeps the typed value).
-    MONTHLY_FROM_DAILY = { 'rag_reindexes' => 'reindex_max_runs_per_day', 'gap_fixes' => 'gap_max_analyses_per_day' }.freeze
-
     class << self
       # Package settings the calculator already edits through its own inputs (hidden from the Package settings section).
       def calculator_keys
@@ -29,10 +29,6 @@ module Ai
         params = { 'price' => package.price.to_f }
         NUMBERS.each { |calc_key, key| params[calc_key] = values[key] }
         MODELS.each { |calc_key, key| params[calc_key] = values[key] }
-        days = [params['days'].to_i, 30].max
-        MONTHLY_FROM_DAILY.each do |calc_key, key|
-          params[calc_key] = values[key].to_i * days if values[key].to_i.positive?
-        end
         params.compact
       end
 

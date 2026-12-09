@@ -48,10 +48,12 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
 
   def save_cost_scenario
     calculator = build_calculator(params.fetch(:calc, {}))
-    scenario = N8nAiCostScenario.new(name: params[:name].to_s.strip, inputs: calculator.form_values.merge('pkg' => pkg_params),
-                                     result: calculator.result, created_by_id: current_super_admin&.id)
+    name = params[:name].to_s.strip
+    scenario = N8nAiCostScenario.where('LOWER(name) = ?', name.downcase).order(:id).first || N8nAiCostScenario.new(created_by_id: current_super_admin&.id)
+    updating = scenario.persisted?
+    scenario.assign_attributes(name: name, inputs: calculator.form_values.merge('pkg' => pkg_params), result: calculator.result)
     if scenario.save
-      redirect_to cost_calculator_super_admin_ai_packages_path(scenario_id: scenario.id), notice: 'Scenario saved.'
+      redirect_to cost_calculator_super_admin_ai_packages_path(scenario_id: scenario.id), notice: updating ? 'Scenario updated.' : 'Scenario saved.'
     else
       redirect_to cost_calculator_super_admin_ai_packages_path(calc: calculator.form_values), alert: scenario.errors.full_messages.to_sentence
     end
