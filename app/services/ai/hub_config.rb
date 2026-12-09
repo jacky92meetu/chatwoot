@@ -60,7 +60,8 @@ module Ai
           api_key: openrouter_key.presence || settings['openrouterApiKey'],
           base_url: openrouter_base.presence || settings['openrouterBaseUrl']
         },
-        spoke_configs: N8nSpokeConfig.where(account_id: @account_id).active.select(&:verified?).to_h { |s| [s.name, spoke_row(s)] },
+        spoke_configs: N8nSpokeConfig.where(account_id: @account_id).active.includes(:spoke_import)
+                                    .select(&:usable?).to_h { |s| [s.name, spoke_row(s)] },
         tenant: {
           chatwoot_base_url: route.chatwoot_base_url,
           bot_api_token: route.bot_api_token,
@@ -83,8 +84,8 @@ module Ai
     private
 
     def spoke_row(spoke)
-      spoke.as_json(only: %w[name description parameters api_template response_template output_template
-                            ai_data_request_instruction ai_output_instruction])
+      spoke.as_json(only: %w[name description ai_intent_instruction parameters api_template response_template output_template
+                            ai_data_request_instruction ai_output_instruction]).merge('auth_vars' => spoke.auth_vars)
     end
   end
 end

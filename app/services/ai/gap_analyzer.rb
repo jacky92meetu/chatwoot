@@ -173,7 +173,10 @@ module Ai
       sources = @sources.each_with_index.map do |s, i|
         "[#{i + 1}] url=#{s['url']} size=#{s['bytes']} bytes records=#{s['records']} fields=#{s['keys'].join(',')}\nsample=#{s['sample']}"
       end
-      existing = N8nSpokeConfig.where(account_id: @account_id).limit(20).map { |sp| "#{sp.name}#{' [DISABLED]' unless sp.is_active}: #{sp.description.to_s.squish.first(120)}" }
+      existing = N8nSpokeConfig.where(account_id: @account_id).limit(20).map do |sp|
+        summary = [sp.description, sp.ai_intent_instruction].compact_blank.join(' | ').squish.first(120)
+        "#{sp.name}#{' [DISABLED]' unless sp.is_active}: #{summary}"
+      end
       "\nDATA_SOURCES:\n#{sources.join("\n")}\nEXISTING_SPOKES:\n#{existing.presence&.join("\n") || '(none)'}\n"
     end
 
@@ -205,8 +208,10 @@ module Ai
       instruction = clip(raw['spoke_output_instruction'], 3000)
       return analysis.merge('fix_type' => 'none') unless source && name.present? && instruction.present?
 
-      draft = { 'name' => name, 'description' => clip(raw['spoke_description'], 800), 'url' => clip(raw['spoke_url'], 2000),
-                'ai_output_instruction' => instruction, 'payload_bytes' => source['bytes'],
+      draft = { 'name' => name, 'description' => clip(raw['spoke_description'], 800),
+                'ai_intent_instruction' => clip(raw['spoke_intent_instruction'].presence || raw['spoke_description'], 800),
+                'url' => clip(raw['spoke_url'], 2000), 'ai_output_instruction' => instruction,
+                'payload_bytes' => source['bytes'],
                 'payload_warning' => source['bytes'].to_i > SPOKE_PAYLOAD_WARN_BYTES }
       analysis.merge('spoke_draft' => draft)
     end

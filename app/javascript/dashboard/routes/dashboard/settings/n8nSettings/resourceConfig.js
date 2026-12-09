@@ -155,7 +155,7 @@ export const RESOURCE_CONFIGS = {
       { key: 'name', label: 'N8N_SETTINGS.FIELDS.NAME' },
       {
         key: 'description',
-        label: 'N8N_SETTINGS.FIELDS.AI_DESCRIPTION',
+        label: 'N8N_SETTINGS.FIELDS.DESCRIPTION',
         type: 'text',
       },
       {
@@ -189,7 +189,12 @@ export const RESOURCE_CONFIGS = {
       {
         key: 'description',
         type: 'textarea',
-        label: 'N8N_SETTINGS.FIELDS.AI_DESCRIPTION',
+        label: 'N8N_SETTINGS.FIELDS.DESCRIPTION',
+      },
+      {
+        key: 'ai_intent_instruction',
+        type: 'textarea',
+        label: 'N8N_SETTINGS.FIELDS.AI_INTENT_INSTRUCTION',
       },
       {
         key: 'parameters',

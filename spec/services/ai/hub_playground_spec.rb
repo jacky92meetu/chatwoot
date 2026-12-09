@@ -1,0 +1,29 @@
+require 'rails_helper'
+
+RSpec.describe Ai::HubPlayground do
+  let(:account) { instance_double(Account, id: 1) }
+  let(:router) do
+    instance_double(
+      Ai::HubRouter,
+      call: { reply: 'Hello', intent: 'greeting', source: 'direct', handoff: false },
+      trace: { intent: 'greeting', route: 'direct', source: 'direct' }
+    )
+  end
+
+  before do
+    allow(Ai::HubRouter).to receive(:new).and_return(router)
+  end
+
+  it 'passes the optional test customer phone to the router' do
+    described_class.new(account: account, message: 'check my order', customer_phone: '60123456789',
+                        limited: false).call
+
+    expect(Ai::HubRouter).to have_received(:new).with(hash_including(customer_phone: '+60123456789'))
+  end
+
+  it 'passes nil when no test phone is supplied' do
+    described_class.new(account: account, message: 'check my order', limited: false).call
+
+    expect(Ai::HubRouter).to have_received(:new).with(hash_including(customer_phone: nil))
+  end
+end

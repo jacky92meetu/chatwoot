@@ -103,6 +103,22 @@ const closeForm = () => {
   editing.value = null;
 };
 
+const togglingId = ref(null);
+
+const toggleActive = async record => {
+  togglingId.value = record.id;
+  try {
+    await n8nAiIntentRulesAPI.update(record.id, {
+      n8n_ai_intent_rule: { is_active: !record.is_active },
+    });
+    await fetchRecords();
+  } catch (error) {
+    useAlert(error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR'));
+  } finally {
+    togglingId.value = null;
+  }
+};
+
 const save = async () => {
   isSaving.value = true;
   const payload = {
@@ -214,8 +230,12 @@ onMounted(fetchRecords);
               </span>
             </BaseTableCell>
             <BaseTableCell class="align-top">
-              <span
-                class="inline-flex px-2 py-0.5 text-xs font-medium rounded-md"
+              <button
+                v-tooltip.top="t('N8N_SETTINGS.TOGGLE_HINT')"
+                type="button"
+                :disabled="togglingId === record.id"
+                @click="toggleActive(record)"
+                class="inline-flex cursor-pointer hover:opacity-80 disabled:opacity-50 px-2 py-0.5 text-xs font-medium rounded-md"
                 :class="
                   record.is_active
                     ? 'bg-n-teal-3 text-n-teal-11'
@@ -227,7 +247,7 @@ onMounted(fetchRecords);
                     ? t('N8N_SETTINGS.ACTIVE')
                     : t('N8N_SETTINGS.INACTIVE')
                 }}
-              </span>
+              </button>
             </BaseTableCell>
             <BaseTableCell align="end" class="align-top">
               <div class="flex justify-end gap-2" @click.stop>

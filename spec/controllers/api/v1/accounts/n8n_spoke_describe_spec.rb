@@ -5,7 +5,10 @@ RSpec.describe 'API spoke describe', type: :request do
   let(:admin) { create(:user, account: account, role: :administrator) }
   let(:url) { "/api/v1/accounts/#{account.id}/n8n_spoke_configs/describe" }
   let(:body) { { n8n_spoke_config: { name: 'items', api_method: 'GET', api_url: 'https://api.example.com/items?q={query}' }, preview: '{"a":1}' } }
-  let(:suggestions) { { 'description' => 'd', 'ai_data_request_instruction' => 'q', 'ai_output_instruction' => 'o' } }
+  let(:suggestions) do
+    { 'ai_intent_instruction' => 'Use for order questions.',
+      'ai_data_request_instruction' => 'q', 'ai_output_instruction' => 'o' }
+  end
 
   def post_describe(params = body)
     post url, params: params, headers: admin.create_new_auth_token, as: :json
@@ -16,6 +19,11 @@ RSpec.describe 'API spoke describe', type: :request do
     post_describe
     expect(response).to have_http_status(:ok)
     expect(response.parsed_body['suggestions']).to eq(suggestions)
+  end
+
+  it 'generates the AI intent instruction instead of the description' do
+    expect(Ai::SpokeDescriber::FIELDS.keys).to include('ai_intent_instruction')
+    expect(Ai::SpokeDescriber::FIELDS.keys).not_to include('description')
   end
 
   it 'needs a verified response' do

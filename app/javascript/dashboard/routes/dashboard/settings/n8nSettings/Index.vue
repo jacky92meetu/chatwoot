@@ -27,6 +27,7 @@ import GapFeaturePanel from './GapFeaturePanel.vue';
 import ModelProvidersPanel from './ModelProvidersPanel.vue';
 import ReindexSettingsPanel from './ReindexSettingsPanel.vue';
 import SpokeSettingsPanel from './SpokeSettingsPanel.vue';
+import SpokeAllowedHostsPanel from './SpokeAllowedHostsPanel.vue';
 import PlaygroundLimitPanel from './PlaygroundLimitPanel.vue';
 import PiiGuardPanel from './PiiGuardPanel.vue';
 import AiOnlyModePanel from './AiOnlyModePanel.vue';
@@ -66,6 +67,7 @@ const spokeSourceFilter = ref('all');
 const spokeImportFilter = ref('all');
 const spokeStatusFilter = ref('all');
 const testingId = ref(null);
+const togglingId = ref(null);
 const selectedRecord = ref(null);
 const recordToDelete = ref(null);
 const showForm = ref(false);
@@ -221,6 +223,7 @@ const testSpoke = async record => {
           name: record.name,
         })
       );
+      // eslint-disable-next-line no-use-before-define
       openEditForm(record);
     } else {
       useAlert(
@@ -269,6 +272,31 @@ const saveRecord = async values => {
     useAlert(apiErrorMessage(error));
   } finally {
     isSaving.value = false;
+  }
+};
+
+const TOGGLE_KEYS = ['is_active', 'enabled'];
+
+const isToggleColumn = column =>
+  column.type === 'spokeStatus' ||
+  (column.type === 'boolean' && TOGGLE_KEYS.includes(column.key));
+
+const toggleKey = column =>
+  column.type === 'spokeStatus' ? 'is_active' : column.key;
+
+const toggleRecord = async (record, column) => {
+  const key = toggleKey(column);
+  const config = resourceConfig.value;
+  togglingId.value = record.id;
+  try {
+    await config.api.update(record.id, {
+      [config.paramKey]: { [key]: !record[key] },
+    });
+    await fetchRecords();
+  } catch (error) {
+    useAlert(apiErrorMessage(error));
+  } finally {
+    togglingId.value = null;
   }
 };
 
@@ -416,6 +444,7 @@ onMounted(fetchRecords);
     </template>
 
     <template #preBody>
+      <SpokeAllowedHostsPanel v-if="isHubConfigs" @saved="fetchRecords" />
       <QuotaPanel
         v-if="isSpokeConfigs"
         :keys="['spokes', 'spoke_imports']"
@@ -571,8 +600,29 @@ onMounted(fetchRecords);
               :key="column.key"
               class="align-top"
             >
+              <button
+                v-if="isToggleColumn(column)"
+                v-tooltip.top="t('N8N_SETTINGS.TOGGLE_HINT')"
+                type="button"
+                class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium cursor-pointer hover:opacity-80 disabled:opacity-50 disabled:cursor-wait"
+                :class="
+                  column.type === 'spokeStatus'
+                    ? spokeStatusClass(record.status)
+                    : record[column.key]
+                      ? 'bg-n-teal-3 text-n-teal-11'
+                      : 'bg-n-slate-3 text-n-slate-11'
+                "
+                :disabled="togglingId === record.id"
+                @click="toggleRecord(record, column)"
+              >
+                {{
+                  column.type === 'spokeStatus'
+                    ? t(spokeStatusLabel(record.status))
+                    : t(booleanLabel(record, column))
+                }}
+              </button>
               <span
-                v-if="column.type === 'boolean'"
+                v-else-if="column.type === 'boolean'"
                 class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium"
                 :class="
                   record[column.key]
@@ -581,13 +631,6 @@ onMounted(fetchRecords);
                 "
               >
                 {{ t(booleanLabel(record, column)) }}
-              </span>
-              <span
-                v-else-if="column.type === 'spokeStatus'"
-                class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium"
-                :class="spokeStatusClass(record.status)"
-              >
-                {{ t(spokeStatusLabel(record.status)) }}
               </span>
               <code
                 v-else-if="

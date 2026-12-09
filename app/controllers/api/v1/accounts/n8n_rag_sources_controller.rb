@@ -32,6 +32,8 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
   end
 
   def update
+    return toggle_enabled if params.require(:n8n_rag_source).keys == %w[enabled]
+
     old_config = @record.value.presence || @record.default_value
     old_type = source_type(old_config)
     old_key = source_key(@record)
@@ -116,6 +118,16 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     N8nRagRun.connection.select_value(
       N8nRagRun.sanitize_sql_array([sql, { a: Current.account.id, key: source_key(record) }])
     ).to_i
+  end
+
+  # Flips only the enabled flag, leaving the source config and any uploaded file untouched.
+  def toggle_enabled
+    enabled = ActiveModel::Type::Boolean.new.cast(params.require(:n8n_rag_source)[:enabled])
+    @record.update!(
+      value: (@record.value.presence || @record.default_value).merge('enabled' => enabled),
+      default_value: @record.default_value.merge('enabled' => enabled)
+    )
+    render_record
   end
 
   def latest_indexed_sites

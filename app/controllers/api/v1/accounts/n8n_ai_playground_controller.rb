@@ -13,7 +13,8 @@ class Api::V1::Accounts::N8nAiPlaygroundController < Api::V1::Accounts::BaseCont
       message: message,
       history: params[:history],
       pending_spoke: params[:pending_spoke],
-      pending_handoff: params[:pending_handoff]
+      pending_handoff: params[:pending_handoff],
+      customer_phone: params[:customer_phone]
     ).call
     render json: result
   rescue StandardError => e

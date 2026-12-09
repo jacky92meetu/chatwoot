@@ -78,6 +78,10 @@ Rails.application.configure do
   # Use a different logger for distributed setups.
   # require 'syslog/logger'
   config.logger = ActiveSupport::Logger.new(Rails.root.join('log', "#{Rails.env}.log"), 1, ENV.fetch('LOG_SIZE', '1024').to_i.megabytes)
+  # Prefix every line with a timestamp and severity so interleaved logs can be correlated.
+  config.logger.formatter = proc do |severity, time, _progname, msg|
+    "#{time.strftime('%Y-%m-%dT%H:%M:%S.%L%z')} #{severity[0]} #{msg.is_a?(String) ? msg : msg.inspect}\n"
+  end
 
   # Bullet configuration to fix the N+1 queries
   config.after_initialize do

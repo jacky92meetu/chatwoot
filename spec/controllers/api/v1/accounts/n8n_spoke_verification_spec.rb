@@ -58,6 +58,33 @@ RSpec.describe 'API spoke verification', type: :request do
       expect(response.parsed_body['status']).to eq('active')
     end
 
+    it 'uses an imported spoke token without asking for it as a test input' do
+      import = N8nSpokeImport.create!(
+        account: account, name: 'swagger', url: 'https://api.example.com/swagger.json',
+        spec_type: 'swagger', auth_type: 'header', auth_name: 'x_api_key',
+        auth_global_var_name: 'OPENAPI_SWAGGER_TOKEN', auth_token: 'import-secret'
+      )
+      spoke = create_spoke(
+        name: 'imported', import_id: import.id, source: 'swagger',
+        api_template: "curl -X GET 'https://api.example.com/items?q={query}' -H 'x_api_key: {OPENAPI_SWAGGER_TOKEN}'"
+      )
+      allow(N8n::SpokeRequest).to receive(:perform).and_return(ok_result)
+
+      post "#{base}/test",
+           params: {
+             id: spoke.id,
+             n8n_spoke_config: {
+               api_method: 'GET', api_url: 'https://api.example.com/items?q={query}',
+               api_headers: { 'x_api_key' => '{OPENAPI_SWAGGER_TOKEN}' }
+             },
+             inputs: { query: 'x' }
+           },
+           headers: admin.create_new_auth_token, as: :json
+
+      expect(response.parsed_body).to include('ok' => true)
+      expect(response.parsed_body['input_fields']).not_to include('OPENAPI_SWAGGER_TOKEN')
+    end
+
     it 'fails for non-JSON or oversized responses' do
       big = N8n::SpokeRequest::Result.new(status: 200, raw: 'x', bytes: 9_999_999, too_large: true, ms: 1)
       allow(N8n::SpokeRequest).to receive(:perform).and_return(big)
@@ -87,6 +114,52 @@ RSpec.describe 'API spoke verification', type: :request do
     expect(Ai::SpokeVerifyJob.progress(account.id)['results']).to include(include('name' => 'needs', 'outcome' => 'skipped'))
   end
 
+  it 'toggles a spoke active flag without the full form payload' do
+    spoke = create_spoke
+    patch "#{base}/#{spoke.id}", params: { n8n_spoke_config: { is_active: false } }, headers: admin.create_new_auth_token, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(spoke.reload.is_active).to be(false)
+    expect(spoke.api_template).to eq(template)
+  end
+
+  it 'toggles a rag source enabled flag only' do
+    source = N8nRagSource.create!(account_id: account.id, name: 'site', is_active: true,
+                                  default_value: { 'type' => 'rag_site', 'url' => 'https://a.test', 'enabled' => true },
+                                  value: { 'type' => 'rag_site', 'url' => 'https://a.test', 'enabled' => true })
+    patch "/api/v1/accounts/#{account.id}/n8n_rag_sources/#{source.id}", params: { n8n_rag_source: { enabled: false } },
+                                                                          headers: admin.create_new_auth_token, as: :json
+    expect(response).to have_http_status(:ok)
+    expect(response.parsed_body['enabled']).to be(false)
+    expect(source.reload.value['url']).to eq('https://a.test')
+  end
+
+  it 'drops results of deleted spokes from the last run progress' do
+    keep = create_spoke(name: 'keep')
+    gone = create_spoke(name: 'gone')
+    Ai::SpokeVerifyJob.save_progress(account.id, 'state' => 'finished', 'total' => 2, 'done' => 2, 'passed' => 0, 'failed' => 0,
+                                                 'skipped' => 2, 'results' => [{ 'name' => keep.name, 'outcome' => 'skipped' },
+                                                                               { 'name' => gone.name, 'outcome' => 'skipped' }])
+    gone.destroy!
+    progress = Ai::SpokeVerifyJob.progress(account.id)
+    expect(progress['results'].pluck('name')).to eq(['keep'])
+    expect(progress).to include('total' => 1, 'skipped' => 1)
+  end
+
+  it 'drops skipped results of spokes that are verified now' do
+    spoke = create_spoke(name: 'now_verified')
+    Ai::SpokeVerifyJob.save_progress(account.id, 'state' => 'finished', 'total' => 1, 'done' => 1, 'passed' => 0, 'failed' => 0,
+                                                 'skipped' => 1, 'results' => [{ 'name' => spoke.name, 'outcome' => 'skipped' }])
+    spoke.mark_verified!
+    expect(Ai::SpokeVerifyJob.progress(account.id)['results']).to eq([])
+  end
+
+  it 'saves which parameters are required' do
+    post base, params: { n8n_spoke_config: { name: 'req', api_method: 'GET', api_url: 'https://api.example.com/x?q={q}',
+                                             parameters: { q: '' }, required_parameters: ['q'] } },
+               headers: admin.create_new_auth_token, as: :json
+    expect(response.parsed_body['required_parameters']).to eq(['q'])
+  end
+
   it 'rejects agents' do
     agent = create(:user, account: account, role: :agent)
     post "#{base}/test", params: { n8n_spoke_config: { api_url: 'https://x.test' } }, headers: agent.create_new_auth_token, as: :json
@@ -113,5 +186,19 @@ RSpec.describe N8n::SpokeRequest, type: :service do
                                 'path' => 'a', 'q' => 'x y', 't' => 'tok', 'data' => { 'k' => 1 })
     expect(req).to include(method: 'POST', url: 'https://h.test/a?q=x+y', body: '{"k":1}')
     expect(req[:headers]['Authorization']).to eq('Bearer tok')
+  end
+
+  it 'executes every supported REST method' do
+    %w[GET POST PUT PATCH DELETE HEAD].each do |method|
+      stub_request(method.downcase.to_sym, 'https://h.test/items/1')
+        .to_return(status: 200, body: '{"ok":true}', headers: { 'Content-Type' => 'application/json' })
+      request = { method: method, url: 'https://h.test/items/1', headers: {}, body: nil }
+      request[:body] = '{"name":"x"}' if %w[POST PUT PATCH].include?(method)
+
+      result = described_class.perform(request, max_bytes: 1_000)
+
+      expect(result.status).to eq(200)
+      expect(result.data).to eq('ok' => true)
+    end
   end
 end

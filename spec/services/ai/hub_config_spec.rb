@@ -42,6 +42,22 @@ RSpec.describe Ai::HubConfig do
 
       expect(described_class.load(account.id)[:ai_show_name]).to eq('Acme')
     end
+
+    it 'excludes verified imported spokes when their import URL is disabled' do
+      allow(N8n::SpokeUrlGuard).to receive(:allowed?).and_return(true)
+      allow(N8n::SpokeUrlGuard).to receive(:template_error).and_return(nil)
+      import = N8nSpokeImport.create!(
+        account: account, name: 'disabled-api', url: 'https://api.test/openapi.json',
+        spec_type: 'openapi', is_active: false
+      )
+      spoke = N8nSpokeConfig.create!(
+        account: account, name: 'imported_order', import_id: import.id, source: 'openapi',
+        api_template: 'curl -X GET https://api.test/orders'
+      )
+      spoke.mark_verified!
+
+      expect(described_class.load(account.id)[:spoke_configs]).not_to have_key('imported_order')
+    end
   end
 
   describe '.reply_with_show_name' do

@@ -122,7 +122,10 @@ onBeforeUnmount(stopPolling);
         :style="{ width: `${percent}%` }"
       />
     </div>
-    <ul v-if="isFinished && progress.results?.length" class="mt-3 mb-0 text-xs">
+    <ul
+      v-if="isFinished && progress.results?.length"
+      class="pr-1 mt-3 mb-0 overflow-y-auto text-xs max-h-48"
+    >
       <li
         v-for="item in progress.results.filter(r => r.outcome !== 'passed')"
         :key="item.name"

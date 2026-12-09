@@ -1,17 +1,18 @@
-# Drafts the description / instructions of an API spoke from a real (already masked) API response.
+# Drafts the AI intent / instructions of an API spoke from a real (already masked) API response.
 # Nothing is saved here; the admin reviews the draft in the spoke form. Free for the user, logged as source `spoke_describe`.
 module Ai
   class SpokeDescriber
     class Error < StandardError; end
 
     FIELDS = {
-      'description' => 'Short description of what this API tool does and when the AI should use it for a customer question (max 300 characters).',
+      'ai_intent_instruction' => 'Short description of what this API tool does and when the AI should use it for a customer question ' \
+                                 '(max 300 characters).',
       'ai_data_request_instruction' => 'Instruction for asking the customer for the missing request values, as one short question. ' \
                                        'Return an empty string if the API needs nothing from the customer.',
       'ai_output_instruction' => 'Instruction telling the AI how to turn the API response JSON into a short, friendly customer reply, ' \
                                  'naming the important fields to use.'
     }.freeze
-    MAX_LENGTH = { 'description' => 800, 'ai_data_request_instruction' => 800, 'ai_output_instruction' => 3000 }.freeze
+    MAX_LENGTH = { 'ai_intent_instruction' => 800, 'ai_data_request_instruction' => 800, 'ai_output_instruction' => 3000 }.freeze
 
     def initialize(account_id:, name:, method:, url:, placeholders:, preview:, fields: FIELDS.keys)
       @account_id = account_id
@@ -53,7 +54,11 @@ module Ai
     end
 
     def user_prompt
-      "Tool name: #{@name}\nRequest: #{@method} #{@url}\nValues the customer may need to give: #{@placeholders.join(', ').presence || 'none'}\n\n" \
+      customer_context = @placeholders & Ai::CustomerPhone::PLACEHOLDERS
+      customer_inputs = @placeholders - customer_context
+      "Tool name: #{@name}\nRequest: #{@method} #{@url}\n" \
+        "Values the customer may need to give: #{customer_inputs.join(', ').presence || 'none'}\n" \
+        "Auto-provided customer context: #{customer_context.join(', ').presence || 'none'}\n\n" \
         "Sample API response (may be truncated):\n#{@preview}"
     end
 

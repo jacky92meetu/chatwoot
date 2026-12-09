@@ -34,8 +34,9 @@ class AiReplyListener < BaseListener
     return if self_chat && !guard.claim!
 
     if N8n::AiQuota.available?(account_id)
+      customer_phone = Ai::CustomerPhone.for(message: message, conversation: conversation)
       Ai::HubReplyJob.perform_later(account_id, conversation.display_id, conversation.inbox_id,
-                                    message.content, conversation.custom_attributes, message.id)
+                                    message.content, conversation.custom_attributes, message.id, customer_phone)
     else
       send_quota_handoff(account_id, conversation, message.content, message.id, quote_reply: inbox.ai_reply_quote?)
     end

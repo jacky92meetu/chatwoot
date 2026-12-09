@@ -65,6 +65,10 @@ class N8nSettingsAPI extends ApiClient {
 }
 
 class N8nSpokeImportsAPI extends N8nSettingsAPI {
+  preview(url) {
+    return axios.post(`${this.url}/preview`, { url });
+  }
+
   sync(id) {
     return axios.post(`${this.url}/${id}/sync`);
   }

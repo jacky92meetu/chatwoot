@@ -341,6 +341,7 @@ Rails.application.routes.draw do
             member { post :verify }
           end
           resources :n8n_spoke_imports, only: [:index, :create, :update, :destroy] do
+            collection { post :preview }
             member { post :sync }
           end
           resource :n8n_ai_playground, only: [:create], controller: 'n8n_ai_playground'

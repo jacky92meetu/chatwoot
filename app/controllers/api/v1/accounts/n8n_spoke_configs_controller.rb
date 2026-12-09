@@ -22,10 +22,10 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
 
   # Runs the API once with temporary inputs. Works for a saved spoke (id) or an unsaved form (api_template/api_url).
   def test
-    template, parameters = test_template
+    template, parameters, auth_vars = test_template
     result = N8n::SpokeTester.new(account_id: Current.account.id, api_template: template, parameters: parameters,
-                                  inputs: test_inputs).call
-    result[:input_fields] = N8n::SpokeTester.input_fields(template, parameters, Current.account.id)
+                                  inputs: test_inputs, auth_vars: auth_vars).call
+    result[:input_fields] = N8n::SpokeTester.input_fields(template, parameters, Current.account.id, auth_vars: auth_vars)
     if result[:ok]
       digest = N8nSpokeConfig.new(api_template: template, parameters: parameters).verification_digest
       result[:verification_token] = N8n::SpokeTester.issue_token(Current.account.id, digest)
@@ -59,7 +59,8 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
   def verify
     spoke = record_scope.find(params[:id])
     result = N8n::SpokeTester.new(account_id: Current.account.id, api_template: spoke.api_template,
-                                  parameters: spoke.parameters, inputs: test_inputs).call
+                                  parameters: spoke.parameters, inputs: test_inputs,
+                                  auth_vars: spoke.auth_vars).call
     spoke.mark_verified! if result[:ok]
     render json: result.merge(spoke: serialize_record(spoke.reload))
   end
@@ -93,21 +94,23 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
 
   def serialized_attributes
     %i[
-      id name description parameters api_template response_template output_template
-      ai_data_request_instruction ai_output_instruction is_active created_at updated_at
+      id name description parameters required_parameters api_template response_template output_template
+      ai_intent_instruction ai_data_request_instruction ai_output_instruction is_active created_at updated_at
     ]
   end
 
   def permitted_params
     raw = params.require(resource_param)
-    return super unless raw[:api_url].present?
+    return { is_active: ActiveModel::Type::Boolean.new.cast(raw[:is_active]) != false } unless raw[:api_url].present?
 
     {
       name: raw[:name].to_s.strip,
       description: raw[:description].to_s,
       parameters: normalize_json_param(raw[:parameters]) || {},
+      required_parameters: Array(raw[:required_parameters]).map(&:to_s).compact_blank.uniq,
       response_template: normalize_json_param(raw[:response_template]),
       output_template: raw[:output_template].to_s,
+      ai_intent_instruction: raw[:ai_intent_instruction].to_s,
       ai_data_request_instruction: raw[:ai_data_request_instruction].to_s,
       ai_output_instruction: raw[:ai_output_instruction].to_s,
       is_active: ActiveModel::Type::Boolean.new.cast(raw[:is_active]) != false,
@@ -131,7 +134,8 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
       verified_at: record.verified_at,
       source: record.source,
       import_id: record.import_id,
-      import_name: record.spoke_import&.name
+      import_name: record.spoke_import&.name,
+      auth_placeholder: record.spoke_import&.auth_placeholder
     )
   end
 
@@ -153,14 +157,18 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
   end
 
   def test_template
-    if params[:id].present?
-      spoke = record_scope.find(params[:id])
-      return [spoke.api_template, spoke.parameters]
-    end
+    spoke = params[:id].present? ? record_scope.find(params[:id]) : nil
+    raw = params[resource_param]
+    return [spoke.api_template, spoke.parameters, spoke.auth_vars] if raw.blank? && spoke
 
-    raw = params.require(resource_param)
-    attrs = raw[:api_url].present? ? permitted_params : { api_template: raw[:api_template], parameters: normalize_json_param(raw[:parameters]) }
-    [attrs[:api_template].to_s, attrs[:parameters] || {}]
+    attrs = submitted_template_attrs(params.require(resource_param))
+    [attrs[:api_template].to_s, attrs[:parameters] || {}, spoke&.auth_vars || {}]
+  end
+
+  def submitted_template_attrs(raw)
+    return { api_template: raw[:api_template], parameters: normalize_json_param(raw[:parameters]) } if raw[:api_url].blank?
+
+    permitted_params
   end
 
   # A token from a successful test of exactly this template marks the saved spoke as verified.

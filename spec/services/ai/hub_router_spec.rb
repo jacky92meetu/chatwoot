@@ -276,4 +276,95 @@ RSpec.describe Ai::HubRouter do
       expect(result).to include(handoff: false, set_pending_flag: false)
     end
   end
+
+  describe 'customer phone context for API spokes' do
+    let(:spoke_config) do
+      {
+        'order' => {
+          'description' => 'Look up an order',
+          'parameters' => {},
+          'api_template' => "curl -X GET 'https://api.test/orders?phone={phone_number}'",
+          'ai_data_request_instruction' => ''
+        }
+      }
+    end
+
+    def router_with_phone(phone)
+      described_class.new(account_id: 1, conversation_id: 1, inbox_id: 1, question: 'check my order',
+                          customer_phone: phone).tap do |instance|
+        instance.instance_variable_set(:@cfg, {
+          settings: {}, messages: {}, instructions: {}, global_vars: {},
+          spoke_configs: spoke_config
+        })
+        instance.instance_variable_set(:@history, [])
+        instance.instance_variable_set(:@intent_llm_body, { models: [] })
+        allow(instance).to receive(:spoke_limits).and_return(Ai::SpokeLimits::DEFAULTS)
+      end
+    end
+
+    it 'fills all reserved phone aliases and does not ask for a phone' do
+      router = router_with_phone('+60123456789')
+
+      expect(router.send(:customer_context)).to eq(
+        'customer_phone' => '+60123456789',
+        'phone_number' => '+60123456789',
+        'whatsapp_phone' => '+60123456789'
+      )
+
+      result = router.send(:spoke_step2, {
+                             pending: '', spoke: 'order', need_match: false, slash: false, args: nil
+                           })
+
+      expect(result[:needed]).to be_empty
+      expect(result[:action]).to eq('call')
+    end
+
+    it 'injects the customer phone into the built spoke request' do
+      router = router_with_phone('+60123456789')
+      request = { method: 'GET', url: 'https://api.test/orders', headers: {}, body: nil }
+      result = N8n::SpokeRequest::Result.new(status: 200, data: {}, raw: '{}', bytes: 2, ms: 1)
+      allow(N8n::SpokeRequest).to receive(:build).and_return(request)
+      allow(N8n::SpokeRequest).to receive(:perform).and_return(result)
+      allow(router).to receive(:spoke_url_allowed?).and_return(true)
+
+      router.send(:spoke_step3, {
+                   spoke: 'order', action: 'call', needed: [], preset_params: {}, llm_body: nil
+                 })
+
+      expect(N8n::SpokeRequest).to have_received(:build).with(
+        anything,
+        hash_including('phone_number' => '+60123456789', 'customer_phone' => '+60123456789')
+      )
+    end
+
+    it 'keeps the phone placeholder as a required input when no phone is available' do
+      router = router_with_phone(nil)
+
+      result = router.send(:spoke_step2, {
+                             pending: '', spoke: 'order', need_match: false, slash: false, args: nil
+                           })
+
+      expect(result[:needed]).to eq(['phone_number'])
+      expect(result[:action]).to eq('extract')
+    end
+
+    it 'records only phone presence in the routing trace' do
+      router = router_with_phone('+60123456789')
+
+      expect(router.trace).to eq(customer_phone_present: true)
+    end
+  end
+
+  describe '#spoke_prompt_entry' do
+    it 'includes the name, description, and admin-owned AI intent' do
+      entry = router.send(
+        :spoke_prompt_entry, 'order_lookup',
+        'description' => 'Look up an order', 'ai_intent_instruction' => 'Use when the customer asks about delivery'
+      )
+
+      expect(entry).to eq(
+        "- order_lookup\n  Description: Look up an order\n  AI intent: Use when the customer asks about delivery"
+      )
+    end
+  end
 end

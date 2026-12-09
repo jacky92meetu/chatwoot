@@ -24,6 +24,7 @@ const METHOD_OPTIONS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map(value => ({
 const form = reactive({
   name: '',
   description: '',
+  ai_intent_instruction: '',
   api_method: 'GET',
   api_url: '',
   api_body: '',
@@ -56,6 +57,7 @@ const reset = () => {
   const record = props.record || {};
   form.name = record.name || '';
   form.description = record.description || '';
+  form.ai_intent_instruction = record.ai_intent_instruction || '';
   form.api_method = record.api_method || 'GET';
   form.api_url = record.api_url || '';
   form.api_body = record.api_body || '';
@@ -72,44 +74,37 @@ const reset = () => {
   const existing = record.parameters || {};
   const names = new Set([
     ...Object.keys(existing),
-    ...placeholders(
-      form.api_url,
-      form.api_body,
-      ...headers.value.map(header => header.value)
-    ),
+    ...placeholders(form.api_url, form.api_body),
   ]);
+  const required = record.required_parameters || [];
   params.value = [...names].map(name => ({
     name,
     value: valueText(existing[name]),
+    required: required.includes(name),
   }));
   Object.keys(errors).forEach(key => delete errors[key]);
 };
 
 watch(() => props.record, reset, { immediate: true });
 
-watch(
-  [
-    () => form.api_url,
-    () => form.api_body,
-    () => headers.value.map(row => row.value),
-  ],
-  () => {
-    const names = placeholders(
-      form.api_url,
-      form.api_body,
-      ...headers.value.map(row => row.value)
-    );
-    names.forEach(name => {
-      if (!params.value.some(row => row.name === name)) {
-        params.value.push({ name, value: '' });
-      }
-    });
-  }
-);
+watch([() => form.api_url, () => form.api_body], () => {
+  const names = placeholders(form.api_url, form.api_body);
+  names.forEach(name => {
+    if (!params.value.some(row => row.name === name)) {
+      params.value.push({ name, value: '', required: false });
+    }
+  });
+});
+
+// The auth header injected by an imported URL can only be changed from "Edit import URL".
+const isAuthHeader = header =>
+  Boolean(props.record?.auth_placeholder) &&
+  String(header.value).includes(props.record.auth_placeholder);
 
 const addHeader = () => headers.value.push({ name: '', value: '' });
 const removeHeader = index => headers.value.splice(index, 1);
-const addParam = () => params.value.push({ name: '', value: '' });
+const addParam = () =>
+  params.value.push({ name: '', value: '', required: false });
 const removeParam = index => params.value.splice(index, 1);
 
 const testInputs = reactive({});
@@ -139,6 +134,11 @@ const buildParameters = () => {
   return parameters;
 };
 
+const buildRequiredParameters = () =>
+  params.value
+    .filter(row => row.required && row.name.trim())
+    .map(row => row.name.trim());
+
 // Any edit to what the AI calls invalidates the previous test.
 watch(
   [
@@ -162,16 +162,22 @@ const runTest = async () => {
   isTesting.value = true;
   verificationToken.value = '';
   try {
-    const { data } = await n8nSpokeConfigsAPI.test({
+    const payload = {
       n8n_spoke_config: {
         api_method: form.api_method,
         api_url: form.api_url.trim(),
         api_body: form.api_body,
         api_headers: buildApiHeaders(),
         parameters: buildParameters(),
+        required_parameters: buildRequiredParameters(),
       },
       inputs: { ...testInputs },
-    });
+    };
+    // Saved imported spokes keep their auth token private, so the tester needs
+    // the spoke id to resolve the import's token placeholder while still
+    // testing the edits currently in the form.
+    if (props.record?.id) payload.id = props.record.id;
+    const { data } = await n8nSpokeConfigsAPI.test(payload);
     testResult.value = data;
     verificationToken.value = data.verification_token || '';
   } catch (error) {
@@ -190,7 +196,7 @@ const describeError = ref('');
 const describeNote = ref(false);
 const describeNoRequest = ref(false);
 const GENERATED_FIELDS = [
-  'description',
+  'ai_intent_instruction',
   'ai_data_request_instruction',
   'ai_output_instruction',
 ];
@@ -233,6 +239,7 @@ const generateWithAI = async () => {
         api_body: form.api_body,
         api_headers: buildApiHeaders(),
         parameters: buildParameters(),
+        required_parameters: buildRequiredParameters(),
       },
       preview: testResult.value.preview,
       fields: GENERATED_FIELDS,
@@ -275,11 +282,13 @@ const submit = () => {
   emit('submit', {
     name: form.name.trim(),
     description: form.description,
+    ai_intent_instruction: form.ai_intent_instruction,
     api_method: form.api_method,
     api_url: form.api_url.trim(),
     api_body: form.api_body,
     api_headers: apiHeaders,
     parameters,
+    required_parameters: buildRequiredParameters(),
     output_template: form.output_template,
     ai_data_request_instruction: form.ai_data_request_instruction,
     ai_output_instruction: form.ai_output_instruction,
@@ -302,134 +311,240 @@ const submit = () => {
       "
     />
     <form
-      class="flex flex-col w-full gap-5 px-8 pb-6 overflow-y-auto"
+      class="grid w-full grid-cols-1 gap-x-8 gap-y-5 px-8 pb-6 overflow-y-auto lg:grid-cols-2"
       @submit.prevent="submit"
     >
-      <section class="flex flex-col gap-3">
-        <h3 class="mb-0 text-sm font-medium text-n-slate-12">
-          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.BASIC') }}
-        </h3>
-        <Input
-          v-model="form.name"
-          :label="t('N8N_SETTINGS.FIELDS.NAME')"
-          :message="errors.name || t('N8N_SETTINGS.HINTS.SPOKE_NAME')"
-          :message-type="errors.name ? 'error' : 'info'"
-        />
-        <TextArea
-          v-model="form.description"
-          :label="t('N8N_SETTINGS.FIELDS.DESCRIPTION')"
-          :message="t('N8N_SETTINGS.HINTS.SPOKE_DESCRIPTION')"
-          message-type="info"
-          auto-height
-          min-height="4rem"
-          max-height="12rem"
-        />
-        <div
-          v-if="describeStatus?.spoke_ai_describe_enabled"
-          class="flex flex-col gap-1"
-        >
-          <div>
-            <Button
-              type="button"
-              sm
-              faded
-              icon="i-lucide-sparkles"
-              :label="
-                isDescribing
-                  ? t('N8N_SETTINGS.SPOKE_CONFIGS.AI.GENERATING')
-                  : t('N8N_SETTINGS.SPOKE_CONFIGS.AI.GENERATE')
-              "
-              :is-loading="isDescribing"
-              :disabled="!canGenerate"
-              @click="generateWithAI"
+      <div class="flex flex-col min-w-0 gap-5">
+        <section class="flex flex-col gap-3">
+          <div class="flex items-center justify-between gap-4">
+            <h3 class="mb-0 text-sm font-medium text-n-slate-12">
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.BASIC') }}
+            </h3>
+            <div class="flex items-center gap-2">
+              <span class="text-sm text-n-slate-12">
+                {{ t('N8N_SETTINGS.FIELDS.IS_ACTIVE') }}
+              </span>
+              <Switch v-model="form.is_active" />
+            </div>
+          </div>
+          <Input
+            v-model="form.name"
+            :label="t('N8N_SETTINGS.FIELDS.NAME')"
+            :message="errors.name || t('N8N_SETTINGS.HINTS.SPOKE_NAME')"
+            :message-type="errors.name ? 'error' : 'info'"
+          />
+          <TextArea
+            v-model="form.description"
+            :label="t('N8N_SETTINGS.FIELDS.DESCRIPTION')"
+            :message="t('N8N_SETTINGS.HINTS.SPOKE_DESCRIPTION')"
+            message-type="info"
+            auto-height
+            min-height="4rem"
+            max-height="12rem"
+          />
+          <TextArea
+            v-model="form.ai_intent_instruction"
+            :label="t('N8N_SETTINGS.FIELDS.AI_INTENT_INSTRUCTION')"
+            :message="t('N8N_SETTINGS.HINTS.SPOKE_AI_INTENT')"
+            message-type="info"
+            auto-height
+            min-height="4rem"
+            max-height="12rem"
+          />
+          <div
+            v-if="describeStatus?.spoke_ai_describe_enabled"
+            class="flex flex-col gap-1"
+          >
+            <div>
+              <Button
+                type="button"
+                sm
+                faded
+                icon="i-lucide-sparkles"
+                :label="
+                  isDescribing
+                    ? t('N8N_SETTINGS.SPOKE_CONFIGS.AI.GENERATING')
+                    : t('N8N_SETTINGS.SPOKE_CONFIGS.AI.GENERATE')
+                "
+                :is-loading="isDescribing"
+                :disabled="!canGenerate"
+                @click="generateWithAI"
+              />
+            </div>
+            <p class="mb-0 text-xs text-n-slate-11">
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AI.HINT') }}
+            </p>
+            <p class="mb-0 text-xs font-medium text-n-slate-12">
+              {{
+                describeStatus.spoke_ai_describe_daily.limit
+                  ? t('N8N_SETTINGS.SPOKE_CONFIGS.AI.USED', {
+                      used: describeStatus.spoke_ai_describe_daily.used,
+                      limit: describeStatus.spoke_ai_describe_daily.limit,
+                    })
+                  : t('N8N_SETTINGS.SPOKE_CONFIGS.AI.USED_UNLIMITED', {
+                      used: describeStatus.spoke_ai_describe_daily.used,
+                    })
+              }}
+            </p>
+            <p v-if="!hasVerifyResponse" class="mb-0 text-xs text-n-amber-11">
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AI.NEED_VERIFY') }}
+            </p>
+            <p v-if="dailyReached" class="mb-0 text-xs text-n-amber-11">
+              {{
+                t('N8N_SETTINGS.SPOKE_CONFIGS.AI.LIMIT_REACHED', {
+                  limit: describeStatus.spoke_ai_describe_daily.limit,
+                })
+              }}
+            </p>
+            <p v-if="describeNote" class="mb-0 text-xs text-n-teal-11">
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AI.REVIEW') }}
+            </p>
+            <p
+              v-if="describeNoRequest && describeNote"
+              class="mb-0 text-xs text-n-slate-11"
+            >
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AI.NO_REQUEST') }}
+            </p>
+            <p v-if="describeError" class="mb-0 text-xs text-n-ruby-11">
+              {{ describeError }}
+            </p>
+          </div>
+        </section>
+
+        <section class="flex flex-col gap-3">
+          <h3 class="mb-0 text-sm font-medium text-n-slate-12">
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.REQUEST') }}
+          </h3>
+          <div class="grid grid-cols-1 gap-3 md:grid-cols-[10rem_1fr]">
+            <div class="flex flex-col gap-1">
+              <label class="text-sm font-medium text-n-slate-12">
+                {{ t('N8N_SETTINGS.FIELDS.API_METHOD') }}
+              </label>
+              <Select v-model="form.api_method" :options="METHOD_OPTIONS" />
+            </div>
+            <Input
+              v-model="form.api_url"
+              :label="t('N8N_SETTINGS.FIELDS.API_URL')"
+              :message="errors.api_url || t('N8N_SETTINGS.HINTS.API_URL')"
+              :message-type="errors.api_url ? 'error' : 'info'"
+              placeholder="https://api.example.com/v1/items/{id}"
             />
           </div>
+
+          <div class="flex flex-col gap-2">
+            <p class="mb-0 text-sm font-medium text-n-slate-12">
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.HEADERS') }}
+            </p>
+            <p class="mb-0 text-xs text-n-slate-11">
+              {{ t('N8N_SETTINGS.HINTS.SPOKE_HEADERS') }}
+            </p>
+            <div
+              v-for="(header, index) in headers"
+              :key="`header-${index}`"
+              class="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto]"
+            >
+              <input
+                v-model="header.name"
+                :readonly="isAuthHeader(header)"
+                class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+                :class="{
+                  'opacity-60 cursor-not-allowed': isAuthHeader(header),
+                }"
+                :placeholder="
+                  t('N8N_SETTINGS.SPOKE_CONFIGS.AUTH_HEADER_PLACEHOLDER')
+                "
+              />
+              <p
+                v-if="isAuthHeader(header)"
+                class="flex items-center m-0 px-3 py-2 text-xs rounded-lg bg-n-alpha-black2 text-n-slate-11 md:col-span-2"
+              >
+                {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AUTH_LOCKED_HINT') }}
+              </p>
+              <input
+                v-else
+                v-model="header.value"
+                class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+                :placeholder="
+                  t('N8N_SETTINGS.SPOKE_CONFIGS.AUTH_VALUE_PLACEHOLDER')
+                "
+              />
+              <button
+                v-if="!isAuthHeader(header)"
+                type="button"
+                class="px-2 text-xs text-n-ruby-11"
+                @click="removeHeader(index)"
+              >
+                {{ t('N8N_SETTINGS.SPOKE_CONFIGS.REMOVE') }}
+              </button>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              faded
+              slate
+              icon="i-lucide-plus"
+              :label="t('N8N_SETTINGS.SPOKE_CONFIGS.ADD_HEADER')"
+              @click="addHeader"
+            />
+          </div>
+
+          <TextArea
+            v-model="form.api_body"
+            :label="t('N8N_SETTINGS.FIELDS.API_BODY')"
+            :message="t('N8N_SETTINGS.HINTS.API_BODY')"
+            message-type="info"
+            auto-height
+            min-height="5rem"
+            max-height="14rem"
+            custom-text-area-class="font-mono"
+          />
+        </section>
+      </div>
+
+      <div class="flex flex-col min-w-0 gap-5">
+        <section class="flex flex-col gap-3">
+          <h3 class="mb-0 text-sm font-medium text-n-slate-12">
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.PARAMETERS') }}
+          </h3>
           <p class="mb-0 text-xs text-n-slate-11">
-            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AI.HINT') }}
+            {{ t('N8N_SETTINGS.HINTS.SPOKE_PARAMETERS') }}
           </p>
-          <p class="mb-0 text-xs font-medium text-n-slate-12">
+          <p class="mb-0 text-xs text-n-slate-11">
             {{
-              describeStatus.spoke_ai_describe_daily.limit
-                ? t('N8N_SETTINGS.SPOKE_CONFIGS.AI.USED', {
-                    used: describeStatus.spoke_ai_describe_daily.used,
-                    limit: describeStatus.spoke_ai_describe_daily.limit,
-                  })
-                : t('N8N_SETTINGS.SPOKE_CONFIGS.AI.USED_UNLIMITED', {
-                    used: describeStatus.spoke_ai_describe_daily.used,
-                  })
-            }}
-          </p>
-          <p v-if="!hasVerifyResponse" class="mb-0 text-xs text-n-amber-11">
-            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AI.NEED_VERIFY') }}
-          </p>
-          <p v-if="dailyReached" class="mb-0 text-xs text-n-amber-11">
-            {{
-              t('N8N_SETTINGS.SPOKE_CONFIGS.AI.LIMIT_REACHED', {
-                limit: describeStatus.spoke_ai_describe_daily.limit,
+              t('N8N_SETTINGS.SPOKE_CONFIGS.CUSTOMER_PHONE_HINT', {
+                customer_phone: '{customer_phone}',
+                phone_number: '{phone_number}',
+                whatsapp_phone: '{whatsapp_phone}',
               })
             }}
           </p>
-          <p v-if="describeNote" class="mb-0 text-xs text-n-teal-11">
-            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AI.REVIEW') }}
-          </p>
-          <p
-            v-if="describeNoRequest && describeNote"
-            class="mb-0 text-xs text-n-slate-11"
-          >
-            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.AI.NO_REQUEST') }}
-          </p>
-          <p v-if="describeError" class="mb-0 text-xs text-n-ruby-11">
-            {{ describeError }}
-          </p>
-        </div>
-      </section>
-
-      <section class="flex flex-col gap-3">
-        <h3 class="mb-0 text-sm font-medium text-n-slate-12">
-          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.REQUEST') }}
-        </h3>
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-[10rem_1fr]">
-          <div class="flex flex-col gap-1">
-            <label class="text-sm font-medium text-n-slate-12">
-              {{ t('N8N_SETTINGS.FIELDS.API_METHOD') }}
-            </label>
-            <Select v-model="form.api_method" :options="METHOD_OPTIONS" />
-          </div>
-          <Input
-            v-model="form.api_url"
-            :label="t('N8N_SETTINGS.FIELDS.API_URL')"
-            :message="errors.api_url || t('N8N_SETTINGS.HINTS.API_URL')"
-            :message-type="errors.api_url ? 'error' : 'info'"
-            placeholder="https://api.example.com/v1/items/{id}"
-          />
-        </div>
-
-        <div class="flex flex-col gap-2">
-          <p class="mb-0 text-sm font-medium text-n-slate-12">
-            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.HEADERS') }}
-          </p>
-          <p class="mb-0 text-xs text-n-slate-11">
-            {{ t('N8N_SETTINGS.HINTS.SPOKE_HEADERS') }}
-          </p>
           <div
-            v-for="(header, index) in headers"
-            :key="`header-${index}`"
-            class="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto]"
+            v-for="(param, index) in params"
+            :key="`param-${index}`"
+            class="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto_auto] md:items-center"
           >
             <input
-              v-model="header.name"
+              v-model="param.name"
               class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-              placeholder="Authorization"
+              :placeholder="
+                t('N8N_SETTINGS.SPOKE_CONFIGS.PARAM_NAME_PLACEHOLDER')
+              "
             />
             <input
-              v-model="header.value"
+              v-model="param.value"
               class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-              placeholder="Bearer {token}"
+              :placeholder="t('N8N_SETTINGS.SPOKE_CONFIGS.VALUE_PLACEHOLDER')"
             />
+            <label
+              class="flex items-center gap-1 text-xs text-n-slate-11 whitespace-nowrap"
+            >
+              <input v-model="param.required" type="checkbox" />
+              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.REQUIRED') }}
+            </label>
             <button
               type="button"
               class="px-2 text-xs text-n-ruby-11"
-              @click="removeHeader(index)"
+              @click="removeParam(index)"
             >
               {{ t('N8N_SETTINGS.SPOKE_CONFIGS.REMOVE') }}
             </button>
@@ -440,194 +555,142 @@ const submit = () => {
             faded
             slate
             icon="i-lucide-plus"
-            :label="t('N8N_SETTINGS.SPOKE_CONFIGS.ADD_HEADER')"
-            @click="addHeader"
+            :label="t('N8N_SETTINGS.SPOKE_CONFIGS.ADD_PARAMETER')"
+            @click="addParam"
           />
-        </div>
+          <TextArea
+            v-model="form.ai_data_request_instruction"
+            :label="t('N8N_SETTINGS.FIELDS.AI_DATA_REQUEST_INSTRUCTION')"
+            :message="t('N8N_SETTINGS.HINTS.AI_DATA_REQUEST')"
+            message-type="info"
+            auto-height
+            min-height="4rem"
+            max-height="12rem"
+          />
+        </section>
 
-        <TextArea
-          v-model="form.api_body"
-          :label="t('N8N_SETTINGS.FIELDS.API_BODY')"
-          :message="t('N8N_SETTINGS.HINTS.API_BODY')"
-          message-type="info"
-          auto-height
-          min-height="5rem"
-          max-height="14rem"
-          custom-text-area-class="font-mono"
-        />
-      </section>
+        <section class="flex flex-col gap-3">
+          <h3 class="mb-0 text-sm font-medium text-n-slate-12">
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.ADVANCED') }}
+          </h3>
+          <TextArea
+            v-model="form.output_template"
+            :label="t('N8N_SETTINGS.FIELDS.OUTPUT_TEMPLATE')"
+            :message="t('N8N_SETTINGS.HINTS.OUTPUT_TEMPLATE')"
+            message-type="info"
+            auto-height
+            min-height="4rem"
+            max-height="12rem"
+            custom-text-area-class="font-mono"
+          />
+          <TextArea
+            v-model="form.ai_output_instruction"
+            :label="t('N8N_SETTINGS.FIELDS.AI_OUTPUT_INSTRUCTION')"
+            :message="t('N8N_SETTINGS.HINTS.AI_OUTPUT')"
+            message-type="info"
+            auto-height
+            min-height="4rem"
+            max-height="12rem"
+          />
+        </section>
 
-      <section class="flex flex-col gap-3">
-        <h3 class="mb-0 text-sm font-medium text-n-slate-12">
-          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.PARAMETERS') }}
-        </h3>
-        <p class="mb-0 text-xs text-n-slate-11">
-          {{ t('N8N_SETTINGS.HINTS.SPOKE_PARAMETERS') }}
-        </p>
-        <div
-          v-for="(param, index) in params"
-          :key="`param-${index}`"
-          class="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto]"
+        <section
+          class="flex flex-col gap-3 p-3 border rounded-lg border-n-weak"
         >
-          <input
-            v-model="param.name"
-            class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-            placeholder="id"
-          />
-          <input
-            v-model="param.value"
-            class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-            :placeholder="t('N8N_SETTINGS.SPOKE_CONFIGS.VALUE_PLACEHOLDER')"
-          />
-          <button
-            type="button"
-            class="px-2 text-xs text-n-ruby-11"
-            @click="removeParam(index)"
-          >
-            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.REMOVE') }}
-          </button>
-        </div>
-        <Button
-          type="button"
-          size="sm"
-          faded
-          slate
-          icon="i-lucide-plus"
-          :label="t('N8N_SETTINGS.SPOKE_CONFIGS.ADD_PARAMETER')"
-          @click="addParam"
-        />
-        <TextArea
-          v-model="form.ai_data_request_instruction"
-          :label="t('N8N_SETTINGS.FIELDS.AI_DATA_REQUEST_INSTRUCTION')"
-          :message="t('N8N_SETTINGS.HINTS.AI_DATA_REQUEST')"
-          message-type="info"
-          auto-height
-          min-height="4rem"
-          max-height="12rem"
-        />
-      </section>
-
-      <section class="flex flex-col gap-3 p-3 border rounded-lg border-n-weak">
-        <h3 class="mb-0 text-sm font-medium text-n-slate-12">
-          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.TITLE') }}
-        </h3>
-        <p class="mb-0 text-xs text-n-slate-11">
-          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.DESCRIPTION') }}
-        </p>
-        <p class="mb-0 text-xs text-n-slate-11">
-          {{
-            inputRows.length
-              ? t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.INPUTS')
-              : t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.NO_INPUTS')
-          }}
-        </p>
-        <div
-          v-for="row in inputRows"
-          :key="`test-${row.name}`"
-          class="grid grid-cols-1 gap-2 md:grid-cols-[10rem_1fr] items-center"
-        >
-          <span class="text-sm font-mono text-n-slate-12">{{ row.name }}</span>
-          <input
-            v-model="testInputs[row.name]"
-            class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-          />
-        </div>
-        <div>
-          <Button
-            type="button"
-            sm
-            :label="
-              isTesting
-                ? t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.RUNNING')
-                : t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.RUN')
-            "
-            :is-loading="isTesting"
-            @click="runTest"
-          />
-        </div>
-        <div v-if="testResult" class="flex flex-col gap-2">
-          <p
-            class="mb-0 text-sm font-medium"
-            :class="testResult.ok ? 'text-n-teal-11' : 'text-n-ruby-11'"
-          >
+          <h3 class="mb-0 text-sm font-medium text-n-slate-12">
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.TITLE') }}
+          </h3>
+          <p class="mb-0 text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.DESCRIPTION') }}
+          </p>
+          <p v-if="record?.import_id" class="mb-0 text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.IMPORT_AUTH') }}
+          </p>
+          <p class="mb-0 text-xs text-n-slate-11">
             {{
-              testResult.ok
-                ? t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.PASSED', {
-                    status: testResult.status,
-                    ms: testResult.ms,
-                    bytes: testResult.bytes,
-                    tokens: testResult.estimated_tokens,
-                  })
-                : t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.FAILED', {
-                    error: testResult.error,
-                  })
+              inputRows.length
+                ? t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.INPUTS')
+                : t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.NO_INPUTS')
             }}
           </p>
+          <div
+            v-for="row in inputRows"
+            :key="`test-${row.name}`"
+            class="grid grid-cols-1 gap-2 md:grid-cols-[10rem_1fr] items-center"
+          >
+            <span class="text-sm font-mono text-n-slate-12">{{
+              row.name
+            }}</span>
+            <input
+              v-model="testInputs[row.name]"
+              class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+            />
+          </div>
+          <div>
+            <Button
+              type="button"
+              sm
+              :label="
+                isTesting
+                  ? t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.RUNNING')
+                  : t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.RUN')
+              "
+              :is-loading="isTesting"
+              @click="runTest"
+            />
+          </div>
+          <div v-if="testResult" class="flex flex-col gap-2">
+            <p
+              class="mb-0 text-sm font-medium"
+              :class="testResult.ok ? 'text-n-teal-11' : 'text-n-ruby-11'"
+            >
+              {{
+                testResult.ok
+                  ? t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.PASSED', {
+                      status: testResult.status,
+                      ms: testResult.ms,
+                      bytes: testResult.bytes,
+                      tokens: testResult.estimated_tokens,
+                    })
+                  : t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.FAILED', {
+                      error: testResult.error,
+                    })
+              }}
+            </p>
+            <p
+              v-if="
+                testResult.ok &&
+                testResult.estimated_tokens > testResult.max_llm_input_tokens
+              "
+              class="mb-0 text-xs text-n-amber-11"
+            >
+              {{
+                t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.TOO_BIG', {
+                  max: testResult.max_llm_input_tokens,
+                })
+              }}
+            </p>
+            <template v-if="testResult.preview">
+              <p class="mb-0 text-xs text-n-slate-11">
+                {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.RESPONSE') }}
+              </p>
+              <code
+                class="block p-2 overflow-auto text-xs whitespace-pre-wrap rounded-lg max-h-48 bg-n-alpha-black2 text-n-slate-11 [overflow-wrap:anywhere]"
+              >
+                {{ testResult.preview }}
+              </code>
+            </template>
+          </div>
           <p
-            v-if="
-              testResult.ok &&
-              testResult.estimated_tokens > testResult.max_llm_input_tokens
-            "
+            v-if="!verificationToken && !record?.verified_at"
             class="mb-0 text-xs text-n-amber-11"
           >
-            {{
-              t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.TOO_BIG', {
-                max: testResult.max_llm_input_tokens,
-              })
-            }}
+            {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.SAVE_PENDING') }}
           </p>
-          <template v-if="testResult.preview">
-            <p class="mb-0 text-xs text-n-slate-11">
-              {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.RESPONSE') }}
-            </p>
-            <code
-              class="block p-2 overflow-auto text-xs whitespace-pre-wrap rounded-lg max-h-48 bg-n-alpha-black2 text-n-slate-11 [overflow-wrap:anywhere]"
-            >
-              {{ testResult.preview }}
-            </code>
-          </template>
-        </div>
-        <p
-          v-if="!verificationToken && !record?.verified_at"
-          class="mb-0 text-xs text-n-amber-11"
-        >
-          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.SAVE_PENDING') }}
-        </p>
-      </section>
-
-      <div class="flex items-center justify-between gap-4">
-        <p class="mb-0 text-sm font-medium text-n-slate-12">
-          {{ t('N8N_SETTINGS.FIELDS.IS_ACTIVE') }}
-        </p>
-        <Switch v-model="form.is_active" />
+        </section>
       </div>
 
-      <section class="flex flex-col gap-3">
-        <h3 class="mb-0 text-sm font-medium text-n-slate-12">
-          {{ t('N8N_SETTINGS.SPOKE_CONFIGS.ADVANCED') }}
-        </h3>
-        <TextArea
-          v-model="form.output_template"
-          :label="t('N8N_SETTINGS.FIELDS.OUTPUT_TEMPLATE')"
-          :message="t('N8N_SETTINGS.HINTS.OUTPUT_TEMPLATE')"
-          message-type="info"
-          auto-height
-          min-height="4rem"
-          max-height="12rem"
-          custom-text-area-class="font-mono"
-        />
-        <TextArea
-          v-model="form.ai_output_instruction"
-          :label="t('N8N_SETTINGS.FIELDS.AI_OUTPUT_INSTRUCTION')"
-          :message="t('N8N_SETTINGS.HINTS.AI_OUTPUT')"
-          message-type="info"
-          auto-height
-          min-height="4rem"
-          max-height="12rem"
-        />
-      </section>
-
-      <div class="flex justify-end gap-2 pt-2">
+      <div class="flex justify-end gap-2 pt-2 lg:col-span-2">
         <Button
           type="button"
           faded

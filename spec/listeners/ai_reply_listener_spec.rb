@@ -26,7 +26,7 @@ describe AiReplyListener do
 
     expect(Ai::HubReplyJob).to receive(:perform_later).with(
       account.id, conversation.display_id, inbox.id, message.content,
-      conversation.custom_attributes, message.id
+      conversation.custom_attributes, message.id, nil
     )
 
     listener.message_created(event)
@@ -214,5 +214,17 @@ describe AiReplyListener do
     expect(Ai::HubReplyJob).to receive(:perform_later).twice
     listener.message_created(event)
     listener.message_created(Events::Base.new('message.created', Time.zone.now, message: followup))
+  end
+
+  it 'passes the customer WhatsApp phone to the AI job' do
+    conversation.contact.update!(phone_number: '+60123456789')
+    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+
+    expect(Ai::HubReplyJob).to receive(:perform_later).with(
+      account.id, conversation.display_id, inbox.id, message.content,
+      conversation.custom_attributes, message.id, '+60123456789'
+    )
+
+    listener.message_created(event)
   end
 end

@@ -32,14 +32,52 @@ module N8n
         end
         stats[:deactivated] = @import.spokes.where.not(name: desired_names).update_all(is_active: false)
       end
-      @import.update!(last_synced_at: Time.current, last_error: nil)
+      @import.update!(last_synced_at: Time.current, last_error: nil, is_active: true)
       stats
     rescue StandardError => e
       @import.update_columns(last_error: e.message.to_s[0, 2000], updated_at: Time.current)
       raise
     end
 
+    # Fetches the document without saving anything so the form can pre-fill
+    # its type, name and authentication settings.
+    def preview
+      spec = load_spec
+      {
+        title: spec.dig('info', 'title').to_s,
+        spec_type: spec.key?('swagger') ? 'swagger' : 'openapi',
+        operation_count: parse_operations(spec).length,
+        auth: detect_auth(spec)
+      }
+    end
+
     private
+
+    def detect_auth(spec)
+      schemes = spec.dig('components', 'securitySchemes') || spec['securityDefinitions']
+      return nil unless schemes.is_a?(Hash) && schemes.any?
+
+      required = Array(spec['security']).flat_map { |item| item.is_a?(Hash) ? item.keys : [] }
+      name = (required & schemes.keys).first || schemes.keys.first
+      auth_from_scheme(schemes[name], name)
+    end
+
+    def auth_from_scheme(scheme, scheme_name)
+      return nil unless scheme.is_a?(Hash)
+
+      type = scheme['type'].to_s
+      location = scheme['in'].to_s
+      http_scheme = scheme['scheme'].to_s.downcase
+      detected =
+        if type == 'apiKey' && %w[header query].include?(location)
+          { auth_type: location, auth_name: scheme['name'].to_s, auth_prefix: '' }
+        elsif type == 'basic' || (type == 'http' && http_scheme == 'basic')
+          { auth_type: 'header', auth_name: 'Authorization', auth_prefix: 'Basic' }
+        elsif type == 'http' || %w[oauth2 openIdConnect].include?(type)
+          { auth_type: 'header', auth_name: 'Authorization', auth_prefix: 'Bearer' }
+        end
+      detected&.merge(scheme_name: scheme_name.to_s)
+    end
 
     def load_spec
       url = @import.url.to_s
@@ -120,7 +158,8 @@ module N8n
     end
 
     def build_operation(spec, base, path, method, operation, path_item)
-      parameters = Array(path_item['parameters']) + Array(operation['parameters'])
+      parameters = resolve_parameters(spec, Array(path_item['parameters']) + Array(operation['parameters']))
+      auth = auth_needed?(spec, operation)
       query = []
       headers = {}
       parameters.each do |parameter|
@@ -136,9 +175,10 @@ module N8n
         end
       end
 
+      query = apply_auth_query(query) if auth
       url = "#{base}#{path}"
       query.each_with_index do |name, index|
-        url += "#{index.zero? && !url.include?('?') ? '?' : '&'}#{name}={#{name}}"
+        url += "#{index.zero? && !url.include?('?') ? '?' : '&'}#{name}=#{query_parameter_value(name, auth)}"
       end
 
       body = nil
@@ -149,11 +189,15 @@ module N8n
         body = '{data}'
         headers['Content-Type'] = 'application/json'
       end
+      headers = apply_auth_headers(headers) if auth
+      body = apply_auth_body(body) if auth
 
       summary = operation['summary'].presence || operation['description'].presence || "#{method.upcase} #{path}"
       parameter_hints = parameters.filter_map do |parameter|
         next unless parameter.is_a?(Hash)
         next unless parameter['required'] == true
+        # Headers (including auth keys) are fixed in the request template, not asked from the customer.
+        next if parameter['in'] == 'header'
 
         [parameter['name'], parameter['description']].compact.join(': ')
       end
@@ -168,8 +212,71 @@ module N8n
         headers: headers,
         body: body,
         instruction: instruction,
+        header_parameters: parameters.filter_map { |parameter| parameter['name'].to_s if parameter['in'] == 'header' },
         output_instruction: summary.truncate(1000)
       }
+    end
+
+    # Auth is added only to operations that require it: an operation-level `security` overrides the document-level
+    # one (an empty list means public). Documents declaring no security at all keep the admin's auth on every API.
+    def auth_needed?(spec, operation)
+      requirements = operation.key?('security') ? operation['security'] : spec['security']
+      return true if requirements.nil?
+
+      requirements = Array(requirements)
+      requirements.any? && requirements.all? { |item| item.is_a?(Hash) && item.any? }
+    end
+
+    def apply_auth_headers(headers)
+      return headers unless @import.auth_enabled? && @import.auth_type == 'header'
+      return headers if @import.auth_name.blank? || @import.auth_placeholder.blank?
+
+      value = [@import.auth_prefix.to_s.strip, @import.auth_placeholder].compact_blank.join(' ')
+      headers[@import.auth_name] = value
+      headers
+    end
+
+    def apply_auth_query(query)
+      return query unless @import.auth_enabled? && @import.auth_type == 'query'
+      return query if @import.auth_name.blank?
+
+      query << @import.auth_name unless query.include?(@import.auth_name)
+      query
+    end
+
+    def query_parameter_value(name, auth)
+      if auth && @import.auth_enabled? && @import.auth_type == 'query' && name == @import.auth_name &&
+         @import.auth_placeholder.present?
+        @import.auth_placeholder
+      else
+        "{#{name}}"
+      end
+    end
+
+    def apply_auth_body(body)
+      return body unless body.present? && @import.auth_enabled? && @import.auth_type == 'body'
+
+      @import.auth_body_template.presence || body
+    end
+
+    # OpenAPI/Swagger specs often keep shared parameters behind local $refs.
+    # Resolve those references so required phone/header parameters survive import.
+    def resolve_parameters(spec, parameters)
+      parameters.filter_map do |parameter|
+        resolved = resolve_reference(spec, parameter)
+        resolved if resolved.is_a?(Hash)
+      end
+    end
+
+    def resolve_reference(spec, node)
+      ref = node.is_a?(Hash) ? node['$ref'].to_s : ''
+      return node unless ref.start_with?('#/')
+
+      ref.delete_prefix('#/').split('/').reduce(spec) do |memo, key|
+        memo.is_a?(Hash) ? memo[key] : nil
+      end
+    rescue StandardError
+      nil
     end
 
     def operation_name(method, path, operation)
@@ -189,20 +296,55 @@ module N8n
       record = N8nSpokeConfig.find_or_initialize_by(account_id: @account_id, name: name)
       record.assign_attributes(
         description: operation[:description],
-        parameters: {},
+        parameters: parameters_for(operation),
+        required_parameters: parameters_for(operation).keys - ['data'],
         api_template: N8n::SpokeTemplate.build(
           method: operation[:method], url: operation[:url],
           headers: operation[:headers], body: operation[:body]
         ),
         output_template: nil,
-        ai_data_request_instruction: operation[:instruction],
-        ai_output_instruction: operation[:output_instruction],
         is_active: true,
         source: @import.spec_type,
         import_id: @import.id
       )
+      # These three fields are admin-owned after the first import. Re-syncing
+      # refreshes the API description/template but must not discard AI tuning.
+      if record.new_record?
+        record.assign_attributes(
+          ai_intent_instruction: operation[:description],
+          ai_data_request_instruction: operation[:instruction],
+          ai_output_instruction: operation[:output_instruction]
+        )
+      end
+      strip_header_hints(record, operation[:header_parameters]) unless record.new_record?
       record.save!
       record
+    end
+
+    # Older imports listed header parameters (e.g. an API key) in the "Required:" line of the data request
+    # instruction. Remove only those entries and leave the admin's own wording untouched.
+    def strip_header_hints(record, header_names)
+      text = record.ai_data_request_instruction.to_s
+      return if header_names.blank? || text.blank?
+
+      cleaned = text.lines.filter_map do |line|
+        next line unless line.strip.start_with?('Required:')
+
+        kept = line.strip.delete_prefix('Required:').split(/,\s*(?=[A-Za-z0-9_.\-]+:)/).reject do |entry|
+          header_names.include?(entry.strip.split(':').first.to_s.strip)
+        end
+        kept.any? ? "Required: #{kept.map(&:strip).join(', ')}\n" : nil
+      end.join.strip
+      record.ai_data_request_instruction = cleaned if cleaned != text.strip
+    end
+
+    # Header placeholders (including auth headers) stay in Headers only; URL and
+    # body placeholders become parameters that the AI fills in. Global variables
+    # such as the auth token are resolved at runtime, so they are not parameters.
+    def parameters_for(operation)
+      names = N8n::SpokeRequest.placeholders(operation[:url], operation[:body])
+      names -= [@import.auth_global_var_name.to_s]
+      names.index_with { '' }
     end
 
     def unique_name(base)

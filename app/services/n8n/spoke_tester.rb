@@ -26,22 +26,23 @@ module N8n
     end
 
     # Placeholders the tester has to ask for: not a Global Var and not a stored parameter default.
-    def self.input_fields(api_template, parameters, account_id)
+    def self.input_fields(api_template, parameters, account_id, auth_vars: {})
       filled = (parameters || {}).reject { |_, v| v.to_s.strip.empty? }
-      known = global_vars(account_id).keys + filled.keys
+      known = global_vars(account_id).keys + filled.keys + (auth_vars || {}).keys
       N8n::SpokeRequest.placeholders(api_template) - known
     end
 
-    def initialize(account_id:, api_template:, parameters: {}, inputs: {})
+    def initialize(account_id:, api_template:, parameters: {}, inputs: {}, auth_vars: {})
       @account_id = account_id
+      @auth_vars = auth_vars.is_a?(Hash) ? auth_vars : {}
       @api_template = api_template.to_s
       @parameters = parameters.is_a?(Hash) ? parameters : {}
       @inputs = inputs.is_a?(Hash) ? inputs.transform_keys(&:to_s) : {}
     end
 
     def call
-      globals = self.class.global_vars(@account_id)
-      vars = globals.merge(@parameters).merge(@inputs.reject { |_, v| v.to_s.strip.empty? })
+      globals = self.class.global_vars(@account_id).merge(@auth_vars)
+      vars = globals.merge(@parameters).merge(@inputs.reject { |_, v| v.to_s.strip.empty? }).merge(@auth_vars)
       missing = N8n::SpokeRequest.placeholders(@api_template) - vars.keys
       return failure("Missing test input: #{missing.join(', ')}", missing: missing) if missing.any?
 

@@ -12,11 +12,13 @@ module Ai
     AFFIRMATIVE_REGEX = /\b(yes|yeah|yup|sure|please do|go ahead|ya|boleh|baik|setuju)\b/i
     SLASH_CMD_REGEX = %r{^/[A-Za-z0-9_]+(\s|$)}
     CANCEL_REGEX = /\A(no|nope|nah|no thanks|no thank you|not now|cancel|cancelled|canceled|never ?mind|forget it|forget about it|stop|abort|quit|exit|batal|tak|tidak|tak nak|tak perlu|jangan|sudah|cukup|取消|不要|不用|不用了|算了|算了吧|不|否|停止|退出)\z/i
+    CUSTOMER_CONTEXT_KEYS = Ai::CustomerPhone::PLACEHOLDERS
 
     attr_reader :trace, :unanswered
 
     def initialize(account_id:, conversation_id:, inbox_id:, question:, custom_attributes: {}, history: nil, dry_run: false,
-                   pending_spoke: nil, source_message_id: nil, gap_origin: nil, skip_intent: false, extra_context: nil)
+                   pending_spoke: nil, source_message_id: nil, gap_origin: nil, skip_intent: false, extra_context: nil,
+                   customer_phone: nil)
       @account_id = account_id
       @conversation_id = conversation_id
       @inbox_id = inbox_id
@@ -30,7 +32,8 @@ module Ai
       @pending_spoke_override = pending_spoke.presence
       @pending_spoke_after = @pending_spoke_override
       @source_message_id = source_message_id
-      @trace = {}
+      @customer_phone = Ai::CustomerPhone.normalize(customer_phone)
+      @trace = { customer_phone_present: @customer_phone.present? }
       @unanswered = nil
     end
 
@@ -157,7 +160,7 @@ module Ai
       @keyword_intent = hit ? hit['name'] : nil
       @intent_source = hit ? 'keyword' : nil
       @intent_list = intents.map { |i| "- #{i['name']}: #{i['description']}" }.join("\n")
-      @spoke_list = @cfg[:spoke_configs].map { |name, s| "- #{name}: #{s['description']}" }.join("\n")
+      @spoke_list = @cfg[:spoke_configs].map { |name, s| spoke_prompt_entry(name, s) }.join("\n")
       @intent_llm_body = {
         models: intent_models,
         temperature: 0, max_tokens: spoke_limits['maxIntentOutputTokens'], reasoning: { enabled: false }
@@ -397,9 +400,9 @@ module Ai
         return { need_match: false, spoke: all.key?(selected) ? selected : '', pending: '' }
       end
 
-      list = all.map { |n, s| "- #{n}: #{s['description']}" }.join("\n")
+      list = all.map { |n, s| spoke_prompt_entry(n, s) }.join("\n")
       rule_hint = keyword_intent_description.present? ? "\nThe message matched topic \"#{@keyword_intent}\": #{keyword_intent_description}\n" : ''
-      msgs = [{ role: 'system', content: "You route user messages to API tools. Choose by reading each tool description, not its name. Available tools:\n#{list}\n#{rule_hint}If the latest user message clearly asks for something one tool does, answer JSON {\"spoke\":\"<tool name>\"}; otherwise {\"spoke\":\"none\"}. Reply with JSON only." }] +
+      msgs = [{ role: 'system', content: "You route user messages to API tools. Choose by reading each tool's name, description, and AI intent. Available tools:\n#{list}\n#{rule_hint}If the latest user message clearly asks for something one tool does, answer JSON {\"spoke\":\"<tool name>\"}; otherwise {\"spoke\":\"none\"}. Reply with JSON only." }] +
              (@history || []).last(2) + [{ role: 'user', content: @question }]
       rest = (@intent_llm_body || {}).reject { |k, _| k.to_s == 'response_format' }
       { need_match: true, spoke: '', pending: '', match_body: rest.merge(messages: msgs, response_format: { type: 'json_object' }) }
@@ -441,11 +444,12 @@ module Ai
       return { spoke_engine: false } unless sc
 
       tpl = sc['api_template'].to_s
-      global_vars = @cfg[:global_vars] || {}
+      global_vars = (@cfg[:global_vars] || {}).merge(sc['auth_vars'] || {})
       scoped_vars = sc['parameters'] || {}
+      context_vars = customer_context
       needed = []
       tpl.to_s.gsub(/\\([{}])/, '\1').scan(/\{([A-Za-z0-9_]+)\}/).flatten.uniq.each do |m|
-        needed << m unless global_vars.key?(m) || scoped_vars.key?(m)
+        needed << m unless global_vars.key?(m) || scoped_vars.key?(m) || context_vars.key?(m)
       end
       gp = @cfg[:instructions]['global_system_prompt'].to_s
       rest = ((@intent_llm_body || {}).reject { |k, _| k.to_s == 'response_format' }).merge(max_tokens: spoke_limits['maxLlmOutputTokens'])
@@ -495,9 +499,21 @@ module Ai
       { spoke_engine: true, spoke: spoke, action: action, needed: needed, llm_body: llm_body, preset_params: preset_params }
     end
 
+    def spoke_prompt_entry(name, spoke)
+      lines = ["- #{name}"]
+      description = spoke['description'].to_s.strip
+      intent = spoke['ai_intent_instruction'].to_s.strip
+      lines << "  Description: #{description}" if description.present?
+      lines << "  AI intent: #{intent}" if intent.present?
+      lines.join("\n")
+    end
+
     def spoke_extract_prompt(sc, tpl, needed, req_ins, from_conversation: false)
       subject = from_conversation ? 'the conversation' : 'the text'
-      "Extract API call parameters from #{subject}. Service: #{sc['description']}. API template: #{tpl}. " \
+      description = sc['description'].to_s.strip.presence || '(none)'
+      intent = sc['ai_intent_instruction'].to_s.strip.presence || '(none)'
+      "Extract API call parameters from #{subject}. Service name: #{sc['name']}. Description: #{description}. " \
+        "AI intent: #{intent}. API template: #{tpl}. " \
         "Needed parameters: #{needed.join(', ')}. A parameter named data must be a JSON object built from the described fields. " \
         "Field details: #{req_ins} Reply JSON only: {\"params\":{<name>:<value>},\"missing\":[<needed names not provided>],\"ask\":\"short friendly message in the user language asking only for the missing values\"}"
     end
@@ -540,7 +556,9 @@ module Ai
       end
 
       Rails.logger.info("[Ai::HubSpoke] conv=#{@conversation_id} spoke=#{s2[:spoke]} params=#{params.keys.inspect}")
-      vars = (@cfg[:global_vars] || {}).merge(sc['parameters'] || {}).merge(params)
+      scoped_vars = sc['parameters'] || {}
+      context_vars = customer_context.reject { |key, _| scoped_vars.key?(key) }
+      vars = (@cfg[:global_vars] || {}).merge(scoped_vars).merge(params).merge(context_vars).merge(sc['auth_vars'] || {})
       request = N8n::SpokeRequest.build(sc['api_template'], vars)
       limits = spoke_limits
       unavailable = 'Sorry, this service is not available.'
@@ -592,6 +610,14 @@ module Ai
 
     def spoke_limits
       @spoke_limits ||= Ai::SpokeLimits.for(@account_id)
+    end
+
+    # Reserved customer context filled by the WhatsApp contact. It is merged last
+    # so an AI-extracted value cannot replace the real customer's phone number.
+    def customer_context
+      return {} if @customer_phone.blank?
+
+      CUSTOMER_CONTEXT_KEYS.index_with { @customer_phone }
     end
 
 

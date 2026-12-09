@@ -249,6 +249,32 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(config.value).to eq(value.deep_stringify_keys)
   end
 
+  it 'updates the allowed API hosts setting and the SSRF allowlist' do
+    setting = N8nHubConfig.create!(
+      account_id: account.id,
+      config_type: 'setting',
+      name: 'spokeAllowedHosts',
+      default_value: { name: 'spokeAllowedHosts', type: 'setting', value: [] }
+    )
+    sign_in(super_admin, scope: :super_admin)
+    allowed = { name: 'spokeAllowedHosts', type: 'setting', value: ['openapi-test-api'] }
+
+    patch "/super_admin/ai_packages/#{account.id}/hub_configs/#{setting.id}",
+          params: { n8n_hub_config: { value: allowed, default_value: allowed } }, as: :json
+
+    expect(response).to have_http_status(:success)
+    expect(setting.reload.value['value']).to eq(['openapi-test-api'])
+    expect(N8n::SpokeUrlGuard.allowed?('http://openapi-test-api:8080/openapi.json',
+                                       account_id: account.id)).to be(true)
+
+    empty = { name: 'spokeAllowedHosts', type: 'setting', value: [] }
+    patch "/super_admin/ai_packages/#{account.id}/hub_configs/#{setting.id}",
+          params: { n8n_hub_config: { value: empty, default_value: empty } }, as: :json
+
+    expect(N8n::SpokeUrlGuard.allowed?('http://openapi-test-api:8080/openapi.json',
+                                       account_id: account.id)).to be(false)
+  end
+
   it 'serves account quota data through the Super Admin API' do
     sign_in(super_admin, scope: :super_admin)
 

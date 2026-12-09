@@ -15,7 +15,27 @@ class Ai::SpokeVerifyJob < ApplicationJob
   def self.progress(account_id)
     row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: RUN_NAME)
     value = row && (row.value.presence || row.default_value)
-    value.is_a?(Hash) && value['value'].is_a?(Hash) ? value['value'] : { 'state' => 'idle' }
+    return { 'state' => 'idle' } unless value.is_a?(Hash) && value['value'].is_a?(Hash)
+
+    prune_deleted(account_id, value['value'])
+  end
+
+  # Results of spokes deleted since the run, or skipped/failed ones that are verified now (e.g. imported APIs,
+  # which are always verified), must not linger in the panel.
+  def self.prune_deleted(account_id, data)
+    results = data['results']
+    return data unless results.is_a?(Array) && results.any?
+
+    spokes = N8nSpokeConfig.where(account_id: account_id, name: results.pluck('name')).index_by(&:name)
+    kept = results.select do |r|
+      spoke = spokes[r['name']]
+      spoke && !(r['outcome'] != 'passed' && spoke.verified?)
+    end
+    return data if kept.size == results.size
+
+    counts = kept.map { |r| r['outcome'] }.tally
+    data.merge('results' => kept, 'total' => kept.size, 'done' => kept.size, 'passed' => counts['passed'].to_i,
+               'failed' => counts['failed'].to_i, 'skipped' => counts['skipped'].to_i)
   end
 
   def self.running?(account_id)
@@ -47,7 +67,7 @@ class Ai::SpokeVerifyJob < ApplicationJob
   private
 
   def verify_one(spoke, account_id, state)
-    needed = N8n::SpokeTester.input_fields(spoke.api_template, spoke.parameters, account_id)
+    needed = N8n::SpokeTester.input_fields(spoke.api_template, spoke.parameters, account_id, auth_vars: spoke.auth_vars)
     inputs = body_inputs(spoke, needed)
     inputs = inputs.merge(SAMPLE_INPUTS.slice(*(needed - inputs.keys)))
     needed -= inputs.keys
@@ -56,7 +76,7 @@ class Ai::SpokeVerifyJob < ApplicationJob
       record(state, spoke, 'skipped', "Needs test input: #{needed.join(', ')}")
     else
       res = N8n::SpokeTester.new(account_id: account_id, api_template: spoke.api_template, parameters: spoke.parameters,
-                                 inputs: inputs).call
+                                 inputs: inputs, auth_vars: spoke.auth_vars).call
       spoke.mark_verified! if res[:ok]
       state[res[:ok] ? 'passed' : 'failed'] += 1
       record(state, spoke, res[:ok] ? 'passed' : 'failed', res[:ok] ? nil : res[:error])

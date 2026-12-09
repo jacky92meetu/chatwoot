@@ -4,6 +4,7 @@
 #
 #  id                                                    :string(36)       not null, primary key
 #  ai_data_request_instruction                           :text
+#  ai_intent_instruction                                 :text
 #  ai_output_instruction                                 :text
 #  api_template                                          :text             not null
 #  description                                           :text
@@ -11,6 +12,7 @@
 #  name                                                  :string(100)      not null
 #  output_template                                       :text
 #  parameters                                            :jsonb            not null
+#  required_parameters                                   :jsonb            not null
 #  response_template                                     :jsonb
 #  source                                                :string           default("manual"), not null
 #  verified_at                                           :datetime
@@ -56,19 +58,27 @@ class N8nSpokeConfig < ApplicationRecord
     Digest::SHA256.hexdigest([api_template.to_s, parameters.to_json].join('|'))
   end
 
+  # Spokes imported from OpenAPI/Swagger are trusted and never need verification.
   def verified?
+    return true if import_id.present?
+
     verified_at.present? && verified_digest == verification_digest
   end
 
   def usable?
-    is_active && verified?
+    is_active && verified? && (spoke_import.nil? || spoke_import.is_active)
   end
 
   # active: AI can use it, pending: enabled but not (re)verified, disabled: switched off.
   def status
-    return 'disabled' unless is_active
+    return 'disabled' unless is_active && (spoke_import.nil? || spoke_import.is_active)
 
     verified? ? 'active' : 'pending'
+  end
+
+  # Per-import secrets used only when calling this API.
+  def auth_vars
+    spoke_import&.auth_vars || {}
   end
 
   def mark_verified!

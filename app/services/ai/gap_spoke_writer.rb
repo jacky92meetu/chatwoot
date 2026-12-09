@@ -15,7 +15,7 @@ module Ai
       @account_id = query.account_id
       base = query.ai_analysis.to_h['spoke_draft'].to_h
       given = draft.to_h.stringify_keys.compact_blank
-      @draft = base.merge(given.slice('name', 'description', 'url', 'ai_output_instruction'))
+      @draft = base.merge(given.slice('name', 'description', 'url', 'ai_intent_instruction', 'ai_output_instruction'))
     end
 
     def call
@@ -59,9 +59,11 @@ module Ai
     end
 
     def create_spoke!
+      intent = (@draft['ai_intent_instruction'].presence || @draft['description']).to_s.strip.first(DESCRIPTION_MAX)
       N8nSpokeConfig.create!(
         account_id: @account_id, name: unique_name, source: 'manual', is_active: true, parameters: {},
         description: @draft['description'].to_s.strip.first(DESCRIPTION_MAX),
+        ai_intent_instruction: intent,
         api_template: N8n::SpokeTemplate.build(method: 'GET', url: url, headers: { 'Accept' => 'application/json' }),
         ai_output_instruction: @draft['ai_output_instruction'].to_s.strip.first(INSTRUCTION_MAX)
       )

@@ -169,13 +169,17 @@ RSpec.describe 'n8n settings APIs', type: :request do
   end
 
   describe 'spoke configs' do
+    before { allow(N8n::SpokeUrlGuard).to receive(:template_error).and_return(nil) }
+
     let(:payload) do
       {
         n8n_spoke_config: {
           name: 'order_status',
           description: 'Retrieve an order',
           parameters: { order_id: { required: true } },
-          api_template: 'GET {{URL}}/orders/{{order_id}}',
+          ai_intent_instruction: 'Use for order status questions.',
+          api_method: 'GET',
+          api_url: 'https://api.example.com/orders/{order_id}',
           response_template: { status: '{{response.status}}' },
           output_template: 'Status: {{status}}',
           ai_data_request_instruction: 'Collect the order ID.',
@@ -192,7 +196,10 @@ RSpec.describe 'n8n settings APIs', type: :request do
            as: :json
 
       expect(response).to have_http_status(:created)
-      expect(response.parsed_body).to include('name' => 'order_status')
+      expect(response.parsed_body).to include(
+        'name' => 'order_status',
+        'ai_intent_instruction' => 'Use for order status questions.'
+      )
       expect(N8nSpokeConfig.find(response.parsed_body['id']).account_id).to eq(account.id)
     end
   end

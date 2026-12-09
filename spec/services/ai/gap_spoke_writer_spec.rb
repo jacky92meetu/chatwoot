@@ -19,6 +19,7 @@ RSpec.describe Ai::GapSpokeWriter do
 
     spoke = N8nSpokeConfig.find_by(account_id: account.id, name: 'gap_test_jobs')
     expect(N8n::SpokeTemplate.parse(spoke.api_template)[:url]).to eq('https://example.com/jobs.json?limit={limit}')
+    expect(spoke.ai_intent_instruction).to eq('List jobs')
     expect(spoke.ai_output_instruction).to eq('List max 10 jobs, one per line.')
     expect(record.reload).to have_attributes(fix_status: 'approved', fix_approved_by_id: user.id)
   end

@@ -4,7 +4,8 @@ module Ai
   class HubPlayground
     HISTORY_LIMIT = 20
 
-    def initialize(account:, message:, history: [], pending_spoke: nil, pending_handoff: false, log_gaps: true, skip_intent: false, extra_context: nil, limited: true)
+    def initialize(account:, message:, history: [], pending_spoke: nil, pending_handoff: false, log_gaps: true,
+                   skip_intent: false, extra_context: nil, limited: true, customer_phone: nil)
       @account = account
       @message = message.to_s.strip
       @history = history
@@ -14,6 +15,7 @@ module Ai
       @skip_intent = skip_intent
       @extra_context = extra_context
       @limited = limited
+      @customer_phone = CustomerPhone.normalize(customer_phone)
     end
 
     def call
@@ -49,7 +51,8 @@ module Ai
         gap_origin: @log_gaps ? 'playground' : nil,
         pending_spoke: @pending_spoke,
         skip_intent: @skip_intent,
-        extra_context: @extra_context
+        extra_context: @extra_context,
+        customer_phone: @customer_phone
       )
       result = router.call
       trace = (router.trace || {}).symbolize_keys

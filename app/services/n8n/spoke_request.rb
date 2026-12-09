@@ -77,11 +77,15 @@ module N8n
       http.use_ssl = uri.scheme == 'https'
       http.open_timeout = open_timeout
       http.read_timeout = read_timeout
-      http_request = if request[:method].to_s.upcase == 'POST'
-                       Net::HTTP::Post.new(uri.request_uri, request[:headers])
-                     else
-                       Net::HTTP::Get.new(uri.request_uri, request[:headers])
-                     end
+      request_class = {
+        'GET' => Net::HTTP::Get,
+        'POST' => Net::HTTP::Post,
+        'PUT' => Net::HTTP::Put,
+        'PATCH' => Net::HTTP::Patch,
+        'DELETE' => Net::HTTP::Delete,
+        'HEAD' => Net::HTTP::Head
+      }.fetch(request[:method].to_s.upcase, Net::HTTP::Get)
+      http_request = request_class.new(uri.request_uri, request[:headers])
       http_request.body = request[:body] if request[:body] && http_request.request_body_permitted?
       read(http, http_request, max_bytes, started)
     rescue StandardError => e
