@@ -47,7 +47,7 @@ module Ai
         cast(field, package_value) == cast(field, account_value)
       end
 
-      SECTION_TITLES = { 'intent' => 'Intent (routing)', 'chat' => 'Chat (answers)', 'embedding' => 'Embedding & RAG search',
+      SECTION_TITLES = { 'intent' => 'Intent (routing)', 'rerank' => 'API reranker', 'chat' => 'Chat (answers)', 'embedding' => 'Embedding & RAG search',
                          'gap' => 'Knowledge gap models' }.freeze
       SECTION_ORDER = %w[provider base_url api_key routing model deep_model top_k].freeze
       SHORT_LABELS = { 'provider' => 'Provider', 'base_url' => 'Base URL (custom / OpenAI-compatible)', 'api_key' => 'API key',
@@ -79,7 +79,7 @@ module Ai
       private
 
       def build_fields
-        limit_fields + daily_fields + reindex_fields + spoke_limit_fields + model_fields + gap_fields + toggle_fields
+        limit_fields + daily_fields + reindex_fields + spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + toggle_fields
       end
 
       def field(key, group, label, type, default, reader:, writer:, **extra)
@@ -140,10 +140,24 @@ module Ai
         end
       end
 
+      def spoke_routing_fields
+        labels = { 'enabled' => 'Embedding pre-filter + small-LLM pick enabled', 'rerank' => 'Reranker enabled (needs pre-filter)',
+                   'candidates' => 'Embedding candidates (2-30)', 'topK' => 'Candidates sent to the AI (1-10)',
+                   'directScore' => 'Direct route score (50-100)', 'directMargin' => 'Direct route margin (0-100)' }
+        labels.map do |key, label|
+          type = Ai::SpokeRouting::BOOLEANS.include?(key) ? :bool : :int
+          field("spoke_routing.#{key}", 'API spoke routing', label, type, Ai::SpokeRouting::DEFAULTS[key],
+                reader: ->(id) { Ai::SpokeRouting.for(id)[key] },
+                writer: ->(id, v) { Ai::SpokeRouting.update!(id, key => v) })
+        end
+      end
+
       def model_fields
         role_fields + [
           model_field('model.intent.model', 'Intent model (blank = default)', false,
                       ->(id) { role_entry(id, 'intent')[:model] }, ->(id, v) { write_role(id, 'intent', 'model' => v) }),
+          model_field('model.rerank.model', 'API reranker model (blank = default)', false,
+                      ->(id) { role_entry(id, 'rerank')[:model] }, ->(id, v) { write_role(id, 'rerank', 'model' => v) }),
           model_field('model.chat.model', 'Chat (answer) model (blank = leave as is)', true,
                       ->(id) { rag_engine(id)['chatModel'].to_s }, ->(id, v) { write_engine(id, 'chatModel' => v) }),
           model_field('model.embedding.model', 'Embedding model (blank = leave as is)', true,

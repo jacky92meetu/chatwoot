@@ -7,6 +7,8 @@ import { useAlert } from 'dashboard/composables';
 
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 import SettingsLayout from '../SettingsLayout.vue';
+import Icon from 'dashboard/components-next/icon/Icon.vue';
+import Input from 'dashboard/components-next/input/Input.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 import {
   BaseTable,
@@ -65,13 +67,14 @@ const searchQuery = ref('');
 const configTypeFilter = ref('all');
 const spokeSourceFilter = ref('all');
 const spokeImportFilter = ref('all');
-const spokeStatusFilter = ref('all');
+const spokeStatusFilter = ref('active');
 const testingId = ref(null);
 const togglingId = ref(null);
 const selectedRecord = ref(null);
 const recordToDelete = ref(null);
 const showForm = ref(false);
 const importPanel = ref(null);
+const quotaPanel = ref(null);
 const showDeleteConfirmation = ref(false);
 
 const isHubConfigs = computed(() => resourceKey.value === 'hubConfigs');
@@ -177,11 +180,12 @@ const apiErrorMessage = error => {
   return data?.message || data?.error || t('N8N_SETTINGS.API.ERROR');
 };
 
-const fetchRecords = async () => {
-  isLoading.value = true;
+const fetchRecords = async ({ silent = false } = {}) => {
+  if (!silent) isLoading.value = true;
   try {
     const response = await resourceConfig.value.api.get();
     records.value = response.data;
+    if (isSpokeConfigs.value) quotaPanel.value?.refresh();
   } catch (error) {
     useAlert(apiErrorMessage(error));
   } finally {
@@ -289,10 +293,16 @@ const toggleRecord = async (record, column) => {
   const config = resourceConfig.value;
   togglingId.value = record.id;
   try {
-    await config.api.update(record.id, {
+    const { data } = await config.api.update(record.id, {
       [config.paramKey]: { [key]: !record[key] },
     });
-    await fetchRecords();
+    const index = records.value.findIndex(item => item.id === record.id);
+    if (index !== -1) {
+      records.value[index] =
+        data && typeof data === 'object' && data.id
+          ? { ...records.value[index], ...data }
+          : { ...records.value[index], [key]: !record[key] };
+    }
   } catch (error) {
     useAlert(apiErrorMessage(error));
   } finally {
@@ -312,9 +322,7 @@ const closeDeleteConfirmation = () => {
 const deleteRecord = async () => {
   try {
     await resourceConfig.value.api.delete(recordToDelete.value.id);
-    records.value = records.value.filter(
-      record => record.id !== recordToDelete.value.id
-    );
+    await fetchRecords({ silent: true });
     useAlert(t('N8N_SETTINGS.API.DELETE_SUCCESS'));
   } catch (error) {
     useAlert(apiErrorMessage(error));
@@ -412,7 +420,7 @@ onMounted(fetchRecords);
         v-model:search-query="searchQuery"
         :title="t(resourceConfig.title)"
         :description="t(resourceConfig.description)"
-        :search-placeholder="t('N8N_SETTINGS.SEARCH')"
+        :search-placeholder="isSpokeConfigs ? '' : t('N8N_SETTINGS.SEARCH')"
       >
         <template #count>
           <span class="text-body-main text-n-slate-11">
@@ -447,6 +455,7 @@ onMounted(fetchRecords);
       <SpokeAllowedHostsPanel v-if="isHubConfigs" @saved="fetchRecords" />
       <QuotaPanel
         v-if="isSpokeConfigs"
+        ref="quotaPanel"
         :keys="['spokes', 'spoke_imports']"
         show-describe
       />
@@ -484,6 +493,20 @@ onMounted(fetchRecords);
         v-if="isSpokeConfigs"
         class="grid grid-cols-1 gap-3 p-4 mb-4 border sm:grid-cols-2 rounded-xl border-n-weak"
       >
+        <Input
+          v-model="searchQuery"
+          :placeholder="t('N8N_SETTINGS.SEARCH')"
+          class="group min-w-0 sm:col-span-2 [&>input]:ltr:!pl-8 [&>input]:rtl:!pr-8"
+          size="sm"
+          type="search"
+        >
+          <template #prefix>
+            <Icon
+              icon="i-lucide-search"
+              class="absolute top-1/2 -translate-y-1/2 text-n-slate-11 group-focus-within:text-n-brand size-3.5 ltr:left-2.5 rtl:right-2.5"
+            />
+          </template>
+        </Input>
         <label class="flex flex-col min-w-0 gap-1 text-xs text-n-slate-11">
           {{ t('N8N_SETTINGS.FIELDS.SOURCE') }}
           <div class="relative">
@@ -565,12 +588,12 @@ onMounted(fetchRecords);
       <SpokeVerifyPanel
         v-if="isSpokeConfigs"
         :pending-count="pendingSpokeCount"
-        @changed="fetchRecords"
+        @changed="fetchRecords({ silent: true })"
       />
       <SpokeImportPanel
         v-if="isSpokeConfigs"
         ref="importPanel"
-        @changed="fetchRecords"
+        @changed="fetchRecords({ silent: true })"
       />
 
       <RagIndexPanel

@@ -64,6 +64,26 @@ RSpec.describe N8n::OpenapiImporter do
     end
   end
 
+  it 'preserves an admin destructive flag on re-sync' do
+    spoke = importer.send(:upsert_operation, operation_data.merge(destructive: true))
+    expect(spoke.is_destructive).to be(true)
+
+    importer.send(:upsert_operation, operation_data.merge(destructive: false))
+    expect(spoke.reload.is_destructive).to be(true)
+  end
+
+  it 'honors the x-destructive extension on non-DELETE operations' do
+    result = importer.send(:build_operation, spec, 'https://api.test', '/items/{id}/remove', 'post', operation.merge('x-destructive' => true), path_item)
+
+    expect(result[:destructive]).to be(true)
+  end
+
+  it 'marks DELETE operations as destructive' do
+    result = importer.send(:build_operation, spec, 'https://api.test', '/items/{id}', 'delete', operation, path_item)
+
+    expect(result[:destructive]).to be(true)
+  end
+
   it 'resolves local parameter references into the generated spoke template' do
     result = importer.send(:build_operation, spec, 'https://api.test', '/items', 'get', operation, path_item)
 
@@ -139,7 +159,7 @@ RSpec.describe N8n::OpenapiImporter do
     expect(result[:instruction]).to include('Required: name')
   end
 
-  it 'keeps header placeholders out of parameters and reactivates the import on sync' do
+  it 'keeps header placeholders out of parameters and leaves the import status unchanged on sync' do
     import.update!(is_active: false)
     spoke = importer.send(:upsert_operation, operation_data.merge(
                                               url: 'https://api.test/items?phone_number={phone_number}',
@@ -150,7 +170,15 @@ RSpec.describe N8n::OpenapiImporter do
     expect(N8n::SpokeTemplate.parse(spoke.api_template)[:headers]).to include('X_API_KEY' => '{X_API_KEY}')
     allow(importer).to receive_messages(load_spec: {}, parse_operations: [operation_data])
     importer.sync!
-    expect(import.reload.is_active).to be(true)
+    expect(import.reload.is_active).to be(false)
+  end
+
+  it 'keeps the status of existing APIs on sync and activates new ones' do
+    spoke = importer.send(:upsert_operation, operation_data)
+    expect(spoke.is_active).to be(true)
+
+    spoke.update!(is_active: false)
+    expect(importer.send(:upsert_operation, operation_data).reload.is_active).to be(false)
   end
 
   it 'seeds AI instructions on creation and keeps admin edits on later syncs' do

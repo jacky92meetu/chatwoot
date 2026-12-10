@@ -497,7 +497,8 @@
         "intent": "Keyword rules / tool routing",
         "chat": "Answer (chat)",
         "embedding": "Embedding",
-        "gap": "Knowledge gap analysis"
+        "gap": "Knowledge gap analysis",
+        "rerank": "API reranker"
       },
       "PROVIDER": "Provider",
       "PROVIDERS": {
@@ -548,6 +549,19 @@
     "SPOKE_SETTINGS": {
       "TITLE": "Spoke / API settings",
       "DESCRIPTION": "Limits and AI options for API spokes."
+    },
+    "SPOKE_ROUTING": {
+      "TITLE": "API routing (faster tool matching)",
+      "DESCRIPTION": "Narrows the API tools before the AI chooses one: customer messages are matched to each API's intent with embeddings, then optionally reranked. Fewer tools are sent to the AI, which is faster and cheaper.",
+      "ENABLED": "Pre-filter APIs with embeddings",
+      "RERANK": "Rerank the best matches (uses the API reranker model)",
+      "CANDIDATES": "Candidates to rerank",
+      "TOP_K": "APIs kept for the AI",
+      "DIRECT_SCORE": "Skip the AI when the top score is at least (%)",
+      "DIRECT_MARGIN": "…and it leads the runner-up by at least (%)",
+      "SAVE": "Save API routing",
+      "SAVED": "API routing saved.",
+      "HINT": "Off by default. The reranker needs the pre-filter. If anything fails, the AI falls back to choosing from all active APIs. The reranker model and key are set under Model providers."
     },
     "SPOKE_LIMITS": {
       "TITLE": "API data limits",
@@ -829,12 +843,15 @@
       "ROUTE": "Route",
       "SOURCE": "Source",
       "SPOKE": "API spoke",
+      "SPOKE_ROUTING": "Spoke routing",
       "HANDOFF": "Handoff",
       "LATENCY": "Latency",
       "SEPARATOR": ":",
       "MS": "{value} ms",
       "CUSTOMER_PHONE": "Customer phone (optional)",
-      "CUSTOMER_PHONE_HINT": "Used only for testing spokes that need the WhatsApp customer number. Defaults to the test number +60123456789 when empty.",
+      "CUSTOMER_PHONE_HINT": "A random test number is generated for this session. Use New number or Clear chat for a fresh one; edit it to test a known number.",
+      "CUSTOMER_PHONE_PRESENT": "Customer phone provided",
+      "NEW_PHONE": "New number",
       "RAG_SOURCES": "Knowledge sources",
       "KEYWORD_RAG_NOTE": "A keyword rule matched, so the rule description guides the knowledge search and the answer. If the answer is wrong or missing, make sure the rule description matches the topic of its keywords, or enable an API spoke for it.",
       "YES": "Yes",
@@ -880,16 +897,17 @@
         "BADGE_DISABLED": "Disabled"
       },
       "AI": {
-        "NO_REQUEST": "AI data request instruction left empty: this API needs no values from the customer (the URL, headers and body have no placeholders).",
-        "GENERATE": "Generate with AI",
+        "NO_REQUEST": "AI data request instruction left empty: this API needs no values from the customer.",
+        "GENERATE": "Generate all AI instructions",
         "GENERATING": "Generating...",
-        "HINT": "Uses the API description, request body, parameters and (if verified) the API response to draft the AI intent instruction, data request instruction and output instruction in one AI call. Nothing is saved until you click Save.",
+        "HINT": "Drafts the routing intent, missing-value question and reply instruction from the API details and verified response. Nothing is saved until you click Save.",
         "USED": "Generations used in the last 24 hours: {used} of {limit}",
         "USED_UNLIMITED": "Generations used in the last 24 hours: {used} (no daily limit)",
         "NEED_VERIFY": "Not verified yet: the output instruction is drafted from the API details only. Run Verify this API for a more accurate result.",
         "LIMIT_REACHED": "Daily limit reached ({limit} generations). Try again tomorrow.",
         "REVIEW": "Draft filled in. Please review and edit before saving.",
-        "CONFIRM": "This will replace the current AI intent instruction and instructions with an AI draft. Continue?"
+        "TOO_LONG": "Keep this under {limit} characters.",
+        "CONFIRM": "This will replace the current AI intent, data request and output instructions with an AI draft. Continue?"
       },
       "TEST": {
         "TITLE": "Verify this API",
@@ -921,6 +939,10 @@
       "TITLE": "OpenAPI / Swagger imports",
       "DESCRIPTION": "Add or edit a public OpenAPI or Swagger URL, configure an optional API token, then sync to create or update API spokes.",
       "ADD": "Add import URL",
+      "AUTO_DESCRIBE": "Generate with AI after import (replaces the AI instructions of all active APIs in this import)",
+      "AI_PROGRESS": "Generating AI instructions: {done}/{total}. Add, edit and sync are locked until it finishes.",
+      "AI_DONE": "AI instructions generated for {count} APIs ({failed} failed).",
+      "AI_LOCKED": "AI generation is still running. Please wait until it finishes.",
       "EDIT": "Edit import URL",
       "UPDATE": "Save changes",
       "URL": "Specification URL",
@@ -1080,6 +1102,7 @@
       "EFFECTIVE_VALUE": "Effective value",
       "SECRET": "Secret",
       "IS_ACTIVE": "Active",
+      "IS_DESTRUCTIVE": "Requires confirmation",
       "STATUS": "Status",
       "PARAMETERS": "Parameters",
       "INDEXED_PAGES": "Indexed pages",
@@ -1090,9 +1113,9 @@
       "SOURCE": "Source",
       "RESPONSE_TEMPLATE": "Response template",
       "OUTPUT_TEMPLATE": "Output template",
-      "AI_INTENT_INSTRUCTION": "AI intent instruction",
-      "AI_DATA_REQUEST_INSTRUCTION": "AI data request instruction",
-      "AI_OUTPUT_INSTRUCTION": "AI output instruction",
+      "AI_INTENT_INSTRUCTION": "When to use this API (AI intent)",
+      "AI_DATA_REQUEST_INSTRUCTION": "What to ask the customer (AI data request)",
+      "AI_OUTPUT_INSTRUCTION": "How to reply to the customer (AI output)",
       "ACTIONS": "Action"
     },
     "HINTS": {
@@ -1102,17 +1125,18 @@
       "REQUIRED_JSON": "Enter valid non-null JSON. Strings must be enclosed in double quotes.",
       "FREE_VALUE": "Enter plain text or JSON. Plain strings do not need double quotes.",
       "VARIABLE_NAME": "Use letters, numbers, and underscores; the first character must be a letter or underscore.",
+      "IS_DESTRUCTIVE": "Ask the customer to confirm before calling this API. Use for delete, remove, or destructive operations.",
       "SECRET": "Marks this value as sensitive in the list. It does not encrypt the database value.",
       "SPOKE_NAME": "Internal name used to match this API to a keyword rule, for example contact_lookup.",
       "SPOKE_DESCRIPTION": "API description from the OpenAPI/Swagger document. Import sync may update this field.",
-      "SPOKE_AI_INTENT": "Tell the AI router when to use this API. Import sync keeps this instruction after the first import.",
+      "SPOKE_AI_INTENT": "One sentence starting with \"Use when\". Describe the customer request that should use this API; do not repeat technical API details. Import sync keeps this instruction after the first import.",
       "API_URL": "Full URL with {parameter} placeholders, for example https://api.example.com/items/{id}.",
       "SPOKE_HEADERS": "Optional headers. Values may use {parameter} placeholders.",
       "API_BODY": "Optional request body with {parameter} placeholders, for example an id field using the id placeholder.",
       "SPOKE_PARAMETERS": "Parameters found in the URL and body appear below (headers are managed in the Headers section). Leave a value blank to have the AI ask for it; enter a value to use a fixed value. Tick Required for parameters the API cannot work without.",
-      "AI_DATA_REQUEST": "Tell the AI what to ask when a parameter is missing. Keep it to one short question.",
+      "AI_DATA_REQUEST": "One short instruction for missing required values. Leave empty when the API needs nothing from the customer.",
       "OUTPUT_TEMPLATE": "Optional template for the API response, using dotted paths such as data.name between braces.",
-      "AI_OUTPUT": "Optional instruction for how the AI should phrase the API result."
+      "AI_OUTPUT": "Two to four short sentences describing what to include in the reply, using only fields present in the verified response; state what to do when no data is found and reply in the customer's language."
     },
     "FORM": {
       "ADD_TITLE": "Add {resource}",

@@ -32,6 +32,13 @@ module Ai
       post('/embeddings', { model: model, input: input })
     end
 
+    # => [{ index:, score: }] best first; index points into `documents`.
+    def rerank(model, query, documents, top_n: nil)
+      body = { model: model, query: query, documents: documents }
+      body[:top_n] = top_n if top_n
+      Array(post('/rerank', body)['results']).map { |r| { index: r['index'].to_i, score: r['relevance_score'].to_f } }
+    end
+
     private
 
     def post(path, body)
@@ -53,7 +60,7 @@ module Ai
     end
 
     def apply_routing(path, body)
-      return body if @routing.blank? || @routing == 'default'
+      return body if @routing.blank? || @routing == 'default' || path.include?('rerank')
 
       if ROUTING_SUFFIXES.include?(@routing)
         body = body.merge(model: with_variant(body[:model])) if body[:model].present?
@@ -75,9 +82,9 @@ module Ai
       tracker = Ai::LlmCallTracker.current
       tracker&.add(usage['cost'])
       N8nAiLlmUsage.create!(
-        account_id: @account_id, role: @role, source: tracker&.source, kind: path.include?('embedding') ? 'embeddings' : 'chat',
+        account_id: @account_id, role: @role, source: tracker&.source, kind: usage_kind(path),
         model: (data['model'].presence || body[:model] || body['model']).to_s.presence,
-        input_tokens: usage['prompt_tokens'].to_i, output_tokens: usage['completion_tokens'].to_i,
+        input_tokens: (usage['prompt_tokens'] || usage['total_tokens']).to_i, output_tokens: usage['completion_tokens'].to_i,
         cached_tokens: usage.dig('prompt_tokens_details', 'cached_tokens').to_i,
         reasoning_tokens: usage.dig('completion_tokens_details', 'reasoning_tokens').to_i,
         cost_usd: usage['cost'], created_at: Time.current
@@ -86,12 +93,18 @@ module Ai
       Rails.logger.warn("[Ai::LLM] usage not recorded: #{e.message}")
     end
 
+    def usage_kind(path)
+      return 'rerank' if path.include?('rerank')
+
+      path.include?('embedding') ? 'embeddings' : 'chat'
+    end
+
     # Logs model + token/cost usage when the account's is_debug setting is enabled.
     def log_usage(path, body, data)
       usage = data['usage'] || {}
       requested = body[:model] || body['model'] || Array(body[:models] || body['models']).join(',')
       used = data['model'].presence || requested
-      kind = path.include?('embedding') ? 'embeddings' : 'chat'
+      kind = usage_kind(path)
       parts = ['[Ai::LLM]', "account=#{@account_id}", "kind=#{kind}", "requested=#{requested}", "used=#{used}"]
       parts << "in=#{usage['prompt_tokens']}" if usage.key?('prompt_tokens')
       parts << "out=#{usage['completion_tokens']}" if usage.key?('completion_tokens')

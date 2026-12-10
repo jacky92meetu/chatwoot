@@ -19,6 +19,14 @@ RSpec.describe Ai::ModelProviders do
     expect(payload.to_json).not_to include('sk-secret')
   end
 
+  it 'offers an API reranker role that defaults to cohere/rerank-5-fast and accepts a model override' do
+    expect(described_class.payload(account.id)[:roles]['rerank']).to include(model: '', default_model: 'cohere/rerank-5-fast')
+
+    described_class.update!(account.id, roles: { 'rerank' => { 'provider' => 'openrouter', 'model' => 'cohere/rerank-5-pro' } })
+
+    expect(described_class.payload(account.id)[:roles]['rerank'][:model]).to eq('cohere/rerank-5-pro')
+  end
+
   it 'keeps the saved key when none is sent and removes it on request' do
     described_class.update!(account.id, roles: openai_roles)
     described_class.update!(account.id, roles: { 'embedding' => { 'provider' => 'openai', 'base_url' => '' } })

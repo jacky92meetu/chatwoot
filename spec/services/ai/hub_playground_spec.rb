@@ -26,4 +26,10 @@ RSpec.describe Ai::HubPlayground do
 
     expect(Ai::HubRouter).to have_received(:new).with(hash_including(customer_phone: '+60123456789'))
   end
+
+  it 'passes the playground session id through to the router' do
+    described_class.new(account: account, message: 'check my order', session_id: 'session-123', limited: false).call
+
+    expect(Ai::HubRouter).to have_received(:new).with(hash_including(session_id: 'session-123'))
+  end
 end

@@ -36,7 +36,7 @@ module N8n
           sep = header.index(':')
           request[:headers][header[0...sep].strip] = header[(sep + 1)..].to_s.strip if sep&.positive?
         elsif %w[-d --data --data-raw --data-binary].include?(token)
-          request[:body] = substitute(tokens[i + 1], vars, url: false)
+          request[:body] = substitute_body(tokens[i + 1], vars)
           i += 1
         elsif !token.start_with?('-')
           request[:url] = substitute(token, vars, url: true)
@@ -52,6 +52,32 @@ module N8n
         request[:headers]['Content-Type'] = 'application/json'
       end
       request
+    end
+
+    UNSET = '__spoke_unset__'.freeze
+
+    # Fills a JSON body and drops members whose placeholder has no value, so optional fields the customer never gave
+    # are omitted instead of being sent as a literal "{price}" (which is invalid JSON for numbers and booleans).
+    def self.substitute_body(text, vars)
+      filled = substitute(text, vars, url: false)
+      return filled if placeholders(text).all? { |key| key == 'data' || vars[key].to_s.strip.present? }
+
+      marked = text.gsub(PLACEHOLDER) do
+        key = Regexp.last_match(1)
+        vars[key].to_s.strip.present? || key == 'data' ? Regexp.last_match(0) : UNSET
+      end
+      parsed = JSON.parse(substitute(marked.gsub(/(?<!")#{UNSET}(?!")/, "\"#{UNSET}\""), vars, url: false))
+      JSON.generate(drop_unset(parsed))
+    rescue JSON::ParserError
+      filled
+    end
+
+    def self.drop_unset(value)
+      case value
+      when Hash then value.reject { |_, v| v == UNSET }.transform_values { |v| drop_unset(v) }
+      when Array then value.reject { |v| v == UNSET }.map { |v| drop_unset(v) }
+      else value
+      end
     end
 
     def self.substitute(text, vars, url:)

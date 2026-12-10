@@ -3,10 +3,13 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { useCountdown } from 'dashboard/composables/useCountdown';
+import { useEmitter } from 'dashboard/composables/emitter';
+import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
 import {
   n8nReindexScheduleAPI,
   n8nReindexCooldownAPI,
 } from 'dashboard/api/n8nSettings';
+import { AI_USAGE_CHANGED } from './usageEvents';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const { t } = useI18n();
@@ -20,7 +23,6 @@ const isLoading = ref(false);
 const isSaving = ref(false);
 
 const dailySeconds = computed(() => daily.value.seconds_until_available || 0);
-const dailyCountdown = useCountdown(dailySeconds, () => load());
 
 const apiError = error =>
   error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR');
@@ -30,9 +32,14 @@ const applySchedule = data => {
   options.value = data.options;
 };
 
-const load = async () => {
-  isLoading.value = true;
+const load = async ({ usageOnly = false } = {}) => {
+  if (!usageOnly) isLoading.value = true;
   try {
+    if (usageOnly) {
+      const cooldownResponse = await n8nReindexCooldownAPI.getSettings();
+      daily.value = cooldownResponse.data.reindex_daily || {};
+      return;
+    }
     const [scheduleResponse, cooldownResponse] = await Promise.all([
       n8nReindexScheduleAPI.getSettings(),
       n8nReindexCooldownAPI.getSettings(),
@@ -42,11 +49,15 @@ const load = async () => {
     maxRuns.value = cooldownResponse.data.reindex_max_runs_per_day;
     daily.value = cooldownResponse.data.reindex_daily || {};
   } catch (error) {
-    useAlert(apiError(error));
+    if (!usageOnly) useAlert(apiError(error));
   } finally {
-    isLoading.value = false;
+    if (!usageOnly) isLoading.value = false;
   }
 };
+
+const dailyCountdown = useCountdown(dailySeconds, () =>
+  load({ usageOnly: true })
+);
 
 const save = async () => {
   isSaving.value = true;
@@ -72,7 +83,14 @@ const save = async () => {
   }
 };
 
-onMounted(load);
+const refreshUsage = () => load({ usageOnly: true });
+const { startRefetching } = useLiveRefresh(refreshUsage, 15000);
+useEmitter(AI_USAGE_CHANGED, refreshUsage);
+
+onMounted(() => {
+  load();
+  startRefetching();
+});
 </script>
 
 <template>

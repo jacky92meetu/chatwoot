@@ -96,6 +96,8 @@
                     <div>Gap analysis: <%= usd.call(r.gap_cost) %></div>
                     <div>AI playground: <%= usd.call(r.playground_cost) %> (<%= r.playground_runs %> replies)</div>
                     <div>Spoke AI generate: <%= usd.call(r.spoke_cost) %> (<%= r.spoke_runs %> runs<%= r.spoke_models.any? ? ", model: #{r.spoke_models.join(', ')}" : '' %>)</div>
+                    <% routing = Ai::SpokeRouting.for(r.account_id) %>
+                    <div>Spoke routing: <%= routing['enabled'] ? (routing['rerank'] ? 'pre-filter + reranker' : 'pre-filter') : 'off' %></div>
                     <div>Total: <%= usd.call(r.total_cost) %></div>
                   </div>
                   <div><b>Usage</b>

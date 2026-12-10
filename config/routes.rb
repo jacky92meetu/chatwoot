@@ -342,6 +342,7 @@ Rails.application.routes.draw do
           end
           resources :n8n_spoke_imports, only: [:index, :create, :update, :destroy] do
             collection { post :preview }
+            collection { get :describe_progress }
             member { post :sync }
           end
           resource :n8n_ai_playground, only: [:create], controller: 'n8n_ai_playground'
@@ -832,6 +833,8 @@ Rails.application.routes.draw do
         patch :playground_limit, on: :member, action: :update_playground_limit
         get :spoke_limits, on: :member
         patch :spoke_limits, on: :member, action: :update_spoke_limits
+        get :spoke_routing, on: :member
+        patch :spoke_routing, on: :member, action: :update_spoke_routing
         get :reindex_cooldown, on: :member
         patch :reindex_cooldown, on: :member, action: :update_reindex_cooldown
         get :model_providers, on: :member

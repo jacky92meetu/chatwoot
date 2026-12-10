@@ -117,7 +117,7 @@ const helpURL = getHelpUrlForFeature(props.featureName);
       </Input>
     </div>
     <div
-      class="flex items-center gap-3 shrink-0"
+      class="flex items-center gap-3 shrink-0 ltr:ml-auto rtl:mr-auto"
       :class="{ 'flex-row-reverse sm:flex-row': !slots.tabs }"
     >
       <slot name="count" />

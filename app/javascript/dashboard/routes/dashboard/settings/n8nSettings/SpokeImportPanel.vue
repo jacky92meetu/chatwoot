@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { n8nSpokeImportsAPI } from 'dashboard/api/n8nSettings';
@@ -7,6 +7,7 @@ import Button from 'dashboard/components-next/button/Button.vue';
 import Input from 'dashboard/components-next/input/Input.vue';
 import Switch from 'dashboard/components-next/switch/Switch.vue';
 import TextArea from 'dashboard/components-next/textarea/TextArea.vue';
+import { notifyAiUsageChanged } from './usageEvents';
 
 const emit = defineEmits(['changed']);
 const { t } = useI18n();
@@ -22,6 +23,7 @@ const form = reactive({
   url: '',
   spec_type: 'openapi',
   is_active: true,
+  auto_describe: false,
   auth_type: 'none',
   auth_name: '',
   auth_prefix: '',
@@ -61,8 +63,66 @@ const statusLabel = status =>
     disabled: 'N8N_SETTINGS.IMPORTS.STATUS.DISABLED',
   })[status] || 'N8N_SETTINGS.IMPORTS.STATUS.PENDING';
 
-const load = async () => {
-  isLoading.value = true;
+const describeProgress = ref(null);
+const isDescribing = computed(() => describeProgress.value?.locked === true);
+const describeLabel = computed(() =>
+  t('N8N_SETTINGS.IMPORTS.AI_PROGRESS', {
+    done: describeProgress.value?.done || 0,
+    total: describeProgress.value?.total || 0,
+  })
+);
+let pollTimer = null;
+let unmounted = false;
+let lastDescribeDone = null;
+
+const wait = ms =>
+  new Promise(resolve => {
+    pollTimer = setTimeout(resolve, ms);
+  });
+
+const fetchDescribeProgress = async () => {
+  try {
+    const { data } = await n8nSpokeImportsAPI.describeProgress();
+    if (data?.done !== lastDescribeDone) {
+      lastDescribeDone = data?.done;
+      notifyAiUsageChanged();
+    }
+    describeProgress.value = data;
+  } catch (error) {
+    describeProgress.value = null;
+  }
+  return describeProgress.value;
+};
+
+// Polls the queued "Generate with AI" run until it ends; add/edit/sync stay locked meanwhile.
+const waitForDescribe = async () => {
+  let progress = await fetchDescribeProgress();
+  while (progress?.locked && !unmounted) {
+    // eslint-disable-next-line no-await-in-loop
+    await wait(2000);
+    // eslint-disable-next-line no-await-in-loop
+    progress = await fetchDescribeProgress();
+  }
+  if (unmounted || !progress) return;
+  if (progress.state === 'finished') {
+    useAlert(
+      t('N8N_SETTINGS.IMPORTS.AI_DONE', {
+        count: (progress.done || 0) - (progress.failed || 0),
+        failed: progress.failed || 0,
+      })
+    );
+  } else if (progress.state === 'stopped' || progress.state === 'failed') {
+    useAlert(progress.error || t('N8N_SETTINGS.API.ERROR'));
+  }
+};
+
+onBeforeUnmount(() => {
+  unmounted = true;
+  clearTimeout(pollTimer);
+});
+
+const load = async ({ silent = false } = {}) => {
+  if (!silent) isLoading.value = true;
   try {
     const { data } = await n8nSpokeImportsAPI.get();
     rows.value = data || [];
@@ -78,6 +138,7 @@ const resetFields = () => {
   form.url = '';
   form.spec_type = 'openapi';
   form.is_active = true;
+  form.auto_describe = false;
   form.auth_type = 'none';
   form.auth_name = '';
   form.auth_prefix = '';
@@ -93,17 +154,26 @@ const resetForm = () => {
 };
 
 const openCreateForm = () => {
+  if (isDescribing.value) {
+    useAlert(t('N8N_SETTINGS.IMPORTS.AI_LOCKED'));
+    return;
+  }
   resetFields();
   showForm.value = true;
 };
 
 const openEdit = row => {
+  if (isDescribing.value) {
+    useAlert(t('N8N_SETTINGS.IMPORTS.AI_LOCKED'));
+    return;
+  }
   resetFields();
   editingId.value = row.id;
   form.name = row.name || '';
   form.url = row.url || '';
   form.spec_type = row.spec_type || 'openapi';
   form.is_active = row.is_active !== false;
+  form.auto_describe = !!row.auto_describe;
   form.auth_type = row.auth_type || 'none';
   form.auth_name = row.auth_name || '';
   form.auth_prefix = row.auth_prefix || '';
@@ -150,6 +220,7 @@ const save = async () => {
     url: form.url.trim(),
     spec_type: form.spec_type,
     is_active: form.is_active,
+    auto_describe: form.auto_describe,
     auth_type: form.auth_type,
     auth_name: form.auth_name.trim(),
     auth_prefix: form.auth_prefix.trim(),
@@ -170,7 +241,11 @@ const save = async () => {
       }));
     }
     resetForm();
-    if (saved?.is_active && (!wasEditing || !saved.last_synced_at)) {
+    if (
+      saved?.is_active &&
+      (!wasEditing || !saved.last_synced_at || saved.auto_describe)
+    ) {
+      // eslint-disable-next-line no-use-before-define
       await sync(saved);
       return;
     }
@@ -199,10 +274,11 @@ const toggleActive = async row => {
       n8n_spoke_import: { is_active: !row.is_active },
     });
     if (data?.is_active && !data.last_synced_at) {
+      // eslint-disable-next-line no-use-before-define
       await sync(data);
       return;
     }
-    await load();
+    await load({ silent: true });
     emit('changed');
   } catch (error) {
     useAlert(error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR'));
@@ -224,6 +300,16 @@ const sync = async row => {
     );
     await load();
     emit('changed');
+    if (data.describing) {
+      describeProgress.value = {
+        locked: true,
+        done: 0,
+        total: data.spoke_count,
+      };
+      await waitForDescribe();
+      await load();
+      emit('changed');
+    }
   } catch (error) {
     useAlert(error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR'));
     await load();
@@ -253,12 +339,22 @@ defineExpose({
   openForm: openCreateForm,
 });
 
-onMounted(load);
+onMounted(async () => {
+  await load();
+  if ((await fetchDescribeProgress())?.locked) {
+    await waitForDescribe();
+    await load();
+    emit('changed');
+  }
+});
 </script>
 
 <template>
   <div>
     <div v-if="rows.length" class="p-4 mb-4 border rounded-xl border-n-weak">
+      <p v-if="isDescribing" class="mt-0 mb-3 text-sm text-n-slate-11">
+        {{ describeLabel }}
+      </p>
       <ul class="flex flex-col gap-2 pl-0 mb-0 list-none">
         <li
           v-for="row in rows"
@@ -278,7 +374,7 @@ onMounted(load);
                 type="button"
                 class="px-1.5 py-0.5 text-xs rounded cursor-pointer hover:opacity-80 disabled:opacity-50"
                 :class="statusClass(row.status)"
-                :disabled="togglingId === row.id"
+                :disabled="togglingId === row.id || isDescribing"
                 @click="toggleActive(row)"
               >
                 {{ t(statusLabel(row.status)) }}
@@ -313,6 +409,7 @@ onMounted(load);
               slate
               icon="i-lucide-pencil"
               :label="t('N8N_SETTINGS.IMPORTS.EDIT')"
+              :disabled="isDescribing"
               @click="openEdit(row)"
             />
             <Button
@@ -320,7 +417,7 @@ onMounted(load);
               icon="i-lucide-refresh-cw"
               :label="t('N8N_SETTINGS.IMPORTS.SYNC')"
               :is-loading="syncingId === row.id"
-              :disabled="syncingId === row.id"
+              :disabled="syncingId === row.id || isDescribing"
               @click="sync(row)"
             />
             <Button
@@ -329,6 +426,7 @@ onMounted(load);
               ruby
               icon="i-woot-bin"
               :label="t('N8N_SETTINGS.DELETE')"
+              :disabled="isDescribing"
               @click="remove(row)"
             />
           </div>
@@ -392,6 +490,12 @@ onMounted(load);
           </p>
           <Switch v-model="form.is_active" />
         </div>
+        <label
+          class="flex items-center gap-2 text-sm md:col-span-2 text-n-slate-12"
+        >
+          <input v-model="form.auto_describe" type="checkbox" class="!mb-0" />
+          {{ t('N8N_SETTINGS.IMPORTS.AUTO_DESCRIBE') }}
+        </label>
         <section
           class="flex flex-col gap-3 p-3 border rounded-lg border-n-weak md:col-span-2"
         >

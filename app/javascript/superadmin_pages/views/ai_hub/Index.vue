@@ -11,6 +11,7 @@ import {
   n8nGapFeatureAPI,
   n8nReindexCooldownAPI,
   n8nSpokeLimitsAPI,
+  n8nSpokeRoutingAPI,
   n8nModelProvidersAPI,
   n8nReindexScheduleAPI,
   n8nSpokeDescribeAPI,
@@ -32,6 +33,7 @@ n8nAiHandoffAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nGapFeatureAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nReindexCooldownAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nSpokeLimitsAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nSpokeRoutingAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nModelProvidersAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nReindexScheduleAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nSpokeDescribeAPI.setSuperAdminAccount(props.componentData.accountId);
@@ -46,6 +48,7 @@ onBeforeUnmount(() => {
   n8nGapFeatureAPI.setSuperAdminAccount(null);
   n8nReindexCooldownAPI.setSuperAdminAccount(null);
   n8nSpokeLimitsAPI.setSuperAdminAccount(null);
+  n8nSpokeRoutingAPI.setSuperAdminAccount(null);
   n8nModelProvidersAPI.setSuperAdminAccount(null);
   n8nReindexScheduleAPI.setSuperAdminAccount(null);
   n8nSpokeDescribeAPI.setSuperAdminAccount(null);

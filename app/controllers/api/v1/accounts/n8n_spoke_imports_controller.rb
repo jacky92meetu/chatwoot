@@ -1,5 +1,6 @@
 class Api::V1::Accounts::N8nSpokeImportsController < Api::V1::Accounts::N8nSettingsController
   before_action :check_import_limit, only: :create
+  before_action :reject_while_describing, only: %i[create update destroy sync] # rubocop:disable Rails/LexicallyScopedActionFilter
 
   def index
     render json: record_scope.order(:name).map { |record| serialize(record) }
@@ -31,11 +32,20 @@ class Api::V1::Accounts::N8nSpokeImportsController < Api::V1::Accounts::N8nSetti
   def sync
     record = record_scope.find(params[:id])
     stats = N8n::OpenapiImporter.new(record).sync!
-    render json: serialize(record.reload).merge(stats)
+    record.reload
+    describing = record.auto_describe && record.is_active && record.spokes.active.exists?
+    Ai::SpokeDescribeJob.start(Current.account.id, record) if describing
+    render json: serialize(record).merge(stats).merge(describing: describing)
   rescue N8n::Limits::LimitError, N8n::OpenapiImporter::Error => e
     render json: { error: e.message }, status: :unprocessable_entity
   rescue StandardError => e
     render json: { error: "Import failed: #{e.message}" }, status: :unprocessable_entity
+  end
+
+  def describe_progress
+    render json: Ai::SpokeDescribeJob.progress(Current.account.id).merge(
+      locked: Ai::SpokeDescribeJob.running?(Current.account.id)
+    )
   end
 
   def preview
@@ -63,7 +73,7 @@ class Api::V1::Accounts::N8nSpokeImportsController < Api::V1::Accounts::N8nSetti
 
   def serialized_attributes
     %i[
-      id name url spec_type last_synced_at last_error is_active
+      id name url spec_type last_synced_at last_error is_active auto_describe
       auth_type auth_name auth_prefix auth_body_template auth_global_var_name
       created_at updated_at
     ]
@@ -72,7 +82,7 @@ class Api::V1::Accounts::N8nSpokeImportsController < Api::V1::Accounts::N8nSetti
   def permitted_params
     permitted = permit_resource_params(
       scalar_fields: %i[
-        name url spec_type is_active
+        name url spec_type is_active auto_describe
         auth_type auth_name auth_prefix auth_body_template auth_global_var_name auth_token
       ],
       json_fields: []
@@ -102,6 +112,12 @@ class Api::V1::Accounts::N8nSpokeImportsController < Api::V1::Accounts::N8nSetti
 
   def error_message(error)
     error.is_a?(ActiveRecord::RecordInvalid) ? error.record.errors.full_messages.to_sentence : error.message
+  end
+
+  def reject_while_describing
+    return unless Ai::SpokeDescribeJob.running?(Current.account.id)
+
+    render json: { error: 'AI generation is still running. Please wait until it finishes.' }, status: :locked
   end
 
   def check_import_limit

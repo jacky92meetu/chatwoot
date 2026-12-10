@@ -28,6 +28,29 @@ RSpec.describe 'API spoke verification', type: :request do
     expect(spoke.status).to eq('disabled')
   end
 
+  it 'automatically marks DELETE APIs as destructive' do
+    spoke = create_spoke(name: 'delete_item', api_template: "curl -X DELETE 'https://api.example.com/items/{id}'")
+
+    expect(spoke.is_destructive).to be(true)
+
+    spoke.update!(is_destructive: false)
+    expect(spoke.reload.is_destructive).to be(true)
+  end
+
+  it 'forces and returns the destructive flag for DELETE saves' do
+    post base, params: {
+      n8n_spoke_config: {
+        name: 'delete_item', api_method: 'DELETE',
+        api_url: 'https://api.example.com/items/{id}',
+        parameters: { id: '' }, is_destructive: false
+      }
+    }, headers: admin.create_new_auth_token, as: :json
+
+    expect(response).to have_http_status(:created)
+    expect(response.parsed_body['is_destructive']).to be(true)
+    expect(N8nSpokeConfig.find(response.parsed_body['id']).is_destructive).to be(true)
+  end
+
   it 'only hands verified spokes to the AI router config' do
     N8nTenantRoute.create!(account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid, bot_api_token: 'b',
                            agent_api_token: 'a', chatwoot_base_url: 'http://chatwoot:3000', is_active: true)

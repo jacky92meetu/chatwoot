@@ -9,6 +9,7 @@
 #  auth_name            :string
 #  auth_prefix          :string
 #  auth_type            :string           default("none"), not null
+#  auto_describe        :boolean          default(FALSE), not null
 #  is_active            :boolean          default(TRUE), not null
 #  last_error           :text
 #  last_synced_at       :datetime

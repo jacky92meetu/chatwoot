@@ -32,7 +32,7 @@ module N8n
         end
         stats[:deactivated] = @import.spokes.where.not(name: desired_names).update_all(is_active: false)
       end
-      @import.update!(last_synced_at: Time.current, last_error: nil, is_active: true)
+      @import.update!(last_synced_at: Time.current, last_error: nil)
       stats
     rescue StandardError => e
       @import.update_columns(last_error: e.message.to_s[0, 2000], updated_at: Time.current)
@@ -208,6 +208,7 @@ module N8n
         name: operation_name(method, path, operation),
         description: summary.truncate(1000),
         method: method.upcase,
+        destructive: destructive_operation?(method, operation),
         url: url,
         headers: headers,
         body: body,
@@ -324,6 +325,10 @@ module N8n
       nil
     end
 
+    def destructive_operation?(method, operation)
+      method.to_s.upcase == 'DELETE' || operation['x-destructive'] == true || operation['x-requires-confirmation'] == true
+    end
+
     def operation_name(method, path, operation)
       raw = operation['operationId'].presence || "#{method}_#{path}"
       raw = raw.to_s.gsub(/[^A-Za-z0-9_]+/, '_').gsub(/\A_+|_+\z/, '')
@@ -348,13 +353,14 @@ module N8n
           headers: operation[:headers], body: operation[:body]
         ),
         output_template: nil,
-        is_active: true,
         source: @import.spec_type,
         import_id: @import.id
       )
+      record.is_destructive = true if operation[:destructive]
       # These three fields are admin-owned after the first import. Re-syncing
       # refreshes the API description/template but must not discard AI tuning.
       if record.new_record?
+        record.is_active = true
         record.assign_attributes(
           ai_intent_instruction: operation[:description],
           ai_data_request_instruction: operation[:instruction],
@@ -407,4 +413,3 @@ module N8n
     end
   end
 end
-

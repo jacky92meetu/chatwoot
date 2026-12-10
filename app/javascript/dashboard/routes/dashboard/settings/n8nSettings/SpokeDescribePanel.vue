@@ -2,7 +2,10 @@
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
+import { useEmitter } from 'dashboard/composables/emitter';
+import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
 import { n8nSpokeDescribeAPI } from 'dashboard/api/n8nSettings';
+import { AI_USAGE_CHANGED } from './usageEvents';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Switch from 'dashboard/components-next/switch/Switch.vue';
 
@@ -23,15 +26,20 @@ const apply = data => {
   daily.value = data.spoke_ai_describe_daily || {};
 };
 
-const load = async () => {
-  isLoading.value = true;
+const applyUsage = data => {
+  daily.value = data.spoke_ai_describe_daily || {};
+};
+
+const load = async ({ usageOnly = false } = {}) => {
+  if (!usageOnly) isLoading.value = true;
   try {
     const { data } = await n8nSpokeDescribeAPI.getSettings();
-    apply(data);
+    if (usageOnly) applyUsage(data);
+    else apply(data);
   } catch (error) {
-    useAlert(apiError(error));
+    if (!usageOnly) useAlert(apiError(error));
   } finally {
-    isLoading.value = false;
+    if (!usageOnly) isLoading.value = false;
   }
 };
 
@@ -52,7 +60,14 @@ const save = async () => {
   }
 };
 
-onMounted(load);
+const refreshUsage = () => load({ usageOnly: true });
+const { startRefetching } = useLiveRefresh(refreshUsage, 15000);
+useEmitter(AI_USAGE_CHANGED, refreshUsage);
+
+onMounted(() => {
+  load();
+  startRefetching();
+});
 </script>
 
 <template>

@@ -20,8 +20,15 @@ RSpec.describe Ai::ModelPricing do
   it 'converts OpenRouter per-token prices to USD per 1M tokens and survives bad payloads' do
     body = { data: [{ id: 'a/b', pricing: { prompt: '0.00000015', completion: '0.0000006' } }] }.to_json
 
-    expect(described_class.send(:parse, body)).to eq('a/b' => { 'input' => 0.15, 'output' => 0.6 })
+    expect(described_class.send(:parse, body)).to eq('a/b' => { 'input' => 0.15, 'output' => 0.6, 'request' => 0.0 })
     expect(described_class.send(:parse, 'not json')).to eq({})
+  end
+
+  it 'reads per-request rerank prices and defaults the rerank role to cohere/rerank-5-fast' do
+    body = { data: [{ id: 'cohere/rerank-v3.5', pricing: { prompt: '0', completion: '0', request: '0.002' } }] }.to_json
+
+    expect(described_class.send(:parse, body)['cohere/rerank-v3.5']['request']).to eq(0.002)
+    expect(described_class.default_model('rerank')).to eq('cohere/rerank-5-fast')
   end
 
   describe Ai::CostCalculator do
@@ -44,6 +51,19 @@ RSpec.describe Ai::ModelPricing do
       expect(from_model.inputs['rag_price']).to eq(0.01)
     end
 
+    it 'adds the rerank cost per reply from a token price or a per-request price' do
+      per_token = { 'rerank' => { model: 'cohere/rerank-5-fast', source: :default, price: { 'input' => 0.02, 'output' => 0.0, 'request' => 0.0 } } }
+      per_request = { 'rerank' => { model: 'cohere/rerank-v3.5', source: :set, price: { 'input' => 0.0, 'output' => 0.0, 'request' => 0.002 } } }
+      params = { 'package_size' => '100', 'rerank_pct' => '100', 'rerank_tokens' => '1000' }
+      base = described_class.new(params.merge('rerank_pct' => '0')).result['cycle']['reply_cost']
+
+      by_token = described_class.new(params, pricing: per_token).result['cycle']['reply_cost']
+      by_request = described_class.new(params, pricing: per_request).result['cycle']['reply_cost']
+
+      expect(by_token - base).to be_within(1e-9).of(100 * 1000 * 0.02 / 1_000_000)
+      expect(by_request - base).to be_within(1e-9).of(100 * 0.002)
+    end
+
     it 'adds an intent cost per reply only when the intent model price is known' do
       intent = { 'intent' => { model: 'vendor/chat', source: :default, price: catalog['vendor/chat'] } }
       base = described_class.new({ 'package_size' => '100' }).result['cycle']['reply_cost']
@@ -53,12 +73,12 @@ RSpec.describe Ai::ModelPricing do
     end
 
     it 'derives per-run costs from live prices, lets typed values win, and prices deep research on the deep model' do
-      gap = { 'model' => 'vendor/chat', 'source' => :set, price: catalog['vendor/chat'] }.symbolize_keys
+      gap = { 'model' => 'vendor/chat', 'source' => :set, :price => catalog['vendor/chat'] }.symbolize_keys
       live = pricing.merge('gap' => gap, 'deep' => gap.merge(price: { 'input' => 1.0, 'output' => 2.0 }))
       calc = described_class.new({ 'gap_input_tokens' => '1000000', 'gap_output_tokens' => '0', 'gap_deep_pct' => '50' }, pricing: live)
 
       expect(calc.inputs['gap_cost']).to eq(0.2 + (0.5 * 1.0))
-      expect(calc.inputs['spoke_cost']).to be_within(1e-9).of((1500 * 0.2 + 600 * 0.8) / 1_000_000.0)
+      expect(calc.inputs['spoke_cost']).to be_within(1e-9).of(((1500 * 0.2) + (600 * 0.8)) / 1_000_000.0)
       expect(calc.derived.keys).to include('gap_cost', 'playground_cost', 'spoke_cost')
 
       typed = described_class.new({ 'spoke_cost' => '0.5' }, pricing: live)

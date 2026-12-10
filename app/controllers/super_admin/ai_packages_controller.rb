@@ -49,7 +49,8 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def save_cost_scenario
     calculator = build_calculator(params.fetch(:calc, {}))
     name = params[:name].to_s.strip
-    scenario = N8nAiCostScenario.where('LOWER(name) = ?', name.downcase).order(:id).first || N8nAiCostScenario.new(created_by_id: current_super_admin&.id)
+    scenario = N8nAiCostScenario.where('LOWER(name) = ?',
+                                       name.downcase).order(:id).first || N8nAiCostScenario.new(created_by_id: current_super_admin&.id)
     updating = scenario.persisted?
     scenario.assign_attributes(name: name, inputs: calculator.form_values.merge('pkg' => pkg_params), result: calculator.result)
     if scenario.save
@@ -130,7 +131,7 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
 
   def update_spoke_describe
     render json: Ai::SpokeDescribeFeature.update!(Account.find(params[:id]).id, enabled: params[:spoke_ai_describe_enabled],
-                                                  max_per_day: params[:spoke_ai_describe_max_per_day])
+                                                                                max_per_day: params[:spoke_ai_describe_max_per_day])
   rescue Ai::SpokeDescribeFeature::InvalidError => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
@@ -142,6 +143,15 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def update_spoke_limits
     account_id = Account.find(params[:id]).id
     render json: Ai::SpokeLimits.update!(account_id, params.permit(*Ai::SpokeLimits::DEFAULTS.keys).to_h)
+  end
+
+  def spoke_routing
+    render json: Ai::SpokeRouting.for(Account.find(params[:id]).id)
+  end
+
+  def update_spoke_routing
+    account_id = Account.find(params[:id]).id
+    render json: Ai::SpokeRouting.update!(account_id, params.permit(*Ai::SpokeRouting::DEFAULTS.keys).to_h)
   end
 
   def model_providers
@@ -276,7 +286,9 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   helper_method :real_usage_report
 
   def build_calculator(source)
-    models = (source.respond_to?(:to_unsafe_h) ? source.to_unsafe_h : source.to_h).stringify_keys.slice(*Ai::CostCalculator::MODEL_ROLES.map { |r| "#{r}_model" })
+    models = (source.respond_to?(:to_unsafe_h) ? source.to_unsafe_h : source.to_h).stringify_keys.slice(*Ai::CostCalculator::MODEL_ROLES.map do |r|
+      "#{r}_model"
+    end)
     pricing = Ai::ModelPricing.resolve(Ai::CostCalculator::MODEL_ROLES.index_with { |r| models["#{r}_model"] })
     Ai::CostCalculator.new(source, pricing: pricing)
   end
@@ -339,7 +351,9 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     package = N8n::PackageCatalog.package_for(account_id)
     diff = package ? N8n::PackageCatalog.diff(package, account_id) : []
     { package: package, label: package && diff.empty? ? package.name : N8n::PackageCatalog::CUSTOMIZE,
-      differs: diff.first(8).map { |field, expected, actual| "#{field.label}: #{Ai::PackageSettings.display(field, actual).presence || '-'} -> #{Ai::PackageSettings.display(field, expected).presence || '-'}" } }
+      differs: diff.first(8).map do |field, expected, actual|
+        "#{field.label}: #{Ai::PackageSettings.display(field, actual).presence || '-'} -> #{Ai::PackageSettings.display(field, expected).presence || '-'}"
+      end }
   end
 
   def restart_embeddings(account)

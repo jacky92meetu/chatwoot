@@ -3,10 +3,10 @@
 # can read or change it; API keys are write-only and never returned.
 class Ai::ModelProviders
   NAME = 'modelProviders'.freeze
-  ROLES = %w[intent chat embedding gap].freeze
+  ROLES = %w[intent chat embedding gap rerank].freeze
   PROVIDERS = %w[openrouter openai custom].freeze
   ROUTING = %w[default floor flex nitro].freeze
-  MODEL_OVERRIDE_ROLES = %w[intent].freeze
+  MODEL_OVERRIDE_ROLES = %w[intent rerank].freeze
   MAX_TOP_K = 50
 
   class InvalidError < StandardError; end
@@ -58,6 +58,7 @@ class Ai::ModelProviders
       case role
       when 'intent' then intent_default_model(account_id)
       when 'gap' then rag['chatModel'].to_s
+      when 'rerank' then Ai::SpokeRouting::DEFAULT_RERANK_MODEL
       else ''
       end
     end

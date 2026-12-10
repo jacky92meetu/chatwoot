@@ -1,6 +1,7 @@
 <script setup>
 import { useI18n } from 'vue-i18n';
 import SpokeLimitsPanel from './SpokeLimitsPanel.vue';
+import SpokeRoutingPanel from './SpokeRoutingPanel.vue';
 import SpokeDescribePanel from './SpokeDescribePanel.vue';
 
 const { t } = useI18n();
@@ -15,6 +16,8 @@ const { t } = useI18n();
       {{ t('N8N_SETTINGS.SPOKE_SETTINGS.DESCRIPTION') }}
     </p>
     <SpokeLimitsPanel />
+    <hr class="my-4 border-n-slate-3" />
+    <SpokeRoutingPanel />
     <hr class="my-4 border-n-slate-3" />
     <SpokeDescribePanel />
   </div>

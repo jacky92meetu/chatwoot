@@ -22,4 +22,14 @@ RSpec.describe Ai::OpenRouter do
 
     expect(described_class.new(api_key: 'k').chat(model: 'm', messages: [])['model']).to eq('m/x')
   end
+
+  it 'reranks documents and records the call as kind rerank' do
+    body = { model: 'cohere/rerank-5-fast', results: [{ index: 1, relevance_score: 0.9 }, { index: 0, relevance_score: 0.1 }],
+             usage: { total_tokens: 40, cost: 0.0001 } }.to_json
+    allow(response).to receive(:body).and_return(body)
+    client = described_class.new(api_key: 'k', account_id: 7, role: 'rerank', routing: 'nitro')
+
+    expect(client.rerank('cohere/rerank-5-fast', 'q', %w[a b], top_n: 2)).to eq([{ index: 1, score: 0.9 }, { index: 0, score: 0.1 }])
+    expect(N8nAiLlmUsage.last).to have_attributes(kind: 'rerank', role: 'rerank', input_tokens: 40)
+  end
 end

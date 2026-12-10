@@ -14,6 +14,7 @@ module Ai
       'chat_model' => 'model.chat.model',
       'embedding_model' => 'model.embedding.model',
       'intent_model' => 'model.intent.model',
+      'rerank_model' => 'model.rerank.model',
       'gap_model' => 'model.gap.model',
       'deep_model' => 'model.gap.deep_model'
     }.freeze

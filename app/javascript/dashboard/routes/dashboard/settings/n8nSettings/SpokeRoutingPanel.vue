@@ -1,0 +1,103 @@
+<script setup>
+import { onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useAlert } from 'dashboard/composables';
+import { n8nSpokeRoutingAPI } from 'dashboard/api/n8nSettings';
+import Button from 'dashboard/components-next/button/Button.vue';
+
+const { t } = useI18n();
+
+const fields = [
+  { key: 'candidates', label: 'CANDIDATES', min: 2, max: 30 },
+  { key: 'topK', label: 'TOP_K', min: 1, max: 10 },
+  { key: 'directScore', label: 'DIRECT_SCORE', min: 50, max: 100 },
+  { key: 'directMargin', label: 'DIRECT_MARGIN', min: 0, max: 100 },
+];
+
+const values = ref({});
+const isLoading = ref(false);
+const isSaving = ref(false);
+
+const apiError = error =>
+  error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR');
+
+const load = async () => {
+  isLoading.value = true;
+  try {
+    const { data } = await n8nSpokeRoutingAPI.getSettings();
+    values.value = data;
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+const save = async () => {
+  isSaving.value = true;
+  try {
+    const { data } = await n8nSpokeRoutingAPI.updateSettings(values.value);
+    values.value = data;
+    useAlert(t('N8N_SETTINGS.SPOKE_ROUTING.SAVED'));
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    isSaving.value = false;
+  }
+};
+
+onMounted(load);
+</script>
+
+<template>
+  <div :class="{ 'opacity-60': isLoading }">
+    <h4 class="mb-1 text-sm font-medium text-n-slate-12">
+      {{ t('N8N_SETTINGS.SPOKE_ROUTING.TITLE') }}
+    </h4>
+    <p class="mb-3 text-xs text-n-slate-11">
+      {{ t('N8N_SETTINGS.SPOKE_ROUTING.DESCRIPTION') }}
+    </p>
+    <div class="flex flex-col gap-2 mb-3">
+      <label class="flex items-center gap-2 text-sm text-n-slate-12">
+        <input v-model="values.enabled" type="checkbox" class="!mb-0" />
+        {{ t('N8N_SETTINGS.SPOKE_ROUTING.ENABLED') }}
+      </label>
+      <label class="flex items-center gap-2 text-sm text-n-slate-12">
+        <input
+          v-model="values.rerank"
+          type="checkbox"
+          class="!mb-0"
+          :disabled="!values.enabled"
+        />
+        {{ t('N8N_SETTINGS.SPOKE_ROUTING.RERANK') }}
+      </label>
+    </div>
+    <div class="flex flex-wrap items-end gap-4">
+      <label
+        v-for="field in fields"
+        :key="field.key"
+        class="text-xs text-n-slate-11"
+      >
+        {{ t(`N8N_SETTINGS.SPOKE_ROUTING.${field.label}`) }}
+        <input
+          v-model.number="values[field.key]"
+          type="number"
+          :min="field.min"
+          :max="field.max"
+          step="1"
+          class="!mb-0 w-56"
+        />
+      </label>
+      <Button
+        sm
+        :label="t('N8N_SETTINGS.SPOKE_ROUTING.SAVE')"
+        :is-loading="isSaving"
+        :disabled="isLoading"
+        @click="save"
+      />
+    </div>
+    <p class="mt-2 mb-0 text-xs text-n-slate-11">
+      {{ t('N8N_SETTINGS.SPOKE_ROUTING.HINT') }}
+    </p>
+  </div>
+</template>

@@ -1,7 +1,10 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useEmitter } from 'dashboard/composables/emitter';
+import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
 import { n8nLimitsAPI, n8nSpokeConfigsAPI } from 'dashboard/api/n8nSettings';
+import { AI_USAGE_CHANGED } from './usageEvents';
 
 const props = defineProps({
   keys: { type: Array, required: true },
@@ -42,26 +45,35 @@ const usedLabel = limit =>
     ? t('N8N_SETTINGS.LIMITS.CREDITS_REMAINING', { count: limit.remaining })
     : `${limit.used} / ${limit.limit}`;
 
-const load = async () => {
-  isLoading.value = true;
+const load = async ({ silent = false } = {}) => {
+  if (!silent) isLoading.value = true;
   try {
     const { data } = await n8nLimitsAPI.get();
     limits.value = data.limits || [];
   } catch {
-    limits.value = [];
+    if (!silent) limits.value = [];
   }
   if (props.showDescribe) {
     try {
       const { data } = await n8nSpokeConfigsAPI.describeStatus();
       describe.value = data;
     } catch {
-      describe.value = null;
+      if (!silent) describe.value = null;
     }
   }
-  isLoading.value = false;
+  if (!silent) isLoading.value = false;
 };
 
-onMounted(load);
+const refresh = () => load({ silent: true });
+const { startRefetching } = useLiveRefresh(refresh, 10000);
+useEmitter(AI_USAGE_CHANGED, refresh);
+
+defineExpose({ refresh });
+
+onMounted(() => {
+  load();
+  startRefetching();
+});
 </script>
 
 <template>

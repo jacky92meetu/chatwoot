@@ -104,4 +104,16 @@ RSpec.describe 'n8n spoke imports', type: :request do
     import.update!(last_error: nil, is_active: false)
     expect(import.status).to eq('disabled')
   end
+
+  it 'rejects changes while a Generate with AI run is active' do
+    import = N8nSpokeImport.create!(account: account, name: 'locked', url: 'https://api.test/o.json')
+    Ai::SpokeDescribeJob.save_progress(account.id, { 'state' => 'running', 'import_id' => import.id,
+                                                     'started_at' => Time.current.iso8601, 'total' => 1, 'done' => 0 })
+
+    patch "#{base}/#{import.id}", params: { n8n_spoke_import: { name: 'renamed' } }, headers: headers, as: :json
+    expect(response).to have_http_status(:locked)
+
+    get "#{base}/describe_progress", headers: headers, as: :json
+    expect(response.parsed_body).to include('locked' => true, 'state' => 'running')
+  end
 end

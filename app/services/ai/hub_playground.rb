@@ -5,10 +5,11 @@ module Ai
     HISTORY_LIMIT = 20
 
     def initialize(account:, message:, history: [], pending_spoke: nil, pending_handoff: false, log_gaps: true,
-                   skip_intent: false, extra_context: nil, limited: true, customer_phone: nil)
+                   skip_intent: false, extra_context: nil, limited: true, customer_phone: nil, session_id: nil)
       @account = account
       @message = message.to_s.strip
       @history = history
+      @session_id = session_id.to_s.presence
       @pending_spoke = pending_spoke.to_s.presence
       @pending_handoff = pending_handoff == true || pending_handoff.to_s == 'true'
       @log_gaps = log_gaps
@@ -52,7 +53,8 @@ module Ai
         pending_spoke: @pending_spoke,
         skip_intent: @skip_intent,
         extra_context: @extra_context,
-        customer_phone: @customer_phone
+        customer_phone: @customer_phone,
+        session_id: @session_id
       )
       result = router.call
       trace = (router.trace || {}).symbolize_keys

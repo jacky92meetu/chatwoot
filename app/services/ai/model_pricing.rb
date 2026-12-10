@@ -4,9 +4,10 @@ require 'net/http'
 module Ai
   class ModelPricing
     CACHE_KEY = 'ai/model_pricing/catalog'.freeze
-    ENDPOINTS = %w[https://openrouter.ai/api/v1/models https://openrouter.ai/api/v1/embeddings/models].freeze
+    ENDPOINTS = %w[https://openrouter.ai/api/v1/models https://openrouter.ai/api/v1/embeddings/models
+                   https://openrouter.ai/api/v1/rerank/models].freeze
     ROUTING_SUFFIXES = %w[flex nitro floor].freeze
-    ROLES = %w[chat embedding intent gap deep].freeze
+    ROLES = %w[chat embedding intent gap deep rerank].freeze
 
     class << self
       # { 'vendor/model' => { 'input' => per 1M, 'output' => per 1M } }; {} when the catalog is unreachable.
@@ -37,6 +38,7 @@ module Ai
         case role.to_s
         when 'chat', 'gap', 'deep' then engine_default['chatModel'].to_s
         when 'embedding' then engine_default['embeddingModel'].to_s
+        when 'rerank' then Ai::SpokeRouting::DEFAULT_RERANK_MODEL
         else intent_default_model
         end
       end
@@ -68,7 +70,10 @@ module Ai
       def parse(body)
         Array(JSON.parse(body.to_s)['data']).each_with_object({}) do |m, all|
           pricing = m['pricing'].to_h
-          all[m['id']] = { 'input' => per_million(pricing['prompt']), 'output' => per_million(pricing['completion']) } if m['id'].present?
+          next if m['id'].blank?
+
+          all[m['id']] = { 'input' => per_million(pricing['prompt']), 'output' => per_million(pricing['completion']),
+                           'request' => per_token(pricing['request']) }
         end
       rescue JSON::ParserError
         {}
@@ -76,6 +81,13 @@ module Ai
 
       def per_million(per_token)
         (BigDecimal(per_token.to_s) * 1_000_000).to_f.round(6)
+      rescue ArgumentError, TypeError
+        0.0
+      end
+
+      # Flat price of one call (some rerank models bill per request instead of per token).
+      def per_token(value)
+        BigDecimal(value.to_s).to_f
       rescue ArgumentError, TypeError
         0.0
       end

@@ -22,6 +22,10 @@
        ['intent_input_tokens', 'Intent input tokens / reply'], ['intent_output_tokens', 'Intent output tokens / reply'],
        ['gap_input_tokens', 'Gap fix input tokens / fix'], ['gap_output_tokens', 'Gap fix output tokens / fix']
      ]],
+     ['Spoke reranking (rerank model; token price or per-request price, whichever the model bills)', [
+       ['rerank_pct', 'Replies that run the reranker (%)'], ['rerank_tokens', 'Rerank tokens / run (question + candidates)'],
+       ['rerank_price', 'Rerank price (USD / 1M tokens)'], ['rerank_request_price', 'Rerank price (USD / request)']
+     ]],
      ['RAG re-index', [
        ['rag_tokens', 'Tokens per re-index'], ['rag_reindexes', 'RAG re-index runs / day (cap; × days in month)'],
        ['rag_tokens_per_credit', 'Tokens per 1 credit'], ['rag_price', 'Embedding price (USD / 1M tokens)']
@@ -36,7 +40,7 @@
        ['spoke_input_tokens', 'Spoke generate input tokens / run'], ['spoke_output_tokens', 'Spoke generate output tokens / run']
      ]]
    ] %>
-<% model_roles = [['chat', 'Chat model'], ['embedding', 'Embedding model'], ['intent', 'Intent model'], ['gap', 'Knowledge gap model'], ['deep', 'RAG deep research model (empty = knowledge gap model)']] %>
+<% model_roles = [['chat', 'Chat model'], ['embedding', 'Embedding model'], ['intent', 'Intent model'], ['gap', 'Knowledge gap model'], ['deep', 'RAG deep research model (empty = knowledge gap model)'], ['rerank', 'Spoke rerank model']] %>
 <% share_keys = %w[reply_cost rag_cost gap_cost playground_cost spoke_cost total] %>
 <% margin_bases = { 'margin' => 'revenue', 'margin_per_unit' => 'price_per_unit' } %>
 <% days = inputs['days'].to_i %>
@@ -103,7 +107,7 @@
                    placeholder="<%= info[:model].presence || 'not configured' %>" class="w-full">
             <span class="text-xs text-slate-500">
               <%= info[:source] == :set ? 'Selected' : 'Default' %>:
-              <%= info[:price] ? "#{info[:model]} · in $#{plain.call(info[:price]['input'])} / out $#{plain.call(info[:price]['output'])} per 1M" : "#{info[:model].presence || '—'} · no live price, using manual/default values" %>
+              <%= info[:price] ? "#{info[:model]} · in $#{plain.call(info[:price]['input'])} / out $#{plain.call(info[:price]['output'])} per 1M#{info[:price]['request'].to_f.positive? ? " · $#{plain.call(info[:price]['request'])} per request" : ''}" : "#{info[:model].presence || '—'} · no live price, using manual/default values" %>
             </span>
           </label>
         <% end %>

@@ -3,7 +3,10 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { useCountdown } from 'dashboard/composables/useCountdown';
+import { useEmitter } from 'dashboard/composables/emitter';
+import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
 import { n8nPlaygroundLimitAPI } from 'dashboard/api/n8nSettings';
+import { AI_USAGE_CHANGED } from './usageEvents';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const { t } = useI18n();
@@ -14,7 +17,6 @@ const isLoading = ref(false);
 const isSaving = ref(false);
 
 const dailySeconds = computed(() => daily.value.seconds_until_available || 0);
-const dailyCountdown = useCountdown(dailySeconds, () => load());
 
 const apiError = error =>
   error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR');
@@ -24,17 +26,26 @@ const apply = data => {
   daily.value = data.playground_daily || {};
 };
 
-const load = async () => {
-  isLoading.value = true;
+const applyUsage = data => {
+  daily.value = data.playground_daily || {};
+};
+
+const load = async ({ usageOnly = false } = {}) => {
+  if (!usageOnly) isLoading.value = true;
   try {
     const { data } = await n8nPlaygroundLimitAPI.getSettings();
-    apply(data);
+    if (usageOnly) applyUsage(data);
+    else apply(data);
   } catch (error) {
-    useAlert(apiError(error));
+    if (!usageOnly) useAlert(apiError(error));
   } finally {
-    isLoading.value = false;
+    if (!usageOnly) isLoading.value = false;
   }
 };
+
+const dailyCountdown = useCountdown(dailySeconds, () =>
+  load({ usageOnly: true })
+);
 
 const save = async () => {
   isSaving.value = true;
@@ -52,7 +63,14 @@ const save = async () => {
   }
 };
 
-onMounted(load);
+const refreshUsage = () => load({ usageOnly: true });
+const { startRefetching } = useLiveRefresh(refreshUsage, 15000);
+useEmitter(AI_USAGE_CHANGED, refreshUsage);
+
+onMounted(() => {
+  load();
+  startRefetching();
+});
 </script>
 
 <template>

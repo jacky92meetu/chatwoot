@@ -2,7 +2,9 @@
 /* eslint-disable @intlify/vue-i18n/no-dynamic-keys */
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
 import { n8nSpokeConfigsAPI } from 'dashboard/api/n8nSettings';
+import { notifyAiUsageChanged } from './usageEvents';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Input from 'dashboard/components-next/input/Input.vue';
 import Select from 'dashboard/components-next/select/Select.vue';
@@ -32,6 +34,7 @@ const form = reactive({
   output_template: '',
   ai_output_instruction: '',
   is_active: true,
+  is_destructive: false,
 });
 const errors = reactive({});
 const headers = ref([]);
@@ -65,6 +68,8 @@ const reset = () => {
   form.output_template = record.output_template || '';
   form.ai_output_instruction = record.ai_output_instruction || '';
   form.is_active = record.is_active !== false;
+  form.is_destructive =
+    record.is_destructive === true || form.api_method === 'DELETE';
   headers.value = Object.entries(record.api_headers || {}).map(
     ([name, value]) => ({
       name,
@@ -95,6 +100,13 @@ watch([() => form.api_url, () => form.api_body], () => {
     }
   });
 });
+
+watch(
+  () => form.api_method,
+  method => {
+    if (method === 'DELETE') form.is_destructive = true;
+  }
+);
 
 // The auth header injected by an imported URL can only be changed from "Edit import URL".
 const isAuthHeader = header =>
@@ -200,14 +212,34 @@ const GENERATED_FIELDS = [
   'ai_data_request_instruction',
   'ai_output_instruction',
 ];
+const FIELD_LIMITS = {
+  ai_intent_instruction: 240,
+  ai_data_request_instruction: 400,
+  ai_output_instruction: 800,
+};
 
-onMounted(async () => {
+const fieldLength = key => String(form[key] || '').length;
+const fieldOverLimit = key => fieldLength(key) > FIELD_LIMITS[key];
+const fieldMessage = (key, hintKey) => {
+  const count = `(${fieldLength(key)}/${FIELD_LIMITS[key]})`;
+  return fieldOverLimit(key)
+    ? `${t('N8N_SETTINGS.SPOKE_CONFIGS.AI.TOO_LONG', { limit: FIELD_LIMITS[key] })} ${count}`
+    : `${t(hintKey)} ${count}`;
+};
+
+const refreshDescribeStatus = async () => {
   try {
     const { data } = await n8nSpokeConfigsAPI.describeStatus();
     describeStatus.value = data;
   } catch (error) {
     describeStatus.value = null;
   }
+};
+const { startRefetching } = useLiveRefresh(refreshDescribeStatus, 10000);
+
+onMounted(() => {
+  refreshDescribeStatus();
+  startRefetching();
 });
 
 const dailyReached = computed(
@@ -229,7 +261,7 @@ const generateWithAI = async () => {
   }
   isDescribing.value = true;
   try {
-    const { data } = await n8nSpokeConfigsAPI.describe({
+    const payload = {
       n8n_spoke_config: {
         name: form.name,
         description: form.description,
@@ -242,7 +274,11 @@ const generateWithAI = async () => {
       },
       preview: hasVerifyResponse.value ? testResult.value.preview : '',
       fields: GENERATED_FIELDS,
-    });
+    };
+    // A saved imported spoke has an import-scoped auth placeholder that the
+    // describer must not treat as a customer input.
+    if (props.record?.id) payload.id = props.record.id;
+    const { data } = await n8nSpokeConfigsAPI.describe(payload);
     let filledAny = false;
     GENERATED_FIELDS.forEach(key => {
       if (data.suggestions?.[key]) {
@@ -252,17 +288,13 @@ const generateWithAI = async () => {
     });
     describeNote.value = filledAny;
     describeNoRequest.value = !data.suggestions?.ai_data_request_instruction;
+    notifyAiUsageChanged();
   } catch (error) {
     const body = error?.response?.data || {};
     describeError.value = body.error || t('N8N_SETTINGS.API.ERROR');
   } finally {
     isDescribing.value = false;
-    try {
-      const { data } = await n8nSpokeConfigsAPI.describeStatus();
-      describeStatus.value = data;
-    } catch (error) {
-      // the counter is informational only
-    }
+    await refreshDescribeStatus();
   }
 };
 
@@ -292,6 +324,7 @@ const submit = () => {
     ai_data_request_instruction: form.ai_data_request_instruction,
     ai_output_instruction: form.ai_output_instruction,
     is_active: form.is_active,
+    is_destructive: form.is_destructive || form.api_method === 'DELETE',
     verification_token: verificationToken.value || undefined,
   });
 };
@@ -326,6 +359,22 @@ const submit = () => {
               <Switch v-model="form.is_active" />
             </div>
           </div>
+          <div
+            class="flex items-start justify-between gap-4 p-3 border rounded-lg border-n-weak"
+          >
+            <div class="flex flex-col gap-1">
+              <span class="text-sm font-medium text-n-slate-12">
+                {{ t('N8N_SETTINGS.FIELDS.IS_DESTRUCTIVE') }}
+              </span>
+              <span class="text-xs text-n-slate-11">
+                {{ t('N8N_SETTINGS.HINTS.IS_DESTRUCTIVE') }}
+              </span>
+            </div>
+            <Switch
+              v-model="form.is_destructive"
+              :disabled="form.api_method === 'DELETE'"
+            />
+          </div>
           <Input
             v-model="form.name"
             :label="t('N8N_SETTINGS.FIELDS.NAME')"
@@ -344,8 +393,15 @@ const submit = () => {
           <TextArea
             v-model="form.ai_intent_instruction"
             :label="t('N8N_SETTINGS.FIELDS.AI_INTENT_INSTRUCTION')"
-            :message="t('N8N_SETTINGS.HINTS.SPOKE_AI_INTENT')"
-            message-type="info"
+            :message="
+              fieldMessage(
+                'ai_intent_instruction',
+                'N8N_SETTINGS.HINTS.SPOKE_AI_INTENT'
+              )
+            "
+            :message-type="
+              fieldOverLimit('ai_intent_instruction') ? 'error' : 'info'
+            "
             auto-height
             min-height="4rem"
             max-height="12rem"
@@ -560,8 +616,15 @@ const submit = () => {
           <TextArea
             v-model="form.ai_data_request_instruction"
             :label="t('N8N_SETTINGS.FIELDS.AI_DATA_REQUEST_INSTRUCTION')"
-            :message="t('N8N_SETTINGS.HINTS.AI_DATA_REQUEST')"
-            message-type="info"
+            :message="
+              fieldMessage(
+                'ai_data_request_instruction',
+                'N8N_SETTINGS.HINTS.AI_DATA_REQUEST'
+              )
+            "
+            :message-type="
+              fieldOverLimit('ai_data_request_instruction') ? 'error' : 'info'
+            "
             auto-height
             min-height="4rem"
             max-height="12rem"
@@ -585,8 +648,15 @@ const submit = () => {
           <TextArea
             v-model="form.ai_output_instruction"
             :label="t('N8N_SETTINGS.FIELDS.AI_OUTPUT_INSTRUCTION')"
-            :message="t('N8N_SETTINGS.HINTS.AI_OUTPUT')"
-            message-type="info"
+            :message="
+              fieldMessage(
+                'ai_output_instruction',
+                'N8N_SETTINGS.HINTS.AI_OUTPUT'
+              )
+            "
+            :message-type="
+              fieldOverLimit('ai_output_instruction') ? 'error' : 'info'
+            "
             auto-height
             min-height="4rem"
             max-height="12rem"

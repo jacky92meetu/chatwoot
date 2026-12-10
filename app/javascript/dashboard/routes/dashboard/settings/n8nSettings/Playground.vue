@@ -2,8 +2,11 @@
 import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Button from 'dashboard/components-next/button/Button.vue';
+import Input from 'dashboard/components-next/input/Input.vue';
 import { n8nAiPlaygroundAPI } from 'dashboard/api/n8nSettings';
 import SettingsLayout from '../SettingsLayout.vue';
+import { generateTestPhone } from './playgroundPhone';
+import { notifyAiUsageChanged } from './usageEvents';
 
 const { t } = useI18n();
 
@@ -13,6 +16,23 @@ const isLoading = ref(false);
 const messageList = ref(null);
 const pendingSpoke = ref(null);
 const pendingHandoff = ref(false);
+
+function createSessionId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return `session-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+const sessionId = ref(createSessionId());
+const customerPhone = ref(generateTestPhone());
+
+const regeneratePhone = () => {
+  customerPhone.value = generateTestPhone();
+};
+
+const phoneForRequest = () => {
+  if (!customerPhone.value.trim()) regeneratePhone();
+  return customerPhone.value.trim();
+};
 
 const canSend = computed(() => input.value.trim() && !isLoading.value);
 const examples = computed(() => [
@@ -48,6 +68,8 @@ const sendMessage = async () => {
       history,
       pending_spoke: pendingSpoke.value,
       pending_handoff: pendingHandoff.value,
+      customer_phone: phoneForRequest(),
+      session_id: sessionId.value,
     });
     pendingSpoke.value = data.pending_spoke || null;
     pendingHandoff.value = data.pending_handoff === true;
@@ -56,6 +78,7 @@ const sendMessage = async () => {
       content: data.reply || t('N8N_SETTINGS.PLAYGROUND.EMPTY_REPLY'),
       trace: { ...(data.trace || {}), latency_ms: data.latency_ms },
     });
+    notifyAiUsageChanged();
   } catch (e) {
     const message =
       e?.response?.data?.error ||
@@ -73,36 +96,59 @@ const clearChat = () => {
   input.value = '';
   pendingSpoke.value = null;
   pendingHandoff.value = false;
+  sessionId.value = createSessionId();
+  regeneratePhone();
 };
 </script>
 
 <template>
   <SettingsLayout>
     <template #header>
-      <div class="flex items-start justify-between gap-4 w-full">
-        <div>
-          <h1 class="mb-1 text-lg font-semibold text-n-slate-12">
-            {{ t('N8N_SETTINGS.PLAYGROUND.TITLE') }}
-          </h1>
-          <p class="mb-0 text-sm text-n-slate-11">
-            {{ t('N8N_SETTINGS.PLAYGROUND.DESCRIPTION') }}
-          </p>
+      <div class="flex flex-col gap-3 w-full">
+        <div class="flex items-start justify-between gap-4 w-full">
+          <div>
+            <h1 class="mb-1 text-lg font-semibold text-n-slate-12">
+              {{ t('N8N_SETTINGS.PLAYGROUND.TITLE') }}
+            </h1>
+            <p class="mb-0 text-sm text-n-slate-11">
+              {{ t('N8N_SETTINGS.PLAYGROUND.DESCRIPTION') }}
+            </p>
+          </div>
+          <Button
+            v-if="messages.length"
+            faded
+            slate
+            size="sm"
+            icon="i-lucide-trash-2"
+            :label="t('N8N_SETTINGS.PLAYGROUND.CLEAR')"
+            @click="clearChat"
+          />
         </div>
-        <Button
-          v-if="messages.length"
-          faded
-          slate
-          size="sm"
-          icon="i-lucide-trash-2"
-          :label="t('N8N_SETTINGS.PLAYGROUND.CLEAR')"
-          @click="clearChat"
-        />
+        <div class="flex items-end gap-2 w-full max-w-sm">
+          <Input
+            v-model="customerPhone"
+            :label="t('N8N_SETTINGS.PLAYGROUND.CUSTOMER_PHONE')"
+            :message="t('N8N_SETTINGS.PLAYGROUND.CUSTOMER_PHONE_HINT')"
+            message-type="info"
+            placeholder="+60123456789"
+            class="flex-1 min-w-0"
+          />
+          <Button
+            type="button"
+            size="sm"
+            faded
+            slate
+            icon="i-lucide-refresh-cw"
+            :label="t('N8N_SETTINGS.PLAYGROUND.NEW_PHONE')"
+            @click="regeneratePhone"
+          />
+        </div>
       </div>
     </template>
 
     <template #body>
       <div
-        class="flex flex-col h-[calc(100vh-14rem)] min-h-[30rem] overflow-hidden border rounded-xl border-n-weak"
+        class="flex flex-col h-[calc(100vh-19rem)] min-h-[30rem] overflow-hidden border rounded-xl border-n-weak"
       >
         <div ref="messageList" class="flex-1 p-4 overflow-y-auto">
           <div
@@ -183,11 +229,25 @@ const clearChat = () => {
                       }}{{ t('N8N_SETTINGS.PLAYGROUND.SEPARATOR') }}
                       {{ message.trace.spoke || '—' }}
                     </span>
+                    <span v-if="message.trace.spoke_routing">
+                      {{ t('N8N_SETTINGS.PLAYGROUND.SPOKE_ROUTING')
+                      }}{{ t('N8N_SETTINGS.PLAYGROUND.SEPARATOR') }}
+                      {{ message.trace.spoke_routing }}
+                    </span>
                     <span>
                       {{ t('N8N_SETTINGS.PLAYGROUND.HANDOFF')
                       }}{{ t('N8N_SETTINGS.PLAYGROUND.SEPARATOR') }}
                       {{
                         message.trace.handoff
+                          ? t('N8N_SETTINGS.PLAYGROUND.YES')
+                          : t('N8N_SETTINGS.PLAYGROUND.NO')
+                      }}
+                    </span>
+                    <span>
+                      {{ t('N8N_SETTINGS.PLAYGROUND.CUSTOMER_PHONE_PRESENT')
+                      }}{{ t('N8N_SETTINGS.PLAYGROUND.SEPARATOR') }}
+                      {{
+                        message.trace.customer_phone_present
                           ? t('N8N_SETTINGS.PLAYGROUND.YES')
                           : t('N8N_SETTINGS.PLAYGROUND.NO')
                       }}

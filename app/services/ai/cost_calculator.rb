@@ -13,10 +13,11 @@ module Ai
       'spoke_daily' => 10, 'spoke_cost' => 0.0005, 'spoke_input_tokens' => 1500, 'spoke_output_tokens' => 600,
       'intent_input_tokens' => 500, 'intent_output_tokens' => 20,
       'spoke_reply_pct' => 0, 'spoke_reply_input_tokens' => 1000, 'spoke_reply_output_tokens' => 300,
-      'gap_input_tokens' => 3000, 'gap_output_tokens' => 500
+      'gap_input_tokens' => 3000, 'gap_output_tokens' => 500,
+      'rerank_pct' => 0, 'rerank_tokens' => 1500, 'rerank_price' => 0.0, 'rerank_request_price' => 0.0
     }.freeze
 
-    MODEL_ROLES = %w[chat embedding intent gap deep].freeze
+    MODEL_ROLES = %w[chat embedding intent gap deep rerank].freeze
     RUN_COSTS = %w[gap_cost playground_cost spoke_cost].freeze
     EMBEDDING_QUERY_TOKENS = 500
 
@@ -85,6 +86,7 @@ module Ai
       price_from('gap', 'gap_input_price' => 'input', 'gap_output_price' => 'output')
       price_from('intent', 'intent_input_price' => 'input', 'intent_output_price' => 'output')
       price_from('deep', 'deep_input_price' => 'input', 'deep_output_price' => 'output')
+      price_from('rerank', 'rerank_price' => 'input', 'rerank_request_price' => 'request')
       emb = model_price('embedding')
       return unless emb
 
@@ -96,7 +98,7 @@ module Ai
     def apply_run_costs
       derive('gap_cost', 'gap', gap_fix_cost) if @sources.key?('gap_input_price')
       if @sources.key?('input_price')
-        reply = tokens_cost('input_tokens', 'output_tokens', 'input_price', 'output_price') + i('embedding_cost') + intent_cost
+        reply = tokens_cost('input_tokens', 'output_tokens', 'input_price', 'output_price') + i('embedding_cost') + intent_cost + rerank_cost
         derive('playground_cost', 'chat', reply)
       end
       return unless @sources.key?('gap_input_price')
@@ -147,7 +149,12 @@ module Ai
 
     def reply_cost_each
       llm = tokens_cost('input_tokens', 'output_tokens', 'input_price', 'output_price')
-      (llm * (1 - ([i('cache_hit_pct'), 100].min / 100.0))) + i('embedding_cost') + intent_cost + spoke_reply_cost
+      (llm * (1 - ([i('cache_hit_pct'), 100].min / 100.0))) + i('embedding_cost') + intent_cost + spoke_reply_cost + rerank_cost
+    end
+
+    # Spoke reranking on the share of replies that use it; a model bills either per token or per request.
+    def rerank_cost
+      i('rerank_pct').clamp(0, 100) / 100.0 * (((i('rerank_tokens') * i('rerank_price')) / 1_000_000.0) + i('rerank_request_price'))
     end
 
     # Extra chat-model call when a reply runs an API spoke; not reduced by the QA cache.

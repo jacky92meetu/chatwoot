@@ -1,5 +1,6 @@
 class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSettingsController
   before_action :check_spoke_limit, only: :create
+  before_action :reject_while_describing, only: %i[update destroy] # rubocop:disable Rails/LexicallyScopedActionFilter
   before_action :check_test_rate, only: %i[test verify describe]
 
   TEST_LIMIT_PER_HOUR = 30
@@ -93,13 +94,13 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
   def serialized_attributes
     %i[
       id name description parameters required_parameters api_template response_template output_template
-      ai_intent_instruction ai_data_request_instruction ai_output_instruction is_active created_at updated_at
+      ai_intent_instruction ai_data_request_instruction ai_output_instruction is_active is_destructive created_at updated_at
     ]
   end
 
   def permitted_params
     raw = params.require(resource_param)
-    return { is_active: ActiveModel::Type::Boolean.new.cast(raw[:is_active]) != false } unless raw[:api_url].present?
+    return { is_active: ActiveModel::Type::Boolean.new.cast(raw[:is_active]) != false } if raw[:api_url].blank?
 
     {
       name: raw[:name].to_s.strip,
@@ -112,6 +113,7 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
       ai_data_request_instruction: raw[:ai_data_request_instruction].to_s,
       ai_output_instruction: raw[:ai_output_instruction].to_s,
       is_active: ActiveModel::Type::Boolean.new.cast(raw[:is_active]) != false,
+      is_destructive: destructive_param(raw),
       api_template: N8n::SpokeTemplate.build(
         method: raw[:api_method],
         url: raw[:api_url],
@@ -119,6 +121,10 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
         body: raw[:api_body]
       )
     }.compact
+  end
+
+  def destructive_param(raw)
+    ActiveModel::Type::Boolean.new.cast(raw[:is_destructive]) == true || raw[:api_method].to_s.upcase == "DELETE"
   end
 
   def serialize_record(record)
@@ -138,12 +144,16 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
   end
 
   def describe_fields(account_id, preview)
-    template, = test_template
+    template, parameters, auth_vars = test_template
+    raw = params[resource_param] || {}
     Ai::SpokeDescriber.new(
-      account_id: account_id, name: params.dig(resource_param, :name).to_s, method: params.dig(resource_param, :api_method).to_s,
-      url: params.dig(resource_param, :api_url).to_s, placeholders: N8n::SpokeRequest.placeholders(template), preview: preview,
-      description: params.dig(resource_param, :description).to_s, body: params.dig(resource_param, :api_body).to_s,
-      required: Array(params.dig(resource_param, :required_parameters))
+      account_id: account_id,
+      placeholders: N8n::SpokeRequest.placeholders(template), preview: preview,
+      tool: {
+        name: raw[:name], method: raw[:api_method], url: raw[:api_url],
+        description: raw[:description], body: raw[:api_body],
+        required: raw[:required_parameters], parameters: parameters || {}, auth_placeholders: auth_vars.keys
+      }
     ).call
   end
 
@@ -183,6 +193,13 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
     return if count <= TEST_LIMIT_PER_HOUR
 
     render json: { ok: false, error: 'Too many tests this hour. Please try again later.' }, status: :too_many_requests
+  end
+
+  def reject_while_describing
+    spoke = record_scope.find_by(id: params[:id])
+    return unless spoke&.import_id && Ai::SpokeDescribeJob.running?(Current.account.id, spoke.import_id)
+
+    render json: { error: 'AI generation is still running for this import. Please wait until it finishes.' }, status: :locked
   end
 
   def check_spoke_limit

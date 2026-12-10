@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_31_000500) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_31_000800) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1670,6 +1670,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_000500) do
     t.string "verified_digest"
     t.text "ai_intent_instruction"
     t.jsonb "required_parameters", default: [], null: false
+    t.vector "intent_embedding", limit: 4096
+    t.string "intent_embedding_digest"
+    t.boolean "is_destructive", default: false, null: false
     t.index ["import_id"], name: "index_n8n_spoke_configs_on_import_id"
     t.index ["source"], name: "index_n8n_spoke_configs_on_source"
     t.unique_constraint ["account_id", "name"], name: "n8n_spoke_configs_account_name_key"
@@ -1691,6 +1694,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_000500) do
     t.text "auth_body_template"
     t.string "auth_global_var_name"
     t.text "auth_token"
+    t.boolean "auto_describe", default: false, null: false
     t.index ["account_id", "name"], name: "index_n8n_spoke_imports_on_account_id_and_name", unique: true
     t.index ["account_id"], name: "index_n8n_spoke_imports_on_account_id"
   end

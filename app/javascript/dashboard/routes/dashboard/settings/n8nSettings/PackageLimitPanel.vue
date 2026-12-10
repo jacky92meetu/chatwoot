@@ -2,11 +2,14 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
+import { useEmitter } from 'dashboard/composables/emitter';
+import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
 import {
   n8nHubConfigsAPI,
   aiCreditsAPI,
   aiQuotaAPI,
 } from 'dashboard/api/n8nSettings';
+import { AI_USAGE_CHANGED } from './usageEvents';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const { t } = useI18n();
@@ -176,7 +179,13 @@ const setCredits = async () => {
   }
 };
 
-onMounted(load);
+const { startRefetching } = useLiveRefresh(loadQuota, 15000);
+useEmitter(AI_USAGE_CHANGED, loadQuota);
+
+onMounted(() => {
+  load();
+  startRefetching();
+});
 </script>
 
 <template>

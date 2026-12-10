@@ -10,6 +10,11 @@ RSpec.describe 'API spoke describe', type: :request do
       'ai_data_request_instruction' => 'q', 'ai_output_instruction' => 'o' }
   end
 
+  before do
+    allow(N8n::SpokeUrlGuard).to receive(:allowed?).and_return(true)
+    allow(N8n::SpokeUrlGuard).to receive(:template_error).and_return(nil)
+  end
+
   def post_describe(params = body)
     post url, params: params, headers: admin.create_new_auth_token, as: :json
   end
@@ -35,10 +40,39 @@ RSpec.describe 'API spoke describe', type: :request do
   end
 
   it 'puts the body and description in the prompt without a response' do
-    describer = Ai::SpokeDescriber.new(account_id: 1, name: 'items', method: 'POST', url: 'https://x/items', placeholders: %w[name],
-                                       description: 'Create item', body: '{"name":"{name}"}', required: %w[name])
+    describer = Ai::SpokeDescriber.new(
+      account_id: 1, placeholders: %w[name],
+      tool: { name: 'items', method: 'POST', url: 'https://x/items', description: 'Create item',
+              body: '{"name":"{name}"}', required: %w[name] }
+    )
     prompt = describer.send(:user_prompt)
     expect(prompt).to include('Create item', '{"name":"{name}"}', 'Required values: name', 'no sample API response')
+  end
+
+  it 'passes a saved imported spoke auth placeholder separately from customer inputs' do
+    import = N8nSpokeImport.create!(
+      account: account, name: 'orders', url: 'https://api.example.com/openapi.json', spec_type: 'openapi',
+      auth_type: 'header', auth_name: 'x_api_key', auth_global_var_name: 'OPENAPI_ORDER_TOKEN', auth_token: 'secret'
+    )
+    spoke = N8nSpokeConfig.create!(
+      account: account, name: 'order_lookup', import_id: import.id, source: 'openapi',
+      api_template: "curl -X GET 'https://api.example.com/orders/{order_id}' -H 'x_api_key: {OPENAPI_ORDER_TOKEN}'"
+    )
+    describer = instance_double(Ai::SpokeDescriber, call: suggestions)
+    allow(Ai::SpokeDescriber).to receive(:new).and_return(describer)
+
+    post url, params: {
+      id: spoke.id,
+      n8n_spoke_config: {
+        name: 'order_lookup', api_method: 'GET', api_url: 'https://api.example.com/orders/{order_id}',
+        api_headers: { 'x_api_key' => '{OPENAPI_ORDER_TOKEN}' }
+      },
+      preview: ''
+    }, headers: admin.create_new_auth_token, as: :json
+
+    expect(Ai::SpokeDescriber).to have_received(:new).with(
+      hash_including(tool: hash_including(auth_placeholders: ['OPENAPI_ORDER_TOKEN'], parameters: {}))
+    )
   end
 
   it 'is refused when switched off' do
