@@ -25,6 +25,32 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
     expect(response.parsed_body.dig('meta', 'open_count')).to eq(1)
   end
 
+  describe 'bulk actions' do
+    let!(:second) do
+      row = record.dup
+      row.assign_attributes(question: 'Second gap', question_normalized: 'second gap')
+      row.save!
+      row
+    end
+
+    it 'resolves selected gaps' do
+      post "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries/bulk",
+           params: { bulk_action: 'resolve', ids: [record.id] }, headers: admin.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(record.reload.status).to eq('resolved')
+      expect(second.reload.status).to eq('open')
+    end
+
+    it 'deletes all matching filtered gaps' do
+      post "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries/bulk",
+           params: { bulk_action: 'delete', select_all: true, status: 'open' },
+           headers: admin.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(N8nAiUnansweredQuery.where(account_id: account.id)).to be_empty
+    end
+  end
   it 'pages knowledge gaps with a 20 default and a changeable per_page' do
     24.times { |i| record.dup.tap { |r| r.assign_attributes(question: "Q#{i}", question_normalized: "q#{i}") }.save! }
     url = "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries"

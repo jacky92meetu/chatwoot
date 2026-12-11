@@ -1,6 +1,6 @@
 class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSettingsController
   before_action :check_spoke_limit, only: :create
-  before_action :reject_while_describing, only: %i[update destroy] # rubocop:disable Rails/LexicallyScopedActionFilter
+  before_action :reject_while_describing, only: %i[update destroy bulk] # rubocop:disable Rails/LexicallyScopedActionFilter
   before_action :check_test_rate, only: %i[test verify describe]
 
   TEST_LIMIT_PER_HOUR = 30

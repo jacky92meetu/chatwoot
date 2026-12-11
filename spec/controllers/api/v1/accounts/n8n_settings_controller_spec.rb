@@ -110,6 +110,20 @@ RSpec.describe 'n8n settings APIs', type: :request do
     end
   end
 
+  describe 'bulk actions' do
+    it 'toggles selected global variables' do
+      first = N8nHubGlobalVar.create!(account: account, name: 'BULK_ONE', value: 'one', is_active: true)
+      second = N8nHubGlobalVar.create!(account: account, name: 'BULK_TWO', value: 'two', is_active: true)
+
+      post "/api/v1/accounts/#{account.id}/n8n_hub_global_vars/bulk", params: { bulk_action: 'deactivate', ids: [first.id] },
+           headers: admin_headers, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(first.reload.is_active).to be(false)
+      expect(second.reload.is_active).to be(true)
+    end
+  end
+
   describe 'rag sources' do
     let!(:source) do
       N8nRagSource.create!(

@@ -8,10 +8,17 @@ import Input from 'dashboard/components-next/input/Input.vue';
 import Switch from 'dashboard/components-next/switch/Switch.vue';
 import TextArea from 'dashboard/components-next/textarea/TextArea.vue';
 import { notifyAiUsageChanged } from './usageEvents';
+import BulkActionBar from './BulkActionBar.vue';
+import { useAiSettingsUpdates } from './useAiSettingsUpdates';
+import { useBulkSelection } from './useBulkSelection';
 
 const emit = defineEmits(['changed']);
 const { t } = useI18n();
 const rows = ref([]);
+const { remove: removeRows, patchMany } = useAiSettingsUpdates(rows);
+const { selectedIds, selectedCount, isSelected, toggle, selectAll, clear } =
+  useBulkSelection();
+const bulkBusy = ref(false);
 const isLoading = ref(false);
 const isSaving = ref(false);
 const showForm = ref(false);
@@ -133,6 +140,52 @@ const load = async ({ silent = false } = {}) => {
   }
 };
 
+const bulkActions = [
+  { key: 'activate', label: 'N8N_SETTINGS.ACTIVE', icon: 'i-lucide-check' },
+  {
+    key: 'deactivate',
+    label: 'N8N_SETTINGS.INACTIVE',
+    icon: 'i-lucide-eye-off',
+  },
+  {
+    key: 'delete',
+    label: 'N8N_SETTINGS.DELETE',
+    icon: 'i-woot-bin',
+    danger: true,
+  },
+];
+const toggleAll = () => {
+  if (selectedCount.value === rows.value.length) clear();
+  else selectAll(rows.value.map(row => row.id));
+};
+const runBulk = async action => {
+  if (
+    action === 'delete' &&
+    !window.confirm(
+      t('N8N_SETTINGS.BULK.CONFIRM_DELETE', { count: selectedCount.value })
+    )
+  )
+    return;
+  bulkBusy.value = true;
+  try {
+    const { data } = await n8nSpokeImportsAPI.bulk({
+      bulk_action: action,
+      ids: selectedIds.value,
+    });
+    if (action === 'delete') removeRows(data.ids || selectedIds.value);
+    else
+      patchMany(data.ids || selectedIds.value, {
+        is_active: action === 'activate',
+      });
+    clear();
+    emit('changed');
+  } catch (error) {
+    useAlert(error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR'));
+  } finally {
+    bulkBusy.value = false;
+  }
+};
+
 const resetFields = () => {
   form.name = '';
   form.url = '';
@@ -249,7 +302,7 @@ const save = async () => {
       await sync(saved);
       return;
     }
-    await load();
+    await load({ silent: true });
     emit('changed');
     useAlert(
       t(
@@ -298,7 +351,7 @@ const sync = async row => {
         deactivated: data.deactivated,
       })
     );
-    await load();
+    await load({ silent: true });
     emit('changed');
     if (data.describing) {
       describeProgress.value = {
@@ -307,12 +360,12 @@ const sync = async row => {
         total: data.spoke_count,
       };
       await waitForDescribe();
-      await load();
+      await load({ silent: true });
       emit('changed');
     }
   } catch (error) {
     useAlert(error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR'));
-    await load();
+    await load({ silent: true });
   } finally {
     syncingId.value = null;
   }
@@ -328,7 +381,7 @@ const remove = async row => {
     return;
   try {
     await n8nSpokeImportsAPI.delete(row.id);
-    await load();
+    await load({ silent: true });
     emit('changed');
   } catch (error) {
     useAlert(error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR'));
@@ -340,10 +393,10 @@ defineExpose({
 });
 
 onMounted(async () => {
-  await load();
+  await load({ silent: true });
   if ((await fetchDescribeProgress())?.locked) {
     await waitForDescribe();
-    await load();
+    await load({ silent: true });
     emit('changed');
   }
 });
@@ -352,6 +405,21 @@ onMounted(async () => {
 <template>
   <div>
     <div v-if="rows.length" class="p-4 mb-4 border rounded-xl border-n-weak">
+      <BulkActionBar
+        :count="selectedCount"
+        :actions="bulkActions"
+        :busy="bulkBusy"
+        @action="runBulk"
+        @clear="clear"
+      />
+      <label class="flex items-center gap-2 mb-3 text-xs text-n-slate-11">
+        <input
+          type="checkbox"
+          :checked="selectedCount === rows.length && rows.length > 0"
+          @change="toggleAll"
+        />
+        {{ t('N8N_SETTINGS.BULK.SELECT_ALL', { count: rows.length }) }}
+      </label>
       <p v-if="isDescribing" class="mt-0 mb-3 text-sm text-n-slate-11">
         {{ describeLabel }}
       </p>
@@ -361,6 +429,11 @@ onMounted(async () => {
           :key="row.id"
           class="flex flex-wrap items-center justify-between gap-3 p-3 text-sm rounded-lg bg-n-alpha-1"
         >
+          <input
+            type="checkbox"
+            :checked="isSelected(row.id)"
+            @change="toggle(row.id)"
+          />
           <div class="min-w-0">
             <p class="mb-1 font-medium text-n-slate-12">
               {{ row.name }}

@@ -8,6 +8,10 @@ class N8nSettingsAPI extends ApiClient {
     this.superAdminAccountId = null;
   }
 
+  bulk(payload) {
+    return axios.post(this.url + '/bulk', payload);
+  }
+
   setSuperAdminAccount(accountId) {
     this.superAdminAccountId = accountId || null;
     return this;

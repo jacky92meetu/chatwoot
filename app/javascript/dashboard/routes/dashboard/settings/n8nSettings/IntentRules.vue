@@ -1,4 +1,6 @@
+/* eslint-disable no-use-before-define */
 <script setup>
+/* eslint-disable no-use-before-define */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
@@ -13,12 +15,23 @@ import SettingsLayout from '../SettingsLayout.vue';
 import ListPaginationFooter from './ListPaginationFooter.vue';
 import { useListPagination } from 'dashboard/composables/useListPagination';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
+import BulkActionBar from './BulkActionBar.vue';
+import { useAiSettingsUpdates } from './useAiSettingsUpdates';
+import { useBulkSelection } from './useBulkSelection';
 
 const { t } = useI18n();
 
 const KEYWORD_PREVIEW = 6;
 
 const records = ref([]);
+const {
+  apply: applyRecord,
+  remove: removeRecords,
+  patchMany,
+} = useAiSettingsUpdates(records);
+const { selectedIds, selectedCount, isSelected, toggle, selectAll, clear } =
+  useBulkSelection();
+const bulkBusy = ref(false);
 const isLoading = ref(false);
 const isSaving = ref(false);
 const searchQuery = ref('');
@@ -35,6 +48,7 @@ const recordToDelete = ref(null);
 const showDeleteConfirmation = ref(false);
 
 const headers = computed(() => [
+  '',
   t('N8N_SETTINGS.INTENTS.COLUMNS.NAME'),
   t('N8N_SETTINGS.INTENTS.COLUMNS.DESCRIPTION'),
   t('N8N_SETTINGS.INTENTS.COLUMNS.KEYWORDS'),
@@ -60,6 +74,26 @@ watch(searchQuery, () => {
   page.value = 1;
 });
 
+const allVisibleSelected = computed(
+  () =>
+    pagedItems.value.length > 0 &&
+    pagedItems.value.every(record => isSelected(record.id))
+);
+const bulkActions = computed(() => [
+  { key: 'activate', label: 'N8N_SETTINGS.ACTIVE', icon: 'i-lucide-check' },
+  {
+    key: 'deactivate',
+    label: 'N8N_SETTINGS.INACTIVE',
+    icon: 'i-lucide-eye-off',
+  },
+  {
+    key: 'delete',
+    label: 'N8N_SETTINGS.DELETE',
+    icon: 'i-woot-bin',
+    danger: true,
+  },
+]);
+
 const apiError = error => {
   const data = error?.response?.data;
   if (Array.isArray(data?.errors)) return data.errors.join(', ');
@@ -74,8 +108,40 @@ const keywordPreview = record => {
     : shown || '—';
 };
 
-const fetchRecords = async () => {
-  isLoading.value = true;
+const toggleVisible = () => {
+  if (allVisibleSelected.value) clear();
+  else selectAll(records.value.map(record => record.id));
+};
+const runBulk = async action => {
+  if (
+    action === 'delete' &&
+    !window.confirm(
+      t('N8N_SETTINGS.BULK.CONFIRM_DELETE', { count: selectedCount.value })
+    )
+  )
+    return;
+  bulkBusy.value = true;
+  try {
+    const { data } = await n8nAiIntentRulesAPI.bulk({
+      bulk_action: action,
+      ids: selectedIds.value,
+    });
+    if (action === 'delete') removeRecords(data.ids || selectedIds.value);
+    else
+      patchMany(data.ids || selectedIds.value, {
+        is_active: action === 'activate',
+      });
+    clear();
+    await fetchRecords({ silent: true });
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    bulkBusy.value = false;
+  }
+};
+
+const fetchRecords = async ({ silent = false } = {}) => {
+  if (!silent) isLoading.value = true;
   try {
     const { data } = await n8nAiIntentRulesAPI.get();
     records.value = data;
@@ -108,10 +174,10 @@ const togglingId = ref(null);
 const toggleActive = async record => {
   togglingId.value = record.id;
   try {
-    await n8nAiIntentRulesAPI.update(record.id, {
+    const { data } = await n8nAiIntentRulesAPI.update(record.id, {
       n8n_ai_intent_rule: { is_active: !record.is_active },
     });
-    await fetchRecords();
+    applyRecord(data);
   } catch (error) {
     useAlert(error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR'));
   } finally {
@@ -138,7 +204,7 @@ const save = async () => {
     }
     useAlert(t('N8N_SETTINGS.API.UPDATE_SUCCESS'));
     closeForm();
-    await fetchRecords();
+    await fetchRecords({ silent: true });
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -158,10 +224,11 @@ const closeDelete = () => {
 
 const deleteRecord = async () => {
   try {
-    await n8nAiIntentRulesAPI.delete(recordToDelete.value.id);
+    const removedId = recordToDelete.value.id;
+    await n8nAiIntentRulesAPI.delete(removedId);
+    removeRecords([removedId]);
     useAlert(t('N8N_SETTINGS.API.DELETE_SUCCESS'));
     closeDelete();
-    await fetchRecords();
   } catch (error) {
     useAlert(apiError(error));
   }
@@ -201,11 +268,25 @@ onMounted(fetchRecords);
     </template>
 
     <template #body>
+      <BulkActionBar
+        :count="selectedCount"
+        :actions="bulkActions"
+        :busy="bulkBusy"
+        @action="runBulk"
+        @clear="clear"
+      />
       <BaseTable
         :headers="headers"
         :items="pagedItems"
         :no-data-message="t('N8N_SETTINGS.NO_RESULTS')"
       >
+        <template #header-0>
+          <input
+            type="checkbox"
+            :checked="allVisibleSelected"
+            @change="toggleVisible"
+          />
+        </template>
         <template #row="{ items }">
           <BaseTableRow
             v-for="record in items"
@@ -214,6 +295,14 @@ onMounted(fetchRecords);
             class="cursor-pointer"
             @click="openForm(record)"
           >
+            <BaseTableCell class="align-top">
+              <input
+                type="checkbox"
+                :checked="isSelected(record.id)"
+                @click.stop
+                @change="toggle(record.id)"
+              />
+            </BaseTableCell>
             <BaseTableCell class="align-top">
               <span class="text-sm font-medium text-n-slate-12">
                 {{ record.name }}

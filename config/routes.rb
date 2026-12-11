@@ -327,12 +327,19 @@ Rails.application.routes.draw do
             end
           end
           resources :labels, only: [:index, :show, :create, :update, :destroy]
-          resources :n8n_hub_configs, only: [:index, :show, :create, :update, :destroy]
-          resources :n8n_hub_global_vars, only: [:index, :show, :create, :update, :destroy]
-          resources :n8n_rag_sources, only: [:index, :create, :update, :destroy]
+          resources :n8n_hub_configs, only: [:index, :show, :create, :update, :destroy] do
+            collection { post :bulk }
+          end
+          resources :n8n_hub_global_vars, only: [:index, :show, :create, :update, :destroy] do
+            collection { post :bulk }
+          end
+          resources :n8n_rag_sources, only: [:index, :create, :update, :destroy] do
+            collection { post :bulk }
+          end
           resources :n8n_rag_runs, only: [:index, :create]
           resources :n8n_spoke_configs, only: [:index, :show, :create, :update, :destroy] do
             collection do
+              post :bulk
               post :test
               post :describe
               get :describe_status
@@ -341,6 +348,7 @@ Rails.application.routes.draw do
             member { post :verify }
           end
           resources :n8n_spoke_imports, only: [:index, :create, :update, :destroy] do
+            collection { post :bulk }
             collection { post :preview }
             collection { get :describe_progress }
             member { post :sync }
@@ -348,9 +356,12 @@ Rails.application.routes.draw do
           resource :n8n_ai_playground, only: [:create], controller: 'n8n_ai_playground'
           resource :n8n_ai_privacy, only: [:show, :update], controller: 'n8n_ai_privacy'
           resource :n8n_ai_handoff, path: 'ai_handoff', only: [:show, :update], controller: 'n8n_ai_handoff'
-          resources :n8n_ai_intent_rules, only: [:index, :show, :create, :update, :destroy]
+          resources :n8n_ai_intent_rules, only: [:index, :show, :create, :update, :destroy] do
+            collection { post :bulk }
+          end
           resources :n8n_ai_unanswered_queries, only: [:index, :update, :destroy] do
             collection do
+              post :bulk
               get :settings
               patch :settings, action: :update_settings
             end

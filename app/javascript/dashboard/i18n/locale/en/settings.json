@@ -451,6 +451,12 @@
     "CONVERSATION_WORKFLOW": "Conversation Workflow"
   },
   "N8N_SETTINGS": {
+    "BULK": {
+      "SELECTED": "{count} selected",
+      "CLEAR": "Clear selection",
+      "SELECT_ALL": "Select all {count} matching records",
+      "CONFIRM_DELETE": "Delete {count} selected records? This cannot be undone."
+    },
     "AI_HUB": {
       "TITLE": "AI configuration",
       "SUBTITLE": "{accountName} · Super Admin only",

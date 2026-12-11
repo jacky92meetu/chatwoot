@@ -28,6 +28,18 @@ RSpec.describe 'AI intent rules and privacy APIs', type: :request do
       expect(response).to have_http_status(:no_content)
     end
 
+    it 'bulk deactivates selected rules' do
+      first = N8nAiIntentRule.create!(account: account, name: 'bulk_one', keywords: ['one'])
+      second = N8nAiIntentRule.create!(account: account, name: 'bulk_two', keywords: ['two'])
+
+      post "#{rules_url}/bulk", params: { bulk_action: 'deactivate', ids: [first.id] },
+                              headers: admin.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(first.reload.is_active).to be(false)
+      expect(second.reload.is_active).to be(true)
+    end
+
     it 'does not expose another account rules' do
       other = create(:account)
       N8nAiIntentRule.where(account_id: other.id).delete_all

@@ -1,5 +1,9 @@
-/* eslint-disable @intlify/vue-i18n/no-dynamic-keys */
+/* eslint-disable no-use-before-define */ /* eslint-disable
+@intlify/vue-i18n/no-dynamic-keys */
 <script setup>
+/* eslint-disable no-use-before-define */
+/* eslint-disable vue/no-bare-strings-in-template */
+/* eslint-disable no-nested-ternary */
 import {
   computed,
   onActivated,
@@ -16,6 +20,9 @@ import {
   savePageSize,
 } from 'dashboard/composables/useListPagination';
 import ListPaginationFooter from './ListPaginationFooter.vue';
+import BulkActionBar from './BulkActionBar.vue';
+import { useAiSettingsUpdates } from './useAiSettingsUpdates';
+import { useBulkSelection } from './useBulkSelection';
 import Button from 'dashboard/components-next/button/Button.vue';
 import {
   BaseTable,
@@ -32,6 +39,15 @@ import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 const { t, te } = useI18n();
 
 const records = ref([]);
+const {
+  apply: applyRecord,
+  remove: removeRecords,
+  patchMany,
+} = useAiSettingsUpdates(records);
+const { selectedIds, selectedCount, isSelected, toggle, selectAll, clear } =
+  useBulkSelection();
+const bulkBusy = ref(false);
+const selectAllMatching = ref(false);
 const meta = ref({});
 const isLoading = ref(false);
 const updatingId = ref(null);
@@ -106,7 +122,55 @@ const filteredRecords = computed(() => {
   );
 });
 
+const allVisibleSelected = computed(
+  () =>
+    records.value.length > 0 &&
+    records.value.every(record => isSelected(record.id))
+);
+const effectiveSelectedCount = computed(() =>
+  selectAllMatching.value ? meta.value.count || 0 : selectedCount.value
+);
+const bulkActions = computed(() => [
+  {
+    key: 'resolve',
+    label: 'N8N_SETTINGS.KNOWLEDGE_GAPS.ACTIONS.RESOLVE',
+    icon: 'i-lucide-check',
+  },
+  {
+    key: 'ignore',
+    label: 'N8N_SETTINGS.KNOWLEDGE_GAPS.ACTIONS.IGNORE',
+    icon: 'i-lucide-eye-off',
+  },
+  {
+    key: 'open',
+    label: 'N8N_SETTINGS.KNOWLEDGE_GAPS.ACTIONS.REOPEN',
+    icon: 'i-lucide-rotate-ccw',
+  },
+  {
+    key: 'delete',
+    label: 'N8N_SETTINGS.KNOWLEDGE_GAPS.ACTIONS.DELETE',
+    icon: 'i-woot-bin',
+    danger: true,
+  },
+]);
+const matchesCurrentFilters = record => {
+  const query = searchQuery.value.trim().toLowerCase();
+  const status = statusFilter.value;
+  if (status === 'suggested') {
+    if (record.status !== 'open' || record.fix_status !== 'ready') return false;
+  } else if (status !== 'all' && record.status !== status) return false;
+  if (originFilter.value !== 'all' && record.origin !== originFilter.value)
+    return false;
+  return (
+    !query ||
+    [record.question, record.reason, record.source]
+      .filter(Boolean)
+      .some(value => value.toLowerCase().includes(query))
+  );
+};
+
 const headers = computed(() => [
+  '',
   t('N8N_SETTINGS.KNOWLEDGE_GAPS.COLUMNS.DATE'),
   t('N8N_SETTINGS.KNOWLEDGE_GAPS.COLUMNS.QUESTION'),
   t('N8N_SETTINGS.KNOWLEDGE_GAPS.COLUMNS.REASON'),
@@ -185,8 +249,8 @@ const statusClass = status =>
 const intentRouteLabel = record =>
   [record.intent, record.route].filter(Boolean).join(' · ');
 
-const fetchRecords = async () => {
-  isLoading.value = true;
+const fetchRecords = async ({ silent = false } = {}) => {
+  if (!silent) isLoading.value = true;
   try {
     const suggested = statusFilter.value === 'suggested';
     const { data } = await n8nAiUnansweredQueriesAPI.get({
@@ -195,6 +259,7 @@ const fetchRecords = async () => {
         : statusFilter.value,
       fix_status: suggested ? 'ready' : undefined,
       origin: originFilter.value === 'all' ? undefined : originFilter.value,
+      q: searchQuery.value.trim() || undefined,
       page: page.value,
       per_page: perPage.value,
     });
@@ -220,10 +285,10 @@ const fetchRecords = async () => {
 const updateStatus = async (record, status) => {
   updatingId.value = record.id;
   try {
-    await n8nAiUnansweredQueriesAPI.update(record.id, {
+    const { data } = await n8nAiUnansweredQueriesAPI.update(record.id, {
       n8n_ai_unanswered_query: { status },
     });
-    await fetchRecords();
+    applyRecord(data, matchesCurrentFilters);
   } catch (error) {
     useAlert(
       error?.response?.data?.error ||
@@ -248,9 +313,12 @@ const deleteRecord = async () => {
   if (!recordToDelete.value) return;
   updatingId.value = recordToDelete.value.id;
   try {
-    await n8nAiUnansweredQueriesAPI.delete(recordToDelete.value.id);
+    const removedId = recordToDelete.value.id;
+    await n8nAiUnansweredQueriesAPI.delete(removedId);
     closeDeleteConfirmation();
-    await fetchRecords();
+    removeRecords([removedId]);
+    if (!records.value.length && page.value > 1) page.value -= 1;
+    await fetchRecords({ silent: true });
   } catch (error) {
     useAlert(
       error?.response?.data?.error ||
@@ -265,7 +333,7 @@ const schedulePoll = () => {
   clearTimeout(pollTimer);
   if (!records.value.some(isFixBusy)) return;
   pollTimer = setTimeout(async () => {
-    await fetchRecords();
+    await fetchRecords({ silent: true });
     schedulePoll();
   }, 5000);
 };
@@ -284,6 +352,56 @@ const changePerPage = size => {
   perPage.value = size;
   savePageSize(size);
   return changeFilter();
+};
+
+const toggleVisible = () => {
+  selectAllMatching.value = false;
+  if (allVisibleSelected.value) clear();
+  else selectAll(records.value.map(record => record.id));
+};
+const clearSelection = () => {
+  selectAllMatching.value = false;
+  clear();
+};
+const selectAllFiltered = () => {
+  selectAllMatching.value = true;
+  clear();
+};
+const runBulk = async action => {
+  if (
+    action === 'delete' &&
+    !window.confirm(
+      t('N8N_SETTINGS.BULK.CONFIRM_DELETE', {
+        count: effectiveSelectedCount.value,
+      })
+    )
+  )
+    return;
+  bulkBusy.value = true;
+  try {
+    const { data } = await n8nAiUnansweredQueriesAPI.bulk({
+      bulk_action: action,
+      ids: selectAllMatching.value ? [] : selectedIds.value,
+      select_all: selectAllMatching.value,
+      status:
+        statusFilter.value === 'all'
+          ? undefined
+          : statusFilter.value === 'suggested'
+            ? 'open'
+            : statusFilter.value,
+      fix_status: statusFilter.value === 'suggested' ? 'ready' : undefined,
+      origin: originFilter.value === 'all' ? undefined : originFilter.value,
+      q: searchQuery.value.trim() || undefined,
+    });
+    if (action === 'delete') removeRecords(data.ids || selectedIds.value);
+    else if (data.ids) patchMany(data.ids, { status: data.status });
+    clearSelection();
+    await fetchRecords({ silent: true });
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    bulkBusy.value = false;
+  }
 };
 
 const analysisSeconds = computed(
@@ -335,7 +453,7 @@ const analyse = async () => {
       reviewRecord.value.id,
       dataUrl.value.trim()
     );
-    await refresh();
+    await fetchRecords({ silent: true });
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -486,7 +604,7 @@ const saveRule = async () => {
     });
     useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.SAVED'));
     closeReview();
-    await refresh();
+    await fetchRecords({ silent: true });
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -563,7 +681,7 @@ const approveSpoke = async () => {
     );
     useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.CREATED_ALERT'));
     closeReview();
-    await refresh();
+    await fetchRecords({ silent: true });
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -592,7 +710,7 @@ const approveFix = async () => {
     });
     useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVED_ALERT'));
     closeReview();
-    await refresh();
+    await fetchRecords({ silent: true });
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -608,7 +726,7 @@ const revertFix = async record => {
   try {
     await n8nAiUnansweredQueriesAPI.revert(record.id);
     useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REVERTED_ALERT'));
-    await refresh();
+    await fetchRecords({ silent: true });
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -621,7 +739,7 @@ const rejectFix = async () => {
   try {
     await n8nAiUnansweredQueriesAPI.reject(reviewRecord.value.id);
     closeReview();
-    await refresh();
+    await fetchRecords({ silent: true });
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -644,7 +762,7 @@ onActivated(() => {
     hasActivatedOnce = true;
     return;
   }
-  refresh();
+  fetchRecords({ silent: true });
 });
 onBeforeUnmount(() => clearTimeout(pollTimer));
 </script>
@@ -763,6 +881,23 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
     </template>
 
     <template #body>
+      <BulkActionBar
+        :count="effectiveSelectedCount"
+        :actions="bulkActions"
+        :busy="bulkBusy"
+        @action="runBulk"
+        @clear="clearSelection"
+      />
+      <button
+        v-if="
+          selectedCount && !selectAllMatching && meta.count > records.length
+        "
+        type="button"
+        class="mb-3 text-xs text-n-brand"
+        @click="selectAllFiltered"
+      >
+        {{ t('N8N_SETTINGS.BULK.SELECT_ALL', { count: meta.count }) }}
+      </button>
       <p
         v-if="!feature.gap_fix_enabled"
         class="p-3 mb-4 text-xs rounded-lg outline outline-1 outline-n-weak text-n-slate-11"
@@ -786,8 +921,23 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
         :items="filteredRecords"
         :no-data-message="t('N8N_SETTINGS.NO_RESULTS')"
       >
+        <template #header-0>
+          <input
+            type="checkbox"
+            :checked="allVisibleSelected"
+            :aria-label="t('N8N_SETTINGS.BULK.CLEAR')"
+            @change="toggleVisible"
+          />
+        </template>
         <template #row="{ items }">
           <BaseTableRow v-for="record in items" :key="record.id" :item="record">
+            <BaseTableCell class="align-top">
+              <input
+                type="checkbox"
+                :checked="isSelected(record.id)"
+                @change="toggle(record.id)"
+              />
+            </BaseTableCell>
             <BaseTableCell class="align-top whitespace-nowrap">
               <span class="text-xs text-n-slate-11">{{
                 formatDate(record.created_at)
@@ -1125,7 +1275,8 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             <pre
               v-if="spokeTest"
               class="p-3 mb-0 text-xs whitespace-pre-wrap rounded-lg bg-n-alpha-black2 text-n-slate-12"
-              >{{ spokeTest.reply }}</pre>
+              >{{ spokeTest.reply }}</pre
+            >
           </template>
           <label v-if="!isSpokeReview" class="text-xs text-n-slate-11">
             {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_QUESTION') }}
@@ -1196,7 +1347,8 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             </p>
             <pre
               class="p-3 mb-0 text-xs whitespace-pre-wrap rounded-lg bg-n-alpha-black2 text-n-slate-12"
-              >{{ draftTest.reply }}</pre>
+              >{{ draftTest.reply }}</pre
+            >
           </div>
           <p
             v-if="!isSpokeReview && reviewUrl.trim()"

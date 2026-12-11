@@ -1,5 +1,8 @@
+/* eslint-disable no-use-before-define */
 <script setup>
+/* eslint-disable no-use-before-define */
 /* eslint-disable @intlify/vue-i18n/no-dynamic-keys */
+/* eslint-disable no-use-before-define */
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
@@ -35,6 +38,10 @@ import PiiGuardPanel from './PiiGuardPanel.vue';
 import AiOnlyModePanel from './AiOnlyModePanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
+import BulkActionBar from './BulkActionBar.vue';
+import { useAiSettingsUpdates } from './useAiSettingsUpdates';
+import { useBulkSelection } from './useBulkSelection';
+
 import ListPaginationFooter from './ListPaginationFooter.vue';
 import { useListPagination } from 'dashboard/composables/useListPagination';
 
@@ -61,6 +68,10 @@ if (route) {
 }
 const resourceConfig = computed(() => RESOURCE_CONFIGS[resourceKey.value]);
 const records = ref([]);
+const { remove: removeRecords, patchMany } = useAiSettingsUpdates(records);
+const { selectedIds, selectedCount, isSelected, toggle, selectAll, clear } =
+  useBulkSelection();
+const bulkBusy = ref(false);
 const isLoading = ref(false);
 const isSaving = ref(false);
 const searchQuery = ref('');
@@ -170,6 +181,7 @@ watch(
 );
 
 const tableHeaders = computed(() => [
+  '',
   ...resourceConfig.value.columns.map(column => t(column.label)),
   t('N8N_SETTINGS.FIELDS.ACTIONS'),
 ]);
@@ -190,6 +202,61 @@ const fetchRecords = async ({ silent = false } = {}) => {
     useAlert(apiErrorMessage(error));
   } finally {
     isLoading.value = false;
+  }
+};
+
+const allVisibleSelected = computed(
+  () =>
+    pagedItems.value.length > 0 &&
+    pagedItems.value.every(record => isSelected(record.id))
+);
+const bulkActions = computed(() => {
+  const actions = [
+    { key: 'activate', label: 'N8N_SETTINGS.ACTIVE', icon: 'i-lucide-check' },
+    {
+      key: 'deactivate',
+      label: 'N8N_SETTINGS.INACTIVE',
+      icon: 'i-lucide-eye-off',
+    },
+  ];
+  if (canDelete.value)
+    actions.push({
+      key: 'delete',
+      label: 'N8N_SETTINGS.DELETE',
+      icon: 'i-woot-bin',
+      danger: true,
+    });
+  return actions;
+});
+const toggleVisible = () => {
+  if (allVisibleSelected.value) clear();
+  else selectAll(records.value.map(record => record.id));
+};
+const runBulk = async action => {
+  if (
+    action === 'delete' &&
+    !window.confirm(
+      t('N8N_SETTINGS.BULK.CONFIRM_DELETE', { count: selectedCount.value })
+    )
+  )
+    return;
+  bulkBusy.value = true;
+  try {
+    const { data } = await resourceConfig.value.api.bulk({
+      bulk_action: action,
+      ids: selectedIds.value,
+    });
+    if (action === 'delete') removeRecords(data.ids || selectedIds.value);
+    else
+      patchMany(data.ids || selectedIds.value, {
+        is_active: action === 'activate',
+      });
+    clear();
+    await fetchRecords({ silent: true });
+  } catch (error) {
+    useAlert(apiErrorMessage(error));
+  } finally {
+    bulkBusy.value = false;
   }
 };
 
@@ -234,7 +301,7 @@ const testSpoke = async record => {
         t('N8N_SETTINGS.SPOKE_CONFIGS.TEST.FAILED', { error: data.error })
       );
     }
-    await fetchRecords();
+    await fetchRecords({ silent: true });
   } catch (error) {
     useAlert(apiErrorMessage(error));
   } finally {
@@ -271,7 +338,7 @@ const saveRecord = async values => {
       useAlert(t('N8N_SETTINGS.API.CREATE_SUCCESS'));
     }
     closeForm();
-    await fetchRecords();
+    await fetchRecords({ silent: true });
   } catch (error) {
     useAlert(apiErrorMessage(error));
   } finally {
@@ -611,13 +678,34 @@ onMounted(fetchRecords);
     </template>
 
     <template #body>
+      <BulkActionBar
+        :count="selectedCount"
+        :actions="bulkActions"
+        :busy="bulkBusy"
+        @action="runBulk"
+        @clear="clear"
+      />
       <BaseTable
         :headers="tableHeaders"
         :items="pagedItems"
         :no-data-message="t('N8N_SETTINGS.NO_RESULTS')"
       >
+        <template #header-0>
+          <input
+            type="checkbox"
+            :checked="allVisibleSelected"
+            @change="toggleVisible"
+          />
+        </template>
         <template #row="{ items }">
           <BaseTableRow v-for="record in items" :key="record.id" :item="record">
+            <BaseTableCell class="align-top">
+              <input
+                type="checkbox"
+                :checked="isSelected(record.id)"
+                @change="toggle(record.id)"
+              />
+            </BaseTableCell>
             <BaseTableCell
               v-for="column in resourceConfig.columns"
               :key="column.key"

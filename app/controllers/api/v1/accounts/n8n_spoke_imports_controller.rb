@@ -1,6 +1,6 @@
 class Api::V1::Accounts::N8nSpokeImportsController < Api::V1::Accounts::N8nSettingsController
   before_action :check_import_limit, only: :create
-  before_action :reject_while_describing, only: %i[create update destroy sync] # rubocop:disable Rails/LexicallyScopedActionFilter
+  before_action :reject_while_describing, only: %i[create update destroy sync bulk] # rubocop:disable Rails/LexicallyScopedActionFilter
 
   def index
     render json: record_scope.order(:name).map { |record| serialize(record) }

@@ -138,6 +138,41 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     head :no_content
   end
 
+  def bulk
+    action = params[:bulk_action].to_s
+    scope = bulk_scope
+    return render json: { error: 'No records selected' }, status: :unprocessable_entity if scope.none?
+
+    ids = scope.pluck(:id)
+    return bulk_delete(scope, ids) if action == 'delete'
+
+    status = { 'resolve' => 'resolved', 'ignore' => 'ignored', 'open' => 'open' }[action]
+    unless status
+      return render json: { error: 'Unsupported bulk action' }, status: :unprocessable_entity
+    end
+
+    scope.update_all(status: status, resolved_at: status == 'open' ? nil : Time.current,
+                     resolved_by_id: status == 'open' ? nil : Current.user.id)
+    render json: { updated: ids.size, ids: ids, status: status }
+  end
+
+  def bulk_scope
+    ids = Array(params[:ids]).flat_map { |id| id.to_s.split(',') }.compact_blank
+    return base_scope.where(id: ids) if ids.any? && !select_all?
+    return filtered_scope if select_all?
+
+    base_scope.none
+  end
+
+  def select_all?
+    ActiveModel::Type::Boolean.new.cast(params[:select_all]) == true
+  end
+
+  def bulk_delete(scope, ids)
+    scope.destroy_all
+    render json: { deleted: ids.size, ids: ids }
+  end
+
   private
 
   def per_page_param
@@ -234,6 +269,8 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     scope = scope.where(origin: params[:origin]) if N8nAiUnansweredQuery::ORIGINS.include?(params[:origin].to_s)
     scope = scope.where(reason: params[:reason]) if N8nAiUnansweredQuery::REASONS.include?(params[:reason].to_s)
     scope = scope.where(fix_status: params[:fix_status]) if N8nAiUnansweredQuery::FIX_STATUSES.include?(params[:fix_status].to_s)
+    term = params[:q].to_s.strip
+    scope = scope.where('question ILIKE :q OR reason ILIKE :q OR source ILIKE :q', q: "%#{term}%") if term.present?
     scope
   end
 

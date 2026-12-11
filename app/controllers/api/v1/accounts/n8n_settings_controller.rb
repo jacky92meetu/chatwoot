@@ -25,7 +25,46 @@ class Api::V1::Accounts::N8nSettingsController < Api::V1::Accounts::BaseControll
     head :no_content
   end
 
+  def bulk
+    action = params[:bulk_action].to_s
+    records = bulk_scope.to_a
+    return render_bulk_error('No records selected') if records.empty?
+
+    ids = records.map(&:id)
+    if %w[activate deactivate].include?(action)
+      column = bulk_toggle_column
+      return render_bulk_error('This resource cannot be toggled') unless column
+
+      records.each { |record| record.update!(column => action == 'activate') }
+      return render json: { updated: ids.size, ids: ids, active: action == 'activate' }
+    end
+
+    return render_bulk_error('Unsupported bulk action') unless action == 'delete'
+
+    records.each(&:destroy!)
+    render json: { deleted: ids.size, ids: ids }
+  end
   private
+
+  def bulk_scope
+    ids = Array(params[:ids]).flat_map { |id| id.to_s.split(',') }.compact_blank
+    return record_scope.where(id: ids) if ids.any? && !select_all?
+    return record_scope if select_all?
+
+    record_scope.none
+  end
+
+  def select_all?
+    ActiveModel::Type::Boolean.new.cast(params[:select_all]) == true
+  end
+
+  def bulk_toggle_column
+    'is_active' if settings_model.column_names.include?('is_active')
+  end
+
+  def render_bulk_error(message)
+    render json: { error: message }, status: :unprocessable_entity
+  end
 
   def record_scope
     settings_model.where(account_id: Current.account.id)
