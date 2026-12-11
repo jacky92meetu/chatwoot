@@ -8,7 +8,7 @@ class Whatsapp::NumberRegistry
   end
 
   def self.normalize(value)
-    value.to_s.split('@').first.to_s.split(':').first.gsub(/\D/, '')
+    value.to_s.split('@').first.to_s.split(':').first.to_s.gsub(/\D/, '')
   end
 
   def assert_available!(phone_number, except_id: nil, except_external_id: nil)

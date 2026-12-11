@@ -1168,7 +1168,15 @@ module Ai
     end
 
     def rag_docs_exist?
-      connection.select_value(sanitize('SELECT EXISTS (SELECT 1 FROM n8n_docs WHERE account_id = :a LIMIT 1)', a: @account_id))
+      sites = @cfg[:sites].map { |s| s['source_key'].presence || s['url'].to_s }.reject(&:blank?)
+      return false if sites.empty?
+
+      sql = 'SELECT EXISTS (SELECT 1 FROM n8n_docs WHERE account_id = :a'
+      binds = { a: @account_id }
+      sql += " AND metadata->>'site' = ANY(string_to_array(:sites, ','))"
+      binds[:sites] = sites.join(',')
+      sql += ' LIMIT 1)'
+      connection.select_value(sanitize(sql, binds))
     end
 
     def rag_answer_with_retry(vector)

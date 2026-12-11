@@ -61,14 +61,21 @@ class N8nRagRun < ApplicationRecord
 
   # A run that never reported back (n8n restarted, webhook lost) must not block new runs forever.
   # A paused run is intentionally kept so a top-up can resume it; only expire it after a long idle period.
+  # Use the progress heartbeat, not started_at: a large crawl can legitimately run for hours.
   def self.expire_stale!(account_id, batch: false)
     limit = batch ? STALE_AFTER_BATCH : STALE_AFTER
-    running.where(account_id: account_id).where(started_at: ...limit.ago).update_all(
-      status: 'failed', finished_at: Time.current, error: 'The run did not finish in time and was marked as failed.'
-    )
-    paused.where(account_id: account_id).where(paused_at: ...PAUSED_STALE_AFTER.ago).update_all(
-      status: 'failed', finished_at: Time.current, error: 'The paused run expired before credits were added.'
-    )
+    stale_running = running.where(account_id: account_id)
+                           .where('COALESCE(progress_at, started_at) < ?', limit.ago)
+    if stale_running.exists?
+      stale_running.update_all(status: 'failed', finished_at: Time.current,
+                               error: 'The run stopped reporting progress and was marked as failed.')
+    end
+
+    stale_paused = paused.where(account_id: account_id).where(paused_at: ...PAUSED_STALE_AFTER.ago)
+    return unless stale_paused.exists?
+
+    stale_paused.update_all(status: 'failed', finished_at: Time.current,
+                            error: 'The paused run expired before credits were added.')
   end
 
   def paused?

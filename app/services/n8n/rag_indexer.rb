@@ -17,6 +17,7 @@ class N8n::RagIndexer
   # fresh: true forgets what was indexed before, so every website/URL page is crawled and embedded again.
   # The live index stays in place until the new one is ready and swapped in.
   def start!(fresh: false)
+    fresh = ActiveModel::Type::Boolean.new.cast(fresh) == true
     raise Error.new('Account is suspended.', status: :forbidden) if @account.suspended?
 
     N8nRagRun.expire_stale!(@account.id, batch: batch_embeddings?)
@@ -75,7 +76,8 @@ class N8n::RagIndexer
 
   def ensure_ready!
     raise Error, 'The hub is not set up for this account yet.' unless N8nTenantRoute.exists?(account_id: @account.id, is_active: true)
-    raise Error, 'Add and enable at least one website or URL source before indexing.' unless enabled_sources?
+    raise Error, 'Add at least one website or URL source before indexing.' unless any_web_sources?
+    raise Error, 'All website or URL sources are inactive or have re-index disabled.' unless enabled_sources?
 
     if N8nRagRun.running.exists?(account_id: @account.id)
       raise Error.new('An indexing run is already in progress for this account.', status: :conflict)
@@ -95,11 +97,18 @@ class N8n::RagIndexer
     raise Error.new("Please wait #{wait} seconds before starting another run.", status: :too_many_requests)
   end
 
+  def any_web_sources?
+    N8nRagSource.where(account_id: @account.id, is_active: true).any? do |source|
+      config = source.value.presence || source.default_value
+      (config['source_type'].presence || 'website') != 'file'
+    end
+  end
+
   def enabled_sources?
     N8nRagSource.where(account_id: @account.id, is_active: true).any? do |source|
       config = source.value.presence || source.default_value
       type = config['source_type'].presence || 'website'
-      type != 'file' && config['enabled'] != false
+      type != 'file' && config['enabled'] != false && config['reindex_enabled'] != false
     end
   end
 
@@ -109,6 +118,7 @@ class N8n::RagIndexer
   end
 
   def create_run!(fresh: false)
+    fresh = ActiveModel::Type::Boolean.new.cast(fresh) == true
     N8nRagRun.create!(account_id: @account.id, status: 'running', started_at: Time.current, requested_by: @user&.id, fresh: fresh)
   rescue ActiveRecord::RecordNotUnique
     raise Error.new('An indexing run is already in progress.', status: :conflict)

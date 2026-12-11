@@ -11,6 +11,7 @@ module Ai
   class RagImageReader
     UA = 'Mozilla/5.0 (compatible; RAGImageReader/1.0)'.freeze
     IMAGE_CONTENT_TYPES = %w[image/png image/jpeg image/webp image/gif image/bmp].freeze
+    CACHE_TTL = 30.days
 
     attr_reader :settings
 
@@ -43,14 +44,43 @@ module Ai
       return alt_text unless fetched
 
       model = (@model ||= Ai::RagImageSettings.model_for(@account_id))
-      cache_key = ['rag-image-reader', model, fetched[:digest]].join(':')
-      text = Rails.cache.fetch(cache_key, expires_in: 7.days, skip_nil: true) do
-        call_vision(fetched, model).presence
-      end
-      text.presence || alt_text
+      key = cache_key_for(model, fetched[:digest])
+      cached = cached_description(key)
+      return cached if cached.present?
+
+      text = call_vision(fetched, model).presence
+      store_description(key, text) if text.present?
+      text || alt_text
     rescue StandardError => e
       Rails.logger.warn("[Ai::RagImageReader] vision failed for #{url}: #{e.class} #{e.message}")
       alt_text
+    end
+
+    # Cache by image bytes + model + prompt, so the same image is only sent once and changing
+    # the model or prompt invalidates the old description.
+    def cache_key_for(model, digest)
+      prompt = Digest::SHA256.hexdigest(@settings['prompt'].to_s)[0, 16]
+      "ai/rag_image_reader/#{model}/#{prompt}/#{digest}"
+    end
+
+    def cached_description(key)
+      if $alfred
+        $alfred.with { |redis| redis.get(key) }
+      else
+        Rails.cache.read(key)
+      end
+    rescue StandardError
+      Rails.cache.read(key)
+    end
+
+    def store_description(key, text)
+      if $alfred
+        $alfred.with { |redis| redis.setex(key, CACHE_TTL.to_i, text) }
+      else
+        Rails.cache.write(key, text, expires_in: CACHE_TTL)
+      end
+    rescue StandardError
+      Rails.cache.write(key, text, expires_in: CACHE_TTL)
     end
 
     def call_vision(fetched, model)

@@ -27,15 +27,23 @@ module Ai
       model_providers = all_settings[Ai::ModelProviders::NAME].to_h
       settings = all_settings.except(Ai::ModelProviders::NAME)
       ai_bot_setting = setting_rules.find { |s| s['name'] == 'aiBotEnabled' } || {}
-      rag_sites = N8nRagSource.where(account_id: @account_id, is_active: true).order(:name).map do |source|
-        source.config.merge('type' => 'rag_site', 'name' => source.name, 'id' => source.id)
+      all_sources = N8nRagSource.where(account_id: @account_id).order(:name).map do |source|
+        source.config.merge('type' => 'rag_site', 'name' => source.name, 'id' => source.id, 'is_active' => source.is_active)
       end
-      enabled_sites = rag_sites.reject { |s| s['enabled'] == false }
-      sites = enabled_sites.map do |source|
-        source.merge('source_key' => source['source_key'].presence || source['url'].presence || "file://#{source['id']}")
-      end
-      file_source_keys = rag_sites.select { |s| (s['source_type'].presence || 'website') == 'file' }
-                                 .map { |s| s['source_key'].presence || "file://#{s['id']}" }
+      rag_sites = all_sources.select { |s| s['is_active'] != false }
+      source_key_for = ->(source) { source['source_key'].presence || source['url'].presence || "file://#{source['id']}" }
+      search_sites = rag_sites.reject { |s| s['enabled'] == false }
+      sites = search_sites.map { |source| source.merge('source_key' => source_key_for.call(source)) }
+      # Frozen sources keep their chunks and stay searchable, but a full re-index skips crawling them.
+      reindex_sites = search_sites.reject { |s| s['reindex_enabled'] == false }
+                                  .map { |source| source.merge('source_key' => source_key_for.call(source)) }
+      file_source_keys = all_sources.select { |s| (s['source_type'].presence || 'website') == 'file' }
+                                    .map { |s| source_key_for.call(s) }
+      # Inactive or frozen sources must survive the website/URL index swap so reactivation needs no re-embedding.
+      preserved_site_keys = all_sources.select do |s|
+        s['is_active'] == false || s['enabled'] == false || s['reindex_enabled'] == false
+      end.map { |s| source_key_for.call(s) }
+      preserved_site_keys = (preserved_site_keys + file_source_keys).uniq
       all_global_vars = N8nHubGlobalVar.where(account_id: @account_id, is_active: true).to_h { |v| [v.name, v.value] }
       openrouter_key = settings['openrouterApiKey'].presence || all_global_vars['openrouterApiKey']
       openrouter_base = settings['openrouterBaseUrl'].presence || all_global_vars['openrouterBaseUrl']
@@ -46,7 +54,9 @@ module Ai
         default_intent: (intents.find { |i| i['default'] } || intents.first || {}).fetch('name', 'simple_chat'),
         spokes: of.call('spoke').reject { |s| s['enabled'] == false }.to_h { |s| [s['name'], s] },
         sites: sites,
+        reindex_sites: reindex_sites,
         file_source_keys: file_source_keys,
+        preserved_site_keys: preserved_site_keys,
         intent_model: of.call('model').find { |m| m['role'] == 'intent' && m['enabled'] != false },
         messages: of.call('message').to_h { |m| [m['name'], { 'intent' => m['intent'].to_s, 'fallback' => m['fallback'] || m['text'] || '' }] },
         instructions: of.call('instruction').to_h { |i| [i['name'], i['text']] },

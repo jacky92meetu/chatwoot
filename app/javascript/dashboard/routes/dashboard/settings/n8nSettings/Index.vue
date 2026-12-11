@@ -348,7 +348,7 @@ const saveRecord = async values => {
   }
 };
 
-const TOGGLE_KEYS = ['is_active', 'enabled'];
+const TOGGLE_KEYS = ['is_active', 'enabled', 'reindex_enabled'];
 
 const isToggleColumn = column =>
   column.type === 'spokeStatus' ||

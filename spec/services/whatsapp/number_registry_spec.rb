@@ -17,6 +17,11 @@ RSpec.describe Whatsapp::NumberRegistry do
     allow(Whatsapp::EvolutionClient).to receive(:new).and_return(client)
   end
 
+  it 'normalizes nil and empty numbers to an empty string' do
+    expect(described_class.normalize(nil)).to eq('')
+    expect(described_class.normalize('')).to eq('')
+  end
+
   it 'rejects a number already linked to a Chatwoot inbox' do
     expect do
       registry.assert_available!('15551234567')

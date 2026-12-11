@@ -60,6 +60,32 @@ RSpec.describe Ai::HubConfig do
     end
   end
 
+  describe '.load source lists' do
+    it 'separates searchable, re-indexable and preserved sources' do
+      active = N8nRagSource.create!(account: account, name: 'active', is_active: true,
+                                    default_value: { 'source_type' => 'website', 'url' => 'https://example.com/active',
+                                                     'enabled' => true, 'reindex_enabled' => true })
+      frozen = N8nRagSource.create!(account: account, name: 'frozen', is_active: true,
+                                    default_value: { 'source_type' => 'website', 'url' => 'https://example.com/frozen',
+                                                     'enabled' => true, 'reindex_enabled' => false })
+      inactive = N8nRagSource.create!(account: account, name: 'inactive', is_active: true,
+                                      default_value: { 'source_type' => 'website', 'url' => 'https://example.com/inactive',
+                                                       'enabled' => false, 'reindex_enabled' => true })
+      file = N8nRagSource.create!(account: account, name: 'file', is_active: true,
+                                  default_value: { 'source_type' => 'file', 'source_key' => 'file://keep' })
+      cfg = described_class.load(account.id)
+      keys = ->(list) { list.map { |s| s['source_key'] } }
+
+      expect(keys.call(cfg[:sites])).to include('https://example.com/active', 'https://example.com/frozen')
+      expect(keys.call(cfg[:sites])).not_to include('https://example.com/inactive')
+      expect(keys.call(cfg[:reindex_sites])).to include('https://example.com/active')
+      expect(keys.call(cfg[:reindex_sites])).not_to include('https://example.com/frozen', 'https://example.com/inactive')
+      expect(cfg[:preserved_site_keys]).to include('https://example.com/frozen', 'https://example.com/inactive', 'file://keep')
+      expect(cfg[:preserved_site_keys]).not_to include('https://example.com/active')
+      expect([active, frozen, inactive, file]).to all(be_persisted)
+    end
+  end
+
   describe '.reply_with_show_name' do
     it 'prefixes the name followed by a newline' do
       expect(described_class.reply_with_show_name('Hello there', { ai_show_name: 'Melorita' }))

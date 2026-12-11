@@ -32,7 +32,9 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
   end
 
   def update
-    return toggle_enabled if params.require(:n8n_rag_source).keys == %w[enabled]
+    keys = params.require(:n8n_rag_source).keys
+    return toggle_enabled if keys == %w[enabled]
+    return toggle_reindex if keys == %w[reindex_enabled]
 
     old_config = @record.value.presence || @record.default_value
     old_type = source_type(old_config)
@@ -78,6 +80,7 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
       url: config['url'], filename: file&.filename, content_type: file&.content_type,
       byte_size: file&.byte_size, has_content: file.present?,
       enabled: config['enabled'] != false, exclude: Array(config['exclude']),
+      reindex_enabled: config['reindex_enabled'] != false,
       max_pages: config['maxPages'], selector: config['selector'].to_s,
       pages: page_counts.fetch(record.id, 0), updated_at: record.updated_at
     }.merge(editable ? { content: editable.content, editable_text: true } : {})
@@ -105,8 +108,7 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
         counts[record.id] = if source_type(config) == 'file'
                               file_page_count(record)
                             else
-                              site = matching_site(sites.keys, normalize_url(source_key(record)))
-                              site ? sites[site] : 0
+                              sites[normalize_url(source_key(record))].to_i
                             end
       end
     end
@@ -130,6 +132,16 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     render_record
   end
 
+  # Freezes/unfreezes crawling without changing search visibility or deleting chunks.
+  def toggle_reindex
+    reindex_enabled = ActiveModel::Type::Boolean.new.cast(params.require(:n8n_rag_source)[:reindex_enabled]) != false
+    @record.update!(
+      value: (@record.value.presence || @record.default_value).merge('reindex_enabled' => reindex_enabled),
+      default_value: @record.default_value.merge('reindex_enabled' => reindex_enabled)
+    )
+    render_record
+  end
+
   def latest_indexed_sites
     run = N8nRagRun.where(account_id: Current.account.id, status: 'success')
                    .where.not(per_site: nil).latest_first.first
@@ -139,15 +151,7 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     per_site.to_h { |site, data| [normalize_url(site), data.is_a?(Hash) ? data['pages'].to_i : data.to_i] }
   end
 
-  # per_site keys are crawl origins or file keys, so a source may sit above or below the key.
-  def matching_site(sites, source_key)
-    return nil if source_key.blank?
-
-    sites.find { |site| site == source_key } ||
-      sites.find { |site| source_matches?(source_key, site) } ||
-      sites.find { |site| source_matches?(site, source_key) }
-  end
-
+  # per_site keys are crawl origins or file keys; compare them as normalized URL keys.
   def source_key(record)
     config = record.value.presence || record.default_value
     config['source_key'].presence || config['url'].presence || "file://#{record.id}"
@@ -155,12 +159,6 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
 
   def normalize_url(value)
     value.to_s.strip.downcase.sub(%r{\A(https?://)www\.}, '\1').sub(%r{/+\z}, '')
-  end
-
-  def source_matches?(page_source, source_key)
-    return false if source_key.blank?
-
-    page_source == source_key || page_source.start_with?("#{source_key}/")
   end
 
   # Keeps keys this form does not manage (e.g. maxDepth) when editing an existing source.
@@ -174,6 +172,9 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
       'exclude' => Array(raw[:exclude]).map { |path| path.to_s.strip }.compact_blank.first(50),
       'maxPages' => raw[:max_pages].presence && raw[:max_pages].to_i, 'selector' => raw[:selector].to_s.strip
     )
+    if raw.key?(:reindex_enabled)
+      config['reindex_enabled'] = ActiveModel::Type::Boolean.new.cast(raw[:reindex_enabled]) != false
+    end
 
     if type == 'file'
       config['source_key'] = existing['source_key'].presence || "file://#{SecureRandom.uuid}"

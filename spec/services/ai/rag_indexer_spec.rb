@@ -140,4 +140,57 @@ RSpec.describe Ai::RagIndexer do
       expect(indexer.index_url_source(source)).to be(false)
     end
   end
+
+  describe 'frozen and inactive sources' do
+    let(:vector) { Array.new(4096, 0.1) }
+
+    def add_doc(indexer, site)
+      indexer.send(:insert_row, { page_content: "#{site} old", metadata: { 'site' => site } }, vector, 'n8n_docs')
+    end
+
+    it 'skips frozen sources when crawling' do
+      source.update!(value: source.default_value.merge('reindex_enabled' => false))
+
+      expect(described_class.new(account, run).send(:enabled_sites)).to be_empty
+    end
+
+    it 'keeps inactive and frozen chunks during the index swap' do
+      frozen = N8nRagSource.create!(account: account, name: 'frozen', is_active: true,
+                                    default_value: { 'source_type' => 'website', 'url' => 'https://example.com/frozen',
+                                                     'enabled' => true, 'reindex_enabled' => false })
+      inactive = N8nRagSource.create!(account: account, name: 'inactive', is_active: true,
+                                      default_value: { 'source_type' => 'website', 'url' => 'https://example.com/inactive',
+                                                       'enabled' => false, 'reindex_enabled' => true })
+      live = described_class.new(account, run)
+      %w[https://example.com https://example.com/frozen https://example.com/inactive https://example.com/removed].each do |site|
+        add_doc(live, site)
+      end
+
+      live.send(:prepare_staging)
+      live.send(:insert_row, { page_content: 'new', metadata: { 'site' => 'https://example.com' } }, vector)
+      live.send(:swap)
+
+      sites = ActiveRecord::Base.connection.select_values(
+        "SELECT metadata->>'site' FROM n8n_docs WHERE account_id = #{account.id}"
+      )
+      expect(sites).to include('https://example.com', 'https://example.com/frozen', 'https://example.com/inactive')
+      expect(sites).not_to include('https://example.com/removed')
+      expect(frozen.reload.config['reindex_enabled']).to be(false)
+      expect(inactive.reload.config['enabled']).to be(false)
+    ensure
+      ActiveRecord::Base.connection.execute("DROP TABLE IF EXISTS #{live.send(:staging_table)}") if live
+    end
+
+    it 'finishes as a no-op success when every source is frozen' do
+      source.update!(value: source.default_value.merge('reindex_enabled' => false))
+      add_doc(described_class.new(account, run), 'https://example.com')
+
+      described_class.new(account, run).perform
+
+      expect(run.reload).to have_attributes(status: 'success', error: nil)
+      expect(ActiveRecord::Base.connection.select_value(
+        "SELECT count(*) FROM n8n_docs WHERE account_id = #{account.id}"
+      ).to_i).to eq(1)
+    end
+  end
 end

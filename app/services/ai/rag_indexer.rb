@@ -111,7 +111,7 @@ module Ai
     # Callers must not run this while a full run is active: its swap would replace these docs.
     def index_url_source(hub_config)
       config = hub_config.value.presence || hub_config.default_value
-      return false unless config['source_type'].to_s == 'url' && config['enabled'] != false
+      return false unless config['source_type'].to_s == 'url' && config['enabled'] != false && config['reindex_enabled'] != false
 
       source = config.merge('id' => hub_config.id)
       key = source_key(source)
@@ -154,6 +154,11 @@ module Ai
 
     private
     def start_run
+      if enabled_sites.empty?
+        finish_noop_run
+        return
+      end
+
       update_progress('crawling', pages_total: 0, pages_done: 0, pages_changed: 0, pages_reused: 0,
                                    chunks_embedded: 0, chunks_reused: 0, force: true)
       pages = crawl_sites
@@ -166,8 +171,8 @@ module Ai
       ledger = load_ledger
       existing = existing_chunk_counts
       seen_urls = records.map { |r| r[:url] }
-      file_keys = Array(@cfg[:file_source_keys])
-      @removed_urls = (ledger.keys - seen_urls) - file_keys
+      preserved_keys = Array(@cfg[:preserved_site_keys] || @cfg[:file_source_keys])
+      @removed_urls = (ledger.keys - seen_urls) - preserved_keys
       plans = records.map { |r| { record: r, unchanged: unchanged_page?(r, ledger, existing) } }
       changed_pages = plans.count { |p| !p[:unchanged] }
       reused_pages = plans.count { |p| p[:unchanged] }
@@ -195,6 +200,13 @@ module Ai
       N8n::RagReindexQuota.ensure_usage_rows!(@account_id, @run, crawlable_sources)
       prepare_staging
       process_pages
+    end
+
+    # Every source is inactive or frozen: keep the live index untouched and finish cleanly.
+    def finish_noop_run
+      update_progress('done', force: true)
+      log_success(index_stats)
+      Rails.logger.info("[Ai::RagIndexer] account=#{@account_id} no re-indexable sources; kept live index")
     end
 
     def resume_run
@@ -405,7 +417,7 @@ module Ai
     end
 
     def enabled_sites
-      @cfg[:sites].select do |source|
+      Array(@cfg[:reindex_sites] || @cfg[:sites]).select do |source|
         source_type(source) != 'file' && public_host?(source['url'])
       end
     end
@@ -442,10 +454,10 @@ module Ai
     end
 
     def swap
-      file_keys = current_file_source_keys
+      preserved_keys = current_preserved_source_keys
       connection.transaction do
-        if file_keys.any?
-          quoted = file_keys.map { |key| connection.quote(key) }.join(', ')
+        if preserved_keys.any?
+          quoted = preserved_keys.map { |key| connection.quote(key) }.join(', ')
           connection.execute(
             "DELETE FROM n8n_docs WHERE account_id = #{@account_id} " \
             "AND COALESCE(metadata->>'site', '') NOT IN (#{quoted})"
@@ -458,15 +470,18 @@ module Ai
       end
     end
 
-    # Re-read file keys at swap time so a file uploaded while this run is
-    # crawling is not deleted by the website/URL index swap.
-    def current_file_source_keys
-      N8nRagSource.where(account_id: @account_id, is_active: true).filter_map do |row|
+    # Re-read source keys at swap time so a file uploaded, a source deactivated, or a source
+    # frozen while this run is crawling is not deleted by the website/URL index swap.
+    def current_preserved_source_keys
+      crawled_sites = Array(@crawl_summary).map { |row| (row[:site] || row['site']).to_s }.compact_blank
+      keys = N8nRagSource.where(account_id: @account_id).filter_map do |row|
         config = row.value.presence || row.default_value
-        next unless (config['source_type'].presence || 'website') == 'file'
+        type = config['source_type'].presence || 'website'
+        next unless !row.is_active || type == 'file' || config['enabled'] == false || config['reindex_enabled'] == false
 
-        config['source_key'].presence || "file://#{row.id}"
+        config['source_key'].presence || config['url'].presence || "file://#{row.id}"
       end
+      (keys - crawled_sites).uniq
     end
 
     def clear_qa_cache
@@ -756,6 +771,7 @@ module Ai
       image_settings = Ai::RagImageSettings.settings_for(@account_id)
       reader = image_reader(image_settings)
       pages.map do |page|
+        update_progress('crawling', current_page: page[:url], current_site: page[:site])
         text = page.key?(:text) ? page[:text].to_s : extract_text(page[:html], page[:selector])
         text = text.to_s.gsub(/\n{3,}/, "\n\n").strip
         text = add_image_text(text, page, image_settings, reader)

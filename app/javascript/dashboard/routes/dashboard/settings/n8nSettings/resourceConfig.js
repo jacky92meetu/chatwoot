@@ -259,7 +259,8 @@ RESOURCE_CONFIGS.ragSources = {
       label: 'N8N_SETTINGS.FIELDS.INDEXED_PAGES',
       type: 'number',
     },
-    { key: 'enabled', label: 'N8N_SETTINGS.FIELDS.STATUS', type: 'boolean' },
+    { key: 'enabled', label: 'N8N_SETTINGS.FIELDS.SEARCH_ENABLED', type: 'boolean' },
+    { key: 'reindex_enabled', label: 'N8N_SETTINGS.FIELDS.REINDEX_ENABLED', type: 'boolean' },
   ],
   fields: [
     {
@@ -336,6 +337,14 @@ RESOURCE_CONFIGS.ragSources = {
       type: 'boolean',
       label: 'N8N_SETTINGS.RAG.ENABLED',
       defaultValue: true,
+    },
+    {
+      key: 'reindex_enabled',
+      type: 'boolean',
+      label: 'N8N_SETTINGS.RAG.REINDEX_ENABLED',
+      hint: 'N8N_SETTINGS.RAG.REINDEX_ENABLED_HINT',
+      defaultValue: true,
+      showWhen: { key: 'source_type', in: ['website', 'url'] },
     },
   ],
 };

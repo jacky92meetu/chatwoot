@@ -58,6 +58,10 @@ RSpec.describe N8n::RagIndexer do
       expect(described_class.new(account, nil).start!(fresh: true).fresh).to be(true)
     end
 
+    it 'treats a missing fresh value as a normal, non-fresh run' do
+      expect(described_class.new(account, nil).start!(fresh: nil).fresh).to be(false)
+    end
+
     it 'keeps saved pages on a normal re-index' do
       described_class.new(account, nil).start!
 
