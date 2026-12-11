@@ -33,11 +33,12 @@
   <% end %>
 
   <% totals = @report.totals %>
-  <div class="grid grid-cols-2 gap-3 pb-6 md:grid-cols-7">
+  <div class="grid grid-cols-2 gap-3 pb-6 md:grid-cols-8">
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Total cost</div><div class="text-2xl"><%= usd.call(totals.total_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Reply LLM</div><div class="text-2xl"><%= usd.call(totals.reply_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">RAG index</div><div class="text-2xl"><%= usd.call(totals.rag_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Gap analysis</div><div class="text-2xl"><%= usd.call(totals.gap_cost) %></div></div>
+    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Vision image</div><div class="text-2xl"><%= usd.call(totals.vision_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">AI playground</div><div class="text-2xl"><%= usd.call(totals.playground_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Spoke AI generate</div><div class="text-2xl"><%= usd.call(totals.spoke_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">AI replies</div><div class="text-2xl"><%= totals.replies %></div></div>
@@ -50,14 +51,14 @@
           <th>Account</th><th class="text-right">Replies</th><th class="text-right">Credits</th>
           <th class="text-right">LLM calls</th><th class="text-right">Tokens in / out</th>
           <% roles.each do |role| %><th class="text-right"><%= role %></th><% end %>
-          <th class="text-right">Reply cost</th><th class="text-right">RAG</th><th class="text-right">Gap</th><th class="text-right">Playground</th><th class="text-right">Spoke AI</th>
+          <th class="text-right">Reply cost</th><th class="text-right">RAG</th><th class="text-right">Gap</th><th class="text-right">Vision</th><th class="text-right">Playground</th><th class="text-right">Spoke AI</th>
           <th class="text-right">Total cost</th><th class="text-right">Cost / reply</th>
           <th class="text-right">Package Total Cost<br><span class="text-xs font-normal">min / avg / max</span></th>
           <% if @price %><th class="text-right">Revenue (full package)</th><th class="text-right">Margin (full package)<br><span class="text-xs font-normal">min / avg / max</span></th><% end %>
         </tr>
       </thead>
       <tbody>
-        <% colspan = 13 + roles.size + (@price ? 2 : 0) %>
+        <% colspan = 14 + roles.size + (@price ? 2 : 0) %>
         <% (@report.rows + [totals]).each do |r| %>
           <tr class="<%= r.account_id.nil? ? 'font-bold border-t border-slate-300' : 'cursor-pointer hover:bg-slate-50' %>"
               <% if r.account_id %>data-usage-row="<%= r.account_id %>" title="Click for cost breakdown"<% end %>>
@@ -70,6 +71,7 @@
             <td class="text-right"><%= usd.call(r.reply_cost) %></td>
             <td class="text-right"><%= usd.call(r.rag_cost) %></td>
             <td class="text-right"><%= usd.call(r.gap_cost) %></td>
+            <td class="text-right"><%= usd.call(r.vision_cost) %></td>
             <td class="text-right"><%= usd.call(r.playground_cost) %></td>
             <td class="text-right"><%= usd.call(r.spoke_cost) %></td>
             <td class="text-right"><%= usd.call(r.total_cost) %></td>
@@ -94,6 +96,7 @@
                     <div>Reply LLM: <%= usd.call(r.reply_cost) %></div>
                     <div>RAG index: <%= usd.call(r.rag_cost) %></div>
                     <div>Gap analysis: <%= usd.call(r.gap_cost) %></div>
+                    <div>Vision image: <%= usd.call(r.vision_cost) %></div>
                     <div>AI playground: <%= usd.call(r.playground_cost) %> (<%= r.playground_runs %> replies)</div>
                     <div>Spoke AI generate: <%= usd.call(r.spoke_cost) %> (<%= r.spoke_runs %> runs<%= r.spoke_models.any? ? ", model: #{r.spoke_models.join(', ')}" : '' %>)</div>
                     <% routing = Ai::SpokeRouting.for(r.account_id) %>

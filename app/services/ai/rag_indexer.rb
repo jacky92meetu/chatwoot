@@ -19,8 +19,6 @@ module Ai
     UA = 'Mozilla/5.0 (compatible; RAGCrawler/1.0)'
     SKIP_EXT = /\.(pdf|jpe?g|png|gif|webp|avif|svg|ico|bmp|css|js|mjs|json|xml|rss|atom|txt|csv|zip|rar|7z|gz|tar|mp4|m4v|mov|avi|webm|mp3|wav|ogg|docx?|xlsx?|pptx?|woff2?|ttf|otf|eot)$/i
     SKIP_PATH = %r{/(wp-admin|wp-json|wp-content|wp-includes|feed|cart|checkout|my-account)(/|$)|/(wp-login|xmlrpc)\.php$}i
-    IMG_EXT = 'png|jpe?g|gif|webp|avif|svg|bmp|ico'
-    IMG_URL_RE = %r{https?://[^\s\]"'<>\)\]]+\.(#{IMG_EXT})(\?[^\s\]"'<>\)\]]*)?}i
 
     def initialize(account, run)
       @account = account
@@ -754,28 +752,73 @@ module Ai
     # ---- Extract / chunk / embed -------------------------------------------
 
     def build_page_records(pages)
-      skip_images = @rag['embeddingSkipImage'] == true
       model = @rag['embeddingModel'].to_s
+      image_settings = Ai::RagImageSettings.settings_for(@account_id)
+      reader = image_reader(image_settings)
       pages.map do |page|
         text = page.key?(:text) ? page[:text].to_s : extract_text(page[:html], page[:selector])
         text = text.to_s.gsub(/\n{3,}/, "\n\n").strip
-        text = strip_images(text) if skip_images
+        text = add_image_text(text, page, image_settings, reader)
         chunks = text.length >= 40 ? chunk(text) : []
-        chunks = chunks.reject { |c| skip_images && c.length < 300 && IMG_URL_RE.match?(c) }
         {
           url: page[:url],
           site: page[:site],
           text: text,
           chunks: chunks,
-          hash: content_hash(text, model, skip_images)
+          hash: content_hash(text, model, image_settings)
         }
       end
     end
 
-    # Includes chunker + embedding model in the hash, so changing either forces
-    # a re-embed instead of reusing embeddings that no longer match.
-    def content_hash(text, model, skip_images)
-      Digest::SHA256.hexdigest([text, CHUNK_SIZE, CHUNK_OVERLAP, model, skip_images ? 1 : 0].join("\u0000"))
+    # Includes chunker + embedding model + image settings in the hash, so changing any of them
+    # forces a re-embed instead of reusing embeddings that no longer match.
+    def content_hash(text, model, image_settings)
+      Digest::SHA256.hexdigest([text, CHUNK_SIZE, CHUNK_OVERLAP, model, image_signature(image_settings)].join("\u0000"))
+    end
+
+    def image_reader(settings)
+      Ai::RagImageReader.new(cfg: @cfg, account_id: @account_id, settings: settings)
+    end
+
+    def image_signature(settings)
+      return 'off' unless settings['enabled']
+
+      [settings['mode'], vision_model, settings['prompt'],
+       settings['max_images_per_page'], settings['include_alt_text']].join(':')
+    end
+
+    def vision_model
+      @vision_model ||= Ai::RagImageSettings.model_for(@account_id)
+    end
+
+    def add_image_text(text, page, settings, reader)
+      return text unless settings['enabled'] && settings['mode'] != 'off' && page.key?(:html)
+
+      descriptions = []
+      extract_image_refs(page[:html], page[:url], settings['max_images_per_page'].to_i).each do |ref|
+        description = reader.describe(url: ref[:url], alt: ref[:alt], title: ref[:title])
+        descriptions << description if description.present?
+      end
+      return text if descriptions.empty?
+
+      "#{text}\n\n#{descriptions.join("\n")}"
+    end
+
+    def extract_image_refs(html, base_url, limit)
+      doc = Nokogiri::HTML(html)
+      refs = []
+      doc.css('img').each do |img|
+        break if refs.length >= limit
+
+        src = img['src'].to_s.strip
+        next if src.empty? || src.start_with?('data:')
+
+        url = resolve_url(src, base_url)&.dig(:url)
+        next unless url
+
+        refs << { url: url, alt: img['alt'], title: img['title'] }
+      end
+      refs
     end
 
     def load_ledger
@@ -848,13 +891,6 @@ module Ai
 
       doc.css('header, footer, nav, aside').remove
       doc.at_css('body')&.text.to_s.strip
-    end
-
-    def strip_images(text)
-      t = text.to_s
-      t = t.gsub(/![^\n]*\([^)]*\)/, ' ')
-      t = t.gsub(/data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+\/=]+/, ' ')
-      t.gsub(IMG_URL_RE, ' ')
     end
 
     def chunk(text)

@@ -48,7 +48,7 @@ module Ai
       end
 
       SECTION_TITLES = { 'intent' => 'Intent (routing)', 'rerank' => 'API reranker', 'chat' => 'Chat (answers)', 'embedding' => 'Embedding & RAG search',
-                         'gap' => 'Knowledge gap models' }.freeze
+                         'gap' => 'Knowledge gap models', 'vision' => 'Vision (image understanding)' }.freeze
       SECTION_ORDER = %w[provider base_url api_key routing model deep_model top_k].freeze
       SHORT_LABELS = { 'provider' => 'Provider', 'base_url' => 'Base URL (custom / OpenAI-compatible)', 'api_key' => 'API key',
                        'routing' => 'Routing', 'model' => 'Model', 'deep_model' => 'Deep research model',
@@ -79,7 +79,7 @@ module Ai
       private
 
       def build_fields
-        limit_fields + daily_fields + reindex_fields + spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + toggle_fields
+        limit_fields + daily_fields + reindex_fields + image_fields + spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + toggle_fields
       end
 
       def field(key, group, label, type, default, reader:, writer:, **extra)
@@ -132,6 +132,27 @@ module Ai
         ]
       end
 
+      # Superadmin-managed RAG image understanding, applied to the account through the same
+      # Ai::RagImageSettings service the AI Hub uses.
+      def image_fields
+        group = 'RAG image understanding'
+        [
+          image_field('image_enabled', group, 'Image reading enabled', :bool, true, 'enabled'),
+          image_field('image_mode', group, 'Image mode', :select, 'vision', 'mode', options: Ai::RagImageSettings::MODES),
+          image_field('image_include_alt_text', group, 'Prefer alt text / captions', :bool, true, 'include_alt_text'),
+          image_field('image_max_images_per_page', group, 'Max images per page', :int, 5, 'max_images_per_page'),
+          image_field('image_max_image_bytes', group, 'Max image bytes', :int, 5_242_880, 'max_image_bytes'),
+          image_field('image_min_image_bytes', group, 'Min image bytes', :int, 2_048, 'min_image_bytes'),
+          image_field('image_prompt', group, 'Vision prompt', :string, Ai::RagImageSettings::DEFAULT_PROMPT, 'prompt')
+        ]
+      end
+
+      def image_field(key, group, label, type, default, setting, **extra)
+        field(key, group, label, type, default, **extra,
+                                                   reader: ->(id) { Ai::RagImageSettings.settings_for(id)[setting] },
+                                                   writer: ->(id, v) { Ai::RagImageSettings.update!(id, setting => v) })
+      end
+
       def spoke_limit_fields
         Ai::SpokeLimits::DEFAULTS.map do |key, default|
           field("spoke_limit.#{key}", 'API spoke limits', key.underscore.humanize, :int, default,
@@ -166,6 +187,8 @@ module Ai
                       ->(id) { Ai::GapSettings.for(id)['model'].to_s }, ->(id, v) { Ai::GapSettings.update!(id, 'model' => v) }),
           model_field('model.gap.deep_model', 'Knowledge gap deep research model', false,
                       ->(id) { Ai::GapSettings.for(id)['deepModel'].to_s }, ->(id, v) { Ai::GapSettings.update!(id, 'deepModel' => v) }),
+          model_field('model.vision.model', 'Vision (image understanding) model (blank = default)', false,
+                      ->(id) { role_entry(id, 'vision')[:model] }, ->(id, v) { write_role(id, 'vision', 'model' => v) }),
           field('model.top_k', 'Models', 'RAG top K (0 = leave as is)', :int, 0, unmanaged_blank: true,
                                                                                  reader: ->(id) { rag_engine(id)['topK'].to_i },
                                                                                  writer: ->(id, v) { v.to_i.zero? || write_engine(id, 'topK' => v) })
@@ -216,7 +239,7 @@ module Ai
       def write_role(account_id, role, changes)
         current = role_entry(account_id, role)
         input = { 'provider' => current[:provider], 'routing' => current[:routing], 'base_url' => current[:base_url] }
-        input['model'] = current[:model] if role == 'intent'
+        input['model'] = current[:model] if Ai::ModelProviders::MODEL_OVERRIDE_ROLES.include?(role)
         Ai::ModelProviders.update!(account_id, roles: { role => input.merge(changes) })
       end
 

@@ -504,7 +504,8 @@
         "chat": "Answer (chat)",
         "embedding": "Embedding",
         "gap": "Knowledge gap analysis",
-        "rerank": "API reranker"
+        "rerank": "API reranker",
+        "vision": "Vision (image understanding)"
       },
       "PROVIDER": "Provider",
       "PROVIDERS": {
@@ -533,6 +534,19 @@
       "SAVED": "Model settings saved.",
       "REINDEX_STARTED": "Re-index started.",
       "REINDEX_SKIPPED": "Re-index was not started: {reason}"
+    },
+    "RAG_IMAGE": {
+      "TITLE": "RAG image understanding",
+      "DESCRIPTION": "Superadmin-only. Reads images found on crawled pages using alt text/captions or the configured vision model so they can be searched. Enabled by default.",
+      "ENABLED": "Enable image reading",
+      "MODE": "Mode",
+      "INCLUDE_ALT": "Prefer alt text / captions",
+      "MAX_IMAGES": "Max images / page",
+      "MAX_BYTES": "Max image bytes",
+      "MIN_BYTES": "Min image bytes",
+      "PROMPT": "Vision prompt",
+      "SAVE": "Save image settings",
+      "SAVED": "Image settings saved."
     },
     "SPOKE_DESCRIBE": {
       "TITLE": "AI spoke description",

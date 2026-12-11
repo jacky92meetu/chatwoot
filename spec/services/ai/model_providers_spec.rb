@@ -27,6 +27,17 @@ RSpec.describe Ai::ModelProviders do
     expect(described_class.payload(account.id)[:roles]['rerank'][:model]).to eq('cohere/rerank-5-pro')
   end
 
+  it 'exposes a vision role whose model is used by RAG image understanding' do
+    expect(described_class.payload(account.id)[:roles]['vision']).to include(
+      model: '', default_model: Ai::RagImageSettings::DEFAULT_MODEL
+    )
+
+    described_class.update!(account.id, roles: { 'vision' => { 'provider' => 'openrouter', 'model' => 'anthropic/claude-haiku-5.5' } })
+
+    expect(described_class.payload(account.id)[:roles]['vision'][:model]).to eq('anthropic/claude-haiku-5.5')
+    expect(Ai::RagImageSettings.model_for(account.id)).to eq('anthropic/claude-haiku-5.5')
+  end
+
   it 'keeps the saved key when none is sent and removes it on request' do
     described_class.update!(account.id, roles: openai_roles)
     described_class.update!(account.id, roles: { 'embedding' => { 'provider' => 'openai', 'base_url' => '' } })

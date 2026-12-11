@@ -40,6 +40,9 @@ class N8nSettingsAPI extends ApiClient {
     if (this.resource === 'model_providers') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/model_providers`;
     }
+    if (this.resource === 'rag_image_settings') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/rag_image_settings`;
+    }
     if (this.resource === 'reindex_cooldown') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/reindex_cooldown`;
     }
@@ -238,6 +241,7 @@ class N8nGapFeatureAPI extends N8nSettingsAPI {
 }
 
 export const n8nModelProvidersAPI = new N8nGapFeatureAPI('model_providers');
+export const n8nRagImageSettingsAPI = new N8nGapFeatureAPI('rag_image_settings');
 export const n8nSpokeLimitsAPI = new N8nGapFeatureAPI('spoke_limits');
 export const n8nSpokeRoutingAPI = new N8nGapFeatureAPI('spoke_routing');
 export const n8nHumanTakeoverAPI = new N8nGapFeatureAPI('human_takeover');

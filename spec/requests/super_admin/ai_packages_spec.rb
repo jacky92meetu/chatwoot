@@ -491,4 +491,37 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       expect(response).to have_http_status(:unprocessable_entity)
     end
   end
+
+  describe 'rag image settings' do
+    before do
+      N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+                           default_value: { 'embeddingModel' => 'm1', 'chatModel' => 'm2', 'topK' => 4 })
+    end
+
+    it 'requires a super admin' do
+      get "/super_admin/ai_packages/#{account.id}/rag_image_settings", as: :json
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'reads and updates the image settings' do
+      sign_in(super_admin, scope: :super_admin)
+
+      get "/super_admin/ai_packages/#{account.id}/rag_image_settings", as: :json
+      expect(response.parsed_body['image']).to include('enabled' => true, 'mode' => 'vision')
+
+      patch "/super_admin/ai_packages/#{account.id}/rag_image_settings", as: :json,
+                                                                         params: { image: { enabled: 'false', mode: 'alt', max_images_per_page: 4 } }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['image']).to include('enabled' => false, 'mode' => 'alt', 'max_images_per_page' => 4)
+    end
+
+    it 'rejects an invalid mode' do
+      sign_in(super_admin, scope: :super_admin)
+
+      patch "/super_admin/ai_packages/#{account.id}/rag_image_settings", as: :json, params: { image: { mode: 'bogus' } }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+  end
 end

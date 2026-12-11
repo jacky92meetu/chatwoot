@@ -30,6 +30,10 @@
        ['rag_tokens', 'Tokens per re-index'], ['rag_reindexes', 'RAG re-index runs / day (cap; × days in month)'],
        ['rag_tokens_per_credit', 'Tokens per 1 credit'], ['rag_price', 'Embedding price (USD / 1M tokens)']
      ]],
+     ['RAG vision image understanding', [
+       ['vision_images', 'Images per re-index'], ['vision_input_tokens', 'Vision input tokens / image'],
+       ['vision_output_tokens', 'Vision output tokens / image']
+     ]],
      ['Knowledge gap AI fix', [
        ['gap_fixes', 'Knowledge gap analyses / day (cap; × days in month)'], ['gap_credits', 'Credits charged / fix'],
        ['gap_deep_pct', 'Fixes that also run deep research (%)'], ['gap_cost', 'Provider LLM cost / fix (USD)']
@@ -40,14 +44,15 @@
        ['spoke_input_tokens', 'Spoke generate input tokens / run'], ['spoke_output_tokens', 'Spoke generate output tokens / run']
      ]]
    ] %>
-<% model_roles = [['chat', 'Chat model'], ['embedding', 'Embedding model'], ['intent', 'Intent model'], ['gap', 'Knowledge gap model'], ['deep', 'RAG deep research model (empty = knowledge gap model)'], ['rerank', 'Spoke rerank model']] %>
-<% share_keys = %w[reply_cost rag_cost gap_cost playground_cost spoke_cost total] %>
+<% model_roles = [['chat', 'Chat model'], ['embedding', 'Embedding model'], ['intent', 'Intent model'], ['gap', 'Knowledge gap model'], ['deep', 'RAG deep research model (empty = knowledge gap model)'], ['rerank', 'Spoke rerank model'], ['vision', 'Vision (image understanding) model']] %>
+<% share_keys = %w[reply_cost rag_cost gap_cost vision_cost playground_cost spoke_cost total] %>
 <% margin_bases = { 'margin' => 'revenue', 'margin_per_unit' => 'price_per_unit' } %>
 <% days = inputs['days'].to_i %>
 <% qty = ->(per_day, unit) { "#{number_with_delimiter(per_day.to_i)}/day × #{days} days = #{number_with_delimiter(per_day.to_i * days)} #{unit}" } %>
 <% rows = [
      ['AI replies (credit mode: pool minus RAG and gap credits)', 'replies', :count], ['Reply LLM cost', 'reply_cost', :money],
      ["RAG re-index cost (#{qty.call(inputs['rag_reindexes'], 'runs')})", 'rag_cost', :money], ["Knowledge gap fix cost (#{qty.call(inputs['gap_fixes'], 'fixes')})", 'gap_cost', :money],
+     ["Vision image understanding cost (#{qty.call(inputs['rag_reindexes'], 'runs')})", 'vision_cost', :money],
      ["Playground cost (#{qty.call(inputs['playground_daily'], 'runs')})", 'playground_cost', :money], ["Spoke AI generate cost (#{qty.call(inputs['spoke_daily'], 'runs')})", 'spoke_cost', :money],
      ['Total provider cost (fully consumed; % = share of total)', 'total', :money], ['Cost per reply / credit', 'cost_per_unit', :money],
      ['Price per reply / credit (package price ÷ credits)', 'price_per_unit', :money], ['Margin per reply / credit (% = of price)', 'margin_per_unit', :money],

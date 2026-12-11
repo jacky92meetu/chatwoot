@@ -14,10 +14,11 @@ module Ai
       'intent_input_tokens' => 500, 'intent_output_tokens' => 20,
       'spoke_reply_pct' => 0, 'spoke_reply_input_tokens' => 1000, 'spoke_reply_output_tokens' => 300,
       'gap_input_tokens' => 3000, 'gap_output_tokens' => 500,
-      'rerank_pct' => 0, 'rerank_tokens' => 1500, 'rerank_price' => 0.0, 'rerank_request_price' => 0.0
+      'rerank_pct' => 0, 'rerank_tokens' => 1500, 'rerank_price' => 0.0, 'rerank_request_price' => 0.0,
+      'vision_images' => 10, 'vision_input_tokens' => 800, 'vision_output_tokens' => 150
     }.freeze
 
-    MODEL_ROLES = %w[chat embedding intent gap deep rerank].freeze
+    MODEL_ROLES = %w[chat embedding intent gap deep rerank vision].freeze
     RUN_COSTS = %w[gap_cost playground_cost spoke_cost].freeze
     EMBEDDING_QUERY_TOKENS = 500
 
@@ -87,6 +88,7 @@ module Ai
       price_from('intent', 'intent_input_price' => 'input', 'intent_output_price' => 'output')
       price_from('deep', 'deep_input_price' => 'input', 'deep_output_price' => 'output')
       price_from('rerank', 'rerank_price' => 'input', 'rerank_request_price' => 'request')
+      price_from('vision', 'vision_input_price' => 'input', 'vision_output_price' => 'output')
       emb = model_price('embedding')
       return unless emb
 
@@ -180,6 +182,12 @@ module Ai
       i('rag_tokens') * i('rag_reindexes') * i('days') * i('rag_price') / 1_000_000.0
     end
 
+    # Vision image understanding runs while re-indexing: images per re-index, per day, per month.
+    def vision_cost
+      images = i('vision_images') * i('rag_reindexes') * i('days')
+      images * tokens_cost('vision_input_tokens', 'vision_output_tokens', 'vision_input_price', 'vision_output_price')
+    end
+
     def gap_fixes_month
       i('gap_fixes') * i('days')
     end
@@ -201,24 +209,25 @@ module Ai
     end
 
     def cycle
-      build(replies: i('package_size'), pool: nil, rag: rag_cost, gap: gap_cost)
+      build(replies: i('package_size'), pool: nil, rag: rag_cost, gap: gap_cost, vision: vision_cost)
     end
 
     def credit
       pool = i('package_size').floor
       replies = [pool - rag_credits - gap_credits, 0].max
-      build(replies: replies, pool: pool, rag: rag_cost, gap: gap_cost, rag_credits: rag_credits, gap_credits: gap_credits)
+      build(replies: replies, pool: pool, rag: rag_cost, gap: gap_cost, rag_credits: rag_credits,
+            gap_credits: gap_credits, vision: vision_cost)
     end
 
     # Credits are charged per reply, RAG re-index and gap fix; playground and spoke generate are free for the customer.
-    def build(replies:, pool:, rag:, gap:, rag_credits: 0, gap_credits: 0)
+    def build(replies:, pool:, rag:, gap:, vision:, rag_credits: 0, gap_credits: 0)
       reply = replies * reply_cost_each
-      total = reply + rag + gap + playground_cost + spoke_cost
+      total = reply + rag + gap + vision + playground_cost + spoke_cost
       price = i('price')
       units = pool || replies
       { 'replies' => replies.to_i, 'credits' => pool, 'rag_credits' => rag_credits, 'gap_credits' => gap_credits,
-        'reply_cost' => reply, 'rag_cost' => rag, 'gap_cost' => gap, 'playground_cost' => playground_cost,
-        'spoke_cost' => spoke_cost, 'total' => total,
+        'reply_cost' => reply, 'rag_cost' => rag, 'gap_cost' => gap, 'vision_cost' => vision,
+        'playground_cost' => playground_cost, 'spoke_cost' => spoke_cost, 'total' => total,
         'reply_charge' => share(price, replies, units), 'rag_charge' => share(price, rag_credits, units),
         'gap_charge' => share(price, gap_credits, units),
         'cost_per_unit' => (total / units if units.to_f.positive?),

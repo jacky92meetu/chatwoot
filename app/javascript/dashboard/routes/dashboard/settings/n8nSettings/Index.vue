@@ -30,6 +30,7 @@ import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
 import AiCachePanel from './AiCachePanel.vue';
 import GapFeaturePanel from './GapFeaturePanel.vue';
 import ModelProvidersPanel from './ModelProvidersPanel.vue';
+import RagImageSettingsPanel from './RagImageSettingsPanel.vue';
 import ReindexSettingsPanel from './ReindexSettingsPanel.vue';
 import SpokeSettingsPanel from './SpokeSettingsPanel.vue';
 import HumanTakeoverPanel from './HumanTakeoverPanel.vue';
@@ -477,6 +478,7 @@ onMounted(fetchRecords);
         @saved="fetchRecords"
       />
       <ModelProvidersPanel v-if="isHubConfigs" />
+      <RagImageSettingsPanel v-if="isHubConfigs" />
       <PackageLimitPanel v-if="isHubConfigs" />
       <AiCachePanel v-if="isHubConfigs" />
       <ReindexSettingsPanel v-if="isHubConfigs" />

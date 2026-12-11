@@ -3,14 +3,14 @@
 # embedding and gap analysis cost come from the tables that already stored them, so older months stay complete.
 module Ai
   class UsageCostReport
-    SEPARATE_ROLES = %w[embedding gap].freeze
+    SEPARATE_ROLES = %w[embedding gap vision].freeze
     Row = Struct.new(:account_id, :account_name, :replies, :credits, :llm_calls, :input_tokens, :output_tokens,
-                     :reply_cost, :rag_cost, :gap_cost, :roles, :package_credits, :package_unlimited,
+                     :reply_cost, :rag_cost, :gap_cost, :vision_cost, :roles, :package_credits, :package_unlimited,
                      :playground_cost, :playground_runs, :playground_limit, :days_in_month,
                      :peak_rate, :peak_run_cost, :low_rate, :low_run_cost, :spoke_cost, :spoke_runs, :spoke_models, :spoke_limit, :spoke_peak_cost, :spoke_low_cost, keyword_init: true) do
       # Cost of the features that consume package credits.
       def credit_cost
-        reply_cost.to_f + rag_cost.to_f + gap_cost.to_f
+        reply_cost.to_f + rag_cost.to_f + gap_cost.to_f + vision_cost.to_f
       end
 
       def total_cost
@@ -98,7 +98,8 @@ module Ai
         Row.new(account_id: id, account_name: name, replies: replies[id].to_i, credits: credits,
                 llm_calls: llm[id]&.dig(:calls).to_i, input_tokens: llm[id]&.dig(:input).to_i,
                 output_tokens: llm[id]&.dig(:output).to_i, reply_cost: roles.values.sum,
-                rag_cost: rag_cost[id].to_f, gap_cost: gap_cost[id].to_f, roles: roles,
+                rag_cost: rag_cost[id].to_f, gap_cost: gap_cost[id].to_f, vision_cost: vision_cost[id].to_f,
+                roles: roles,
                 package_credits: pkg_credits, package_unlimited: unlimited,
                 playground_cost: playground[id]&.dig(:cost).to_f, playground_runs: playground[id]&.dig(:runs).to_i,
                 playground_limit: Ai::PlaygroundLimit.max_per_day(id), days_in_month: days_in_month,
@@ -115,6 +116,7 @@ module Ai
                           llm_calls: rows.sum(&:llm_calls), input_tokens: rows.sum(&:input_tokens),
                           output_tokens: rows.sum(&:output_tokens), reply_cost: rows.sum(&:reply_cost),
                           rag_cost: rows.sum(&:rag_cost), gap_cost: rows.sum(&:gap_cost),
+                          vision_cost: rows.sum(&:vision_cost),
                           package_credits: nil, package_unlimited: false,
                           playground_cost: rows.sum(&:playground_cost), playground_runs: rows.sum(&:playground_runs),
                           playground_limit: nil, days_in_month: days_in_month,
@@ -179,7 +181,7 @@ module Ai
       @llm ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, { calls: r['calls'].to_i, input: r['i'].to_i, output: r['o'].to_i }] }
         SELECT account_id, count(*) AS calls, COALESCE(sum(input_tokens), 0) AS i, COALESCE(sum(output_tokens), 0) AS o
         FROM n8n_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
-        AND COALESCE(role, '') NOT IN ('embedding', 'gap') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe') GROUP BY 1
+        AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe') GROUP BY 1
       SQL
     end
 
@@ -187,7 +189,7 @@ module Ai
       @role_costs ||= query(<<~SQL.squish).each_with_object({}) { |r, h| (h[r['account_id'].to_i] ||= {})[r['role']] = r['cost'].to_f }
         SELECT account_id, COALESCE(role, 'other') AS role, COALESCE(sum(cost_usd), 0) AS cost
         FROM n8n_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
-        AND COALESCE(role, '') NOT IN ('embedding', 'gap') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe') GROUP BY 1, 2
+        AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe') GROUP BY 1, 2
       SQL
     end
 
@@ -214,6 +216,13 @@ module Ai
       @rag_cost ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, r['cost'].to_f] }
         SELECT account_id, sum(provider_cost_usd) AS cost FROM n8n_rag_reindex_usages
         WHERE created_at >= :since AND created_at < :until GROUP BY 1
+      SQL
+    end
+
+    def vision_cost
+      @vision_cost ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, r['cost'].to_f] }
+        SELECT account_id, sum(cost_usd) AS cost FROM n8n_ai_llm_usages
+        WHERE role = 'vision' AND account_id IS NOT NULL AND created_at >= :since AND created_at < :until GROUP BY 1
       SQL
     end
 
@@ -246,16 +255,19 @@ module Ai
     def daily_costs
       @daily_costs ||= begin
         merged = Hash.new { |h, k| h[k] = Hash.new(0.0) }
-        [daily(<<~SQL.squish), daily(<<~SQL.squish), daily(<<~SQL.squish)].each do |part|
+        [daily(<<~SQL.squish), daily(<<~SQL.squish), daily(<<~SQL.squish), daily(<<~SQL.squish)].each do |part|
           SELECT account_id, created_at::date AS day, sum(cost_usd) AS v FROM n8n_ai_llm_usages
           WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
-          AND COALESCE(role, '') NOT IN ('embedding', 'gap') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe') GROUP BY 1, 2
+          AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe') GROUP BY 1, 2
         SQL
           SELECT account_id, created_at::date AS day, sum(provider_cost_usd) AS v FROM n8n_rag_reindex_usages
           WHERE created_at >= :since AND created_at < :until GROUP BY 1, 2
         SQL
           SELECT account_id, analysed_at::date AS day, sum(analysis_cost_usd) AS v FROM n8n_ai_unanswered_queries
           WHERE analysed_at >= :since AND analysed_at < :until GROUP BY 1, 2
+        SQL
+          SELECT account_id, created_at::date AS day, sum(cost_usd) AS v FROM n8n_ai_llm_usages
+          WHERE role = 'vision' AND account_id IS NOT NULL AND created_at >= :since AND created_at < :until GROUP BY 1, 2
         SQL
           part.each { |id, days| days.each { |d, v| merged[id][d] += v } }
         end

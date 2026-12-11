@@ -16,7 +16,8 @@ module Ai
       'intent_model' => 'model.intent.model',
       'rerank_model' => 'model.rerank.model',
       'gap_model' => 'model.gap.model',
-      'deep_model' => 'model.gap.deep_model'
+      'deep_model' => 'model.gap.deep_model',
+      'vision_model' => 'model.vision.model'
     }.freeze
     class << self
       # Package settings the calculator already edits through its own inputs (hidden from the Package settings section).

@@ -852,6 +852,8 @@ Rails.application.routes.draw do
         patch :reindex_cooldown, on: :member, action: :update_reindex_cooldown
         get :model_providers, on: :member
         patch :model_providers, on: :member, action: :update_model_providers
+        get :rag_image_settings, on: :member
+        patch :rag_image_settings, on: :member, action: :update_rag_image_settings
         get :reindex_schedule, on: :member
         patch :reindex_schedule, on: :member, action: :update_reindex_schedule
         get :ai_handoff, on: :member
