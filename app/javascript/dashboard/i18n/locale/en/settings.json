@@ -556,6 +556,17 @@
       "TITLE": "Spoke / API settings",
       "DESCRIPTION": "Limits and AI options for API spokes."
     },
+    "HUMAN_TAKEOVER": {
+      "TITLE": "Temporary human handoff (Personal WhatsApp)",
+      "DESCRIPTION": "When the owner or an agent replies in a Personal WhatsApp direct chat (groups are ignored), the AI stays quiet for the period below, then resumes by itself. The conversation status is not changed. Inboxes can override this default.",
+      "ENABLED": "Pause the AI after a human reply",
+      "MINUTES": "Pause period (minutes)",
+      "KEYWORD": "Resume keyword",
+      "AUTO_RETURN": "Move an open conversation back to Pending after the quiet period (unassigns the agent)",
+      "SAVE": "Save temporary handoff",
+      "SAVED": "Temporary handoff saved.",
+      "HINT": "On by default, 1 hour. Setting the conversation back to Pending, or the owner sending the resume keyword in the chat, ends the pause immediately."
+    },
     "SPOKE_ROUTING": {
       "TITLE": "API routing (faster tool matching)",
       "DESCRIPTION": "Narrows the API tools before the AI chooses one: customer messages are matched to each API's intent with embeddings, then optionally reranked. Fewer tools are sent to the AI, which is faster and cheaper.",

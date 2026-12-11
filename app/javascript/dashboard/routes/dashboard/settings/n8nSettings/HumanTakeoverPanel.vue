@@ -1,0 +1,92 @@
+<script setup>
+import { onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useAlert } from 'dashboard/composables';
+import { n8nHumanTakeoverAPI } from 'dashboard/api/n8nSettings';
+import Button from 'dashboard/components-next/button/Button.vue';
+
+const { t } = useI18n();
+
+const values = ref({ enabled: true, minutes: 60, keyword: '/ai', auto_return: false });
+const isLoading = ref(false);
+const isSaving = ref(false);
+
+const apiError = error =>
+  error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR');
+
+const load = async () => {
+  isLoading.value = true;
+  try {
+    const { data } = await n8nHumanTakeoverAPI.getSettings();
+    values.value = data;
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    isLoading.value = false;
+  }
+};
+
+const save = async () => {
+  isSaving.value = true;
+  try {
+    const { data } = await n8nHumanTakeoverAPI.updateSettings(values.value);
+    values.value = data;
+    useAlert(t('N8N_SETTINGS.HUMAN_TAKEOVER.SAVED'));
+  } catch (error) {
+    useAlert(apiError(error));
+  } finally {
+    isSaving.value = false;
+  }
+};
+
+onMounted(load);
+</script>
+
+<template>
+  <div
+    class="p-4 mb-4 border rounded-lg bg-n-alpha-1 border-n-slate-3"
+    :class="{ 'opacity-60': isLoading }"
+  >
+    <h3 class="mb-1 text-base font-medium text-n-slate-12">
+      {{ t('N8N_SETTINGS.HUMAN_TAKEOVER.TITLE') }}
+    </h3>
+    <p class="mb-3 text-xs text-n-slate-11">
+      {{ t('N8N_SETTINGS.HUMAN_TAKEOVER.DESCRIPTION') }}
+    </p>
+    <label class="flex items-center gap-2 mb-3 text-sm text-n-slate-12">
+      <input v-model="values.enabled" type="checkbox" class="!mb-0" />
+      {{ t('N8N_SETTINGS.HUMAN_TAKEOVER.ENABLED') }}
+    </label>
+    <label class="flex items-center gap-2 mb-3 text-sm text-n-slate-12">
+      <input v-model="values.auto_return" type="checkbox" class="!mb-0" />
+      {{ t('N8N_SETTINGS.HUMAN_TAKEOVER.AUTO_RETURN') }}
+    </label>
+    <div class="flex flex-wrap items-end gap-4">
+      <label class="text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.HUMAN_TAKEOVER.MINUTES') }}
+        <input
+          v-model.number="values.minutes"
+          type="number"
+          min="1"
+          max="1440"
+          step="1"
+          class="!mb-0 w-56"
+        />
+      </label>
+      <label class="text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.HUMAN_TAKEOVER.KEYWORD') }}
+        <input v-model="values.keyword" type="text" class="!mb-0 w-56" />
+      </label>
+      <Button
+        sm
+        :label="t('N8N_SETTINGS.HUMAN_TAKEOVER.SAVE')"
+        :is-loading="isSaving"
+        :disabled="isLoading"
+        @click="save"
+      />
+    </div>
+    <p class="mt-2 mb-0 text-xs text-n-slate-11">
+      {{ t('N8N_SETTINGS.HUMAN_TAKEOVER.HINT') }}
+    </p>
+  </div>
+</template>

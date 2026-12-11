@@ -32,6 +32,7 @@ import GapFeaturePanel from './GapFeaturePanel.vue';
 import ModelProvidersPanel from './ModelProvidersPanel.vue';
 import ReindexSettingsPanel from './ReindexSettingsPanel.vue';
 import SpokeSettingsPanel from './SpokeSettingsPanel.vue';
+import HumanTakeoverPanel from './HumanTakeoverPanel.vue';
 import SpokeAllowedHostsPanel from './SpokeAllowedHostsPanel.vue';
 import PlaygroundLimitPanel from './PlaygroundLimitPanel.vue';
 import PiiGuardPanel from './PiiGuardPanel.vue';
@@ -480,6 +481,7 @@ onMounted(fetchRecords);
       <AiCachePanel v-if="isHubConfigs" />
       <ReindexSettingsPanel v-if="isHubConfigs" />
       <SpokeSettingsPanel v-if="isHubConfigs" />
+      <HumanTakeoverPanel v-if="isHubConfigs" />
       <PlaygroundLimitPanel v-if="isHubConfigs" />
       <GapFeaturePanel v-if="isHubConfigs" />
       <AiOnlyModePanel v-if="isHubConfigs" />

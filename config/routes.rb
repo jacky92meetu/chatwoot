@@ -846,6 +846,8 @@ Rails.application.routes.draw do
         patch :spoke_limits, on: :member, action: :update_spoke_limits
         get :spoke_routing, on: :member
         patch :spoke_routing, on: :member, action: :update_spoke_routing
+        get :human_takeover, on: :member
+        patch :human_takeover, on: :member, action: :update_human_takeover
         get :reindex_cooldown, on: :member
         patch :reindex_cooldown, on: :member, action: :update_reindex_cooldown
         get :model_providers, on: :member

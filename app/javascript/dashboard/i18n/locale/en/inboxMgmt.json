@@ -1158,6 +1158,19 @@
       "SELF_CHAT": {
         "TITLE": "Allow @bot self-chat replies",
         "DESCRIPTION": "Allow the AI to answer messages sent from this same WhatsApp number to itself when the message contains @bot. AI-generated messages are ignored to prevent reply loops."
+      },
+      "HUMAN_TAKEOVER": {
+        "TITLE": "Pause the AI after a human reply",
+        "DESCRIPTION": "When the owner or an agent replies in a direct chat (groups are ignored), the AI stays quiet for the period below. Setting the conversation back to Pending, or sending the resume keyword in the chat, ends the pause immediately.",
+        "MODE_DEFAULT": "Use account default",
+        "MODE_ON": "On",
+        "MODE_OFF": "Off",
+        "MINUTES": "Pause period (minutes)",
+        "MINUTES_PLACEHOLDER": "Account default",
+        "KEYWORD": "Resume keyword",
+        "AUTO_RETURN": "Auto-return to AI",
+        "AUTO_RETURN_HINT": "After the pause period with no owner or agent reply, move an open conversation back to Pending and unassign the agent.",
+        "KEYWORD_PLACEHOLDER": "Account default (/ai)"
       }
     },
     "SETTINGS_POPUP": {

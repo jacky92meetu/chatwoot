@@ -154,6 +154,15 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     render json: Ai::SpokeRouting.update!(account_id, params.permit(*Ai::SpokeRouting::DEFAULTS.keys).to_h)
   end
 
+  def human_takeover
+    render json: Ai::HumanTakeover.defaults(Account.find(params[:id]).id)
+  end
+
+  def update_human_takeover
+    account_id = Account.find(params[:id]).id
+    render json: Ai::HumanTakeover.update!(account_id, params.permit(*Ai::HumanTakeover::DEFAULTS.keys).to_h)
+  end
+
   def model_providers
     render json: Ai::ModelProviders.payload(Account.find(params[:id]).id)
   end

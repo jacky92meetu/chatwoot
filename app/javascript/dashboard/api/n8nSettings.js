@@ -52,6 +52,10 @@ class N8nSettingsAPI extends ApiClient {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/spoke_routing`;
     }
 
+    if (this.resource === 'human_takeover') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/human_takeover`;
+    }
+
     if (this.resource === 'ai_handoff') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_handoff`;
     }
@@ -236,6 +240,7 @@ class N8nGapFeatureAPI extends N8nSettingsAPI {
 export const n8nModelProvidersAPI = new N8nGapFeatureAPI('model_providers');
 export const n8nSpokeLimitsAPI = new N8nGapFeatureAPI('spoke_limits');
 export const n8nSpokeRoutingAPI = new N8nGapFeatureAPI('spoke_routing');
+export const n8nHumanTakeoverAPI = new N8nGapFeatureAPI('human_takeover');
 export const n8nSpokeDescribeAPI = new N8nGapFeatureAPI('spoke_describe');
 export const n8nPlaygroundLimitAPI = new N8nGapFeatureAPI('playground_limit');
 export const n8nReindexCooldownAPI = new N8nGapFeatureAPI('reindex_cooldown');

@@ -5,6 +5,8 @@ class AiReplyListener < BaseListener
     message = extract_message_and_account(event)[0]
     guard = Ai::SelfChatGuard.new(message)
     self_chat = guard.eligible?
+    return record_human_reply(message) if message&.outgoing? && !self_chat
+
     return unless message&.incoming? || self_chat
     return if message.private?
     return if message.content_attributes.to_h['ai_generated'].present?
@@ -14,6 +16,8 @@ class AiReplyListener < BaseListener
     return if conversation.account.suspended?
     return if self_chat && conversation.assignee_id.present?
     return unless self_chat ? %w[pending open].include?(conversation.status) : conversation.status == 'pending'
+
+    return if !self_chat && Ai::HumanTakeover.new(conversation).active?
 
     sender = message.sender
     return if sender.respond_to?(:identifier) && sender.identifier == 'whatsapp.integration'
@@ -42,7 +46,18 @@ class AiReplyListener < BaseListener
     end
   end
 
+  # Going back to pending hands the conversation to the AI again right away.
+  def conversation_status_changed(event)
+    conversation = extract_conversation_and_account(event)[0]
+    Ai::HumanTakeover.new(conversation).clear! if conversation&.pending?
+  end
+
   private
+
+  def record_human_reply(message)
+    conversation = message.conversation
+    Ai::HumanTakeover.new(conversation).record_reply(message) if conversation
+  end
 
   def ai_reply_allowed?(inbox, chat_id, message, conversation)
     content = message.content
