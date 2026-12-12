@@ -3,9 +3,12 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
   include DateRangeHelper
   include HmacConcern
   include ConversationCustomAttributesConcern
+  include WhatsappInboundFilter
 
   before_action :conversation, except: [:index, :meta, :search, :create, :filter]
-  before_action :inbox, :contact, :contact_inbox, only: [:create]
+  before_action :inbox, :contact, only: [:create]
+  before_action :reject_blocked_whatsapp_conversation, only: [:create]
+  before_action :contact_inbox, only: [:create]
 
   ATTACHMENT_RESULTS_PER_PAGE = 100
 
@@ -214,6 +217,10 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
     authorize @contact_inbox.inbox, :show?
   rescue ActiveRecord::RecordNotUnique
     render json: { error: 'source_id should be unique' }, status: :unprocessable_entity
+  end
+
+  def reject_blocked_whatsapp_conversation
+    reject_blocked_whatsapp_inbound(@inbox, [@contact&.identifier, @contact&.phone_number, params[:source_id]])
   end
 
   def build_contact_inbox

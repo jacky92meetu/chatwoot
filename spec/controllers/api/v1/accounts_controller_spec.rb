@@ -197,6 +197,14 @@ RSpec.describe 'Accounts API', type: :request do
         expect(response.body).to include(account.domain)
         expect(response.body).to include(account.support_email)
         expect(response.body).to include(account.locale)
+        expect(response.parsed_body['limits']).to include(
+          'agents' => account.usage_limits[:agents],
+          'inboxes' => account.usage_limits[:inboxes]
+        )
+        expect(response.parsed_body['usage']).to include(
+          'agents' => account.account_users.count,
+          'inboxes' => account.inboxes.count
+        )
       end
 
       it 'exposes the latest chatwoot version' do

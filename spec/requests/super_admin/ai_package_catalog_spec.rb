@@ -43,6 +43,17 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
     expect(N8n::PackageCatalog.label_for(account.id)).to eq('Starter')
   end
 
+  it 'syncs account agent and inbox limits from package settings' do
+    N8n::PackageCatalog.apply!(starter, account.id)
+
+    patch "/super_admin/ai_package_catalog/#{starter.id}",
+          params: { name: 'Starter', sync: '1', settings: { 'account_agents_limit' => '3', 'account_inboxes_limit' => '2' } }
+
+    expect(response).to redirect_to(%r{/super_admin/ai_package_catalog})
+    expect(starter.reload.settings).to include('account_agents_limit' => 3, 'account_inboxes_limit' => 2)
+    expect(account.reload.limits).to include('agents' => 3, 'inboxes' => 2)
+  end
+
   it 'leaves accounts as Customize when saved without syncing, then syncs manually' do
     N8n::PackageCatalog.apply!(starter, account.id)
 

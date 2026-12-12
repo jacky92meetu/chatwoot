@@ -35,3 +35,11 @@ json.name @account.name
 json.support_email @account.support_email
 json.status @account.status
 json.cache_keys @account.cache_keys
+json.limits do
+  json.agents @account.usage_limits[:agents]
+  json.inboxes @account.usage_limits[:inboxes]
+end
+json.usage do
+  json.agents @account.account_users.count
+  json.inboxes @account.inboxes.count
+end

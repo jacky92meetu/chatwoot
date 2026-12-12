@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import Avatar from 'next/avatar/Avatar.vue';
 import { useAdmin } from 'dashboard/composables/useAdmin';
+import { useAccount } from 'dashboard/composables/useAccount';
 import SettingsLayout from '../SettingsLayout.vue';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 import {
@@ -23,6 +24,25 @@ const getters = useStoreGetters();
 const store = useStore();
 const { t } = useI18n();
 const { isAdmin } = useAdmin();
+const { currentAccount } = useAccount();
+
+const inboxLimit = computed(() => {
+  const value = currentAccount.value?.limits?.inboxes;
+  const limit = Number(value);
+  return value === undefined || value === null || Number.isNaN(limit)
+    ? null
+    : limit;
+});
+const inboxUsage = computed(() => Number(currentAccount.value?.usage?.inboxes) || 0);
+const canCreateInbox = computed(
+  () => inboxLimit.value === null || inboxUsage.value < inboxLimit.value
+);
+const inboxLimitMessage = computed(() =>
+  t('INBOX_MGMT.LIMIT_REACHED', {
+    used: inboxUsage.value,
+    limit: inboxLimit.value,
+  })
+);
 
 const showDeletePopup = ref(false);
 const selectedInbox = ref({});
@@ -111,11 +131,32 @@ const openDelete = inbox => {
           <span class="text-body-main text-n-slate-11">
             {{ $t('INBOX_MGMT.COUNT', { n: inboxesList.length }) }}
           </span>
+          <span
+            v-if="inboxLimit !== null"
+            class="text-body-main text-n-slate-11"
+            :class="{ 'text-n-ruby-11': !canCreateInbox }"
+          >
+            · {{ $t('INBOX_MGMT.USAGE', { used: inboxUsage, limit: inboxLimit }) }}
+          </span>
         </template>
         <template #actions>
-          <router-link v-if="isAdmin" :to="{ name: 'settings_inbox_new' }">
+          <router-link
+            v-if="isAdmin && canCreateInbox"
+            :to="{ name: 'settings_inbox_new' }"
+          >
             <Button :label="$t('SETTINGS.INBOXES.NEW_INBOX')" size="sm" />
           </router-link>
+          <span
+            v-else-if="isAdmin"
+            v-tooltip.top="inboxLimitMessage"
+            class="inline-flex"
+          >
+            <Button
+              :label="$t('SETTINGS.INBOXES.NEW_INBOX')"
+              size="sm"
+              disabled
+            />
+          </span>
         </template>
       </BaseSettingsHeader>
     </template>

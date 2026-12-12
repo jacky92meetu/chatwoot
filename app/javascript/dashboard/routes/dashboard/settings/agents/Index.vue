@@ -1,5 +1,6 @@
 <script setup>
 import { useAlert } from 'dashboard/composables';
+import { useAccount } from 'dashboard/composables/useAccount';
 import { computed, onMounted, ref } from 'vue';
 import Avatar from 'next/avatar/Avatar.vue';
 import { useI18n } from 'vue-i18n';
@@ -19,6 +20,30 @@ import Button from 'dashboard/components-next/button/Button.vue';
 const getters = useStoreGetters();
 const store = useStore();
 const { t } = useI18n();
+const { currentAccount } = useAccount();
+
+const agentLimit = computed(() => {
+  const value = currentAccount.value?.limits?.agents;
+  const limit = Number(value);
+  return value === undefined || value === null || Number.isNaN(limit)
+    ? null
+    : limit;
+});
+const agentUsage = computed(
+  () =>
+    Number(currentAccount.value?.usage?.agents) ||
+    Number(getters['agents/getAgents'].value?.length) ||
+    0
+);
+const canAddAgent = computed(
+  () => agentLimit.value === null || agentUsage.value < agentLimit.value
+);
+const agentLimitMessage = computed(() =>
+  t('AGENT_MGMT.LIMIT_REACHED', {
+    used: agentUsage.value,
+    limit: agentLimit.value,
+  })
+);
 
 const loading = ref({});
 const showAddPopup = ref(false);
@@ -164,13 +189,32 @@ const confirmDeletion = () => {
           <span class="text-body-main text-n-slate-11">
             {{ $t('AGENT_MGMT.COUNT', { n: agentList.length }) }}
           </span>
+          <span
+            v-if="agentLimit !== null"
+            class="text-body-main text-n-slate-11"
+            :class="{ 'text-n-ruby-11': !canAddAgent }"
+          >
+            · {{ $t('AGENT_MGMT.USAGE', { used: agentUsage, limit: agentLimit }) }}
+          </span>
         </template>
         <template #actions>
           <Button
+            v-if="canAddAgent"
             :label="$t('AGENT_MGMT.HEADER_BTN_TXT')"
             size="sm"
             @click="openAddPopup"
           />
+          <span
+            v-else
+            v-tooltip.top="agentLimitMessage"
+            class="inline-flex"
+          >
+            <Button
+              :label="$t('AGENT_MGMT.HEADER_BTN_TXT')"
+              size="sm"
+              disabled
+            />
+          </span>
         </template>
       </BaseSettingsHeader>
     </template>

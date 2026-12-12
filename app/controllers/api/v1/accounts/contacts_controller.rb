@@ -1,5 +1,6 @@
 class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
   include Sift
+  include WhatsappInboundFilter
   sort_on :email, type: :string
   sort_on :name, internal_name: :order_on_name, type: :scope, scope_params: [:direction]
   sort_on :phone_number, type: :string
@@ -12,6 +13,7 @@ class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
   RESULTS_PER_PAGE = 15
 
   before_action :check_authorization
+  before_action :reject_blocked_whatsapp_contact, only: [:create]
   before_action :set_current_page, only: [:index, :active, :search, :filter]
   before_action :fetch_contact, only: [:show, :update, :destroy, :avatar, :contactable_inboxes, :destroy_custom_attributes]
   before_action :set_include_contact_inboxes, only: [:index, :active, :search, :filter, :show, :update]
@@ -157,6 +159,11 @@ class Api::V1::Accounts::ContactsController < Api::V1::Accounts::BaseController
     results = results.first(RESULTS_PER_PAGE) if @has_more
     @contacts_count = results.size
     results
+  end
+
+  def reject_blocked_whatsapp_contact
+    inbox = Current.account.inboxes.find_by(id: params[:inbox_id])
+    reject_blocked_whatsapp_inbound(inbox, [params[:identifier], params[:phone_number], params[:source_id]])
   end
 
   def build_contact_inbox

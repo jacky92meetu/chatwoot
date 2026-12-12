@@ -1,5 +1,8 @@
 class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::Conversations::BaseController
+  include WhatsappInboundFilter
+
   before_action :ensure_api_inbox, only: :update
+  before_action :reject_blocked_whatsapp_message, only: :create
 
   def index
     @messages = message_finder.perform
@@ -55,6 +58,13 @@ class Api::V1::Accounts::Conversations::MessagesController < Api::V1::Accounts::
   end
 
   private
+
+  def reject_blocked_whatsapp_message
+    reject_blocked_whatsapp_inbound(
+      @conversation&.inbox,
+      [@conversation&.contact&.identifier, @conversation&.contact&.phone_number, @conversation&.contact_inbox&.source_id]
+    )
+  end
 
   def message
     @message ||= @conversation.messages.find(permitted_params[:id])

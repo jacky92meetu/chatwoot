@@ -79,7 +79,7 @@ module Ai
       private
 
       def build_fields
-        limit_fields + daily_fields + reindex_fields + image_fields + spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + toggle_fields
+        limit_fields + account_limit_fields + daily_fields + reindex_fields + image_fields + spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + toggle_fields
       end
 
       def field(key, group, label, type, default, reader:, writer:, **extra)
@@ -100,6 +100,31 @@ module Ai
         values = N8n::Limits.setting_values(account_id).merge(key => value, 'ai_quota_mode' => 'cycle')
         config = { 'name' => LIMIT_SETTING, 'type' => 'setting', 'value' => values }
         row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
+      end
+
+      def account_limit_fields
+        group = 'Account limits'
+        [
+          field('account_agents_limit', group, 'Agents limit (0 = leave unchanged)', :int, 0, unmanaged_blank: true,
+                reader: ->(id) { account_limit(id, 'agents') },
+                writer: ->(id, v) { write_account_limit(id, 'agents', v) }),
+          field('account_inboxes_limit', group, 'Inboxes limit (0 = leave unchanged)', :int, 0, unmanaged_blank: true,
+                reader: ->(id) { account_limit(id, 'inboxes') },
+                writer: ->(id, v) { write_account_limit(id, 'inboxes', v) })
+        ]
+      end
+
+      def account_limit(account_id, key)
+        Account.find(account_id).limits.to_h[key].to_i
+      end
+
+      # 0 means "leave the account limit unchanged"; package defaults must not remove a limit.
+      def write_account_limit(account_id, key, value)
+        limit = value.to_i
+        return if limit <= 0
+
+        account = Account.find(account_id)
+        account.update!(limits: account.limits.to_h.merge(key => limit))
       end
 
       def daily_fields

@@ -10,6 +10,8 @@
       "AGENT": "Agent"
     },
     "COUNT": "{n} agent | {n} agents",
+    "USAGE": "{used} of {limit} agents",
+    "LIMIT_REACHED": "Agent limit reached ({used} of {limit}). Remove an agent or upgrade your plan to add another.",
     "LIST": {
       "404": "There are no agents associated to this account",
       "TITLE": "Manage agents in your team",
