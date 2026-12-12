@@ -200,7 +200,8 @@ class Api::V1::Accounts::InboxesController < Api::V1::Accounts::BaseController
      :lock_to_single_conversation, :portal_id, :sender_name_type, :business_name,
      { ai_reply_settings: [:reply_in_direct, :reply_in_groups, :keyword, :reply_to_customer, :reply_to_self,
                            :followup_after_keyword, :human_takeover_enabled, :human_takeover_minutes,
-                           :human_takeover_resume_keyword, :human_takeover_auto_return, { group_ids: [] }] },
+                           :human_takeover_resume_keyword, :human_takeover_auto_return, :inbound_mode,
+                           { group_ids: [], inbound_chat_ids: [] }] },
      { csat_config: [:display_type, :message, :button_text, :language,
                      { survey_rules: [:operator, { values: [] }],
                        template: [:name, :template_id, :friendly_name, :content_sid, :approval_sid, :created_at, :language, :status] }] }]

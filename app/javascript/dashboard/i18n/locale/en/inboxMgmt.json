@@ -1129,6 +1129,17 @@
       "SAVED": "AI reply settings saved.",
       "SAVE_ERROR": "Could not save AI reply settings.",
       "SAVE": "Save AI settings",
+      "INBOUND": {
+        "TITLE": "Only receive selected customers / groups",
+        "DESCRIPTION": "When enabled, messages from any personal WhatsApp customer or group not selected below are ignored and are not stored in Chatwoot. Existing conversations are not removed.",
+        "PLACEHOLDER": "Select customers and groups",
+        "SEARCH": "Search customers or groups",
+        "EMPTY": "No customers or groups found. Connect the WhatsApp session and refresh.",
+        "REFRESH": "Refresh list",
+        "HINT": "Only messages from the selected WhatsApp contacts and groups will be accepted.",
+        "CUSTOMER": "Customer",
+        "GROUP": "Group"
+      },
       "DIRECT": {
         "TITLE": "Reply in direct chats",
         "DESCRIPTION": "Allow AI replies in one-to-one WhatsApp conversations. When no required keyword is set, the AI replies to every direct message and continues replying."

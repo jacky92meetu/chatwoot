@@ -170,6 +170,34 @@ class Inbox < ApplicationRecord
     Array(ai_reply_settings_hash['group_ids']).map(&:to_s).include?(chat_id.to_s)
   end
 
+  def whatsapp_inbound_mode
+    mode = ai_reply_settings_hash['inbound_mode'].to_s
+    %w[all selected].include?(mode) ? mode : 'all'
+  end
+
+  def whatsapp_inbound_selected?
+    whatsapp_inbound_mode == 'selected'
+  end
+
+  def whatsapp_inbound_chat_ids
+    Array(ai_reply_settings_hash['inbound_chat_ids']).map { |id| id.to_s.strip }.compact_blank
+  end
+
+  # True when this inbox is not filtering, or the WhatsApp JID/phone is on the allowlist.
+  def whatsapp_inbound_allowed?(source_id)
+    return true unless personal_whatsapp?
+    return true unless whatsapp_inbound_selected?
+
+    raw = source_id.to_s.strip
+    return false if raw.blank?
+
+    ids = whatsapp_inbound_chat_ids
+    return true if ids.include?(raw)
+
+    normalized = Whatsapp::ChatId.normalize(raw)
+    ids.any? { |id| Whatsapp::ChatId.normalize(id) == normalized }
+  end
+
   def ai_reply_keyword_match?(content)
     keyword = ai_reply_settings_hash['keyword'].to_s.strip.delete_prefix('@')
     return true if keyword.blank?

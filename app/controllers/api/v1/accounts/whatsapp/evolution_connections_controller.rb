@@ -1,7 +1,7 @@
 class Api::V1::Accounts::Whatsapp::EvolutionConnectionsController < Api::V1::Accounts::BaseController
   before_action :check_admin_authorization?
   before_action :fetch_connection, only: [:show, :reconnect, :disconnect, :destroy]
-  before_action :fetch_inbox, only: [:show_for_inbox, :reconnect_for_inbox, :groups_for_inbox]
+  before_action :fetch_inbox, only: [:show_for_inbox, :reconnect_for_inbox, :groups_for_inbox, :audience_for_inbox]
   before_action :authorize_inbox, only: [:show, :reconnect, :disconnect, :destroy]
 
   def create
@@ -58,6 +58,22 @@ class Api::V1::Accounts::Whatsapp::EvolutionConnectionsController < Api::V1::Acc
   rescue StandardError => e
     Rails.logger.warn("[WhatsApp Local Connection] groups failed: #{e.class}: #{e.message}")
     render json: { error: 'Could not load WhatsApp groups. Please try again.' }, status: :unprocessable_entity
+  end
+
+  # Direct customers and groups available for the inbound allowlist picker.
+  def audience_for_inbox
+    return head :not_found unless @inbox.personal_whatsapp?
+
+    record = WhatsappConnection.find_by(account_id: Current.account.id, inbox_id: @inbox.id)
+    return head :not_found unless record
+
+    client = Whatsapp::EvolutionClient.new
+    contacts = Array(client.fetch_contacts(record.external_id)).filter_map { |contact| contact_payload(contact) }
+    groups = Array(client.fetch_all_groups(record.external_id, get_participants: false)).map { |group| group_payload(group) }
+    render json: { contacts: contacts, groups: groups }
+  rescue StandardError => e
+    Rails.logger.warn("[WhatsApp Local Connection] audience failed: #{e.class}: #{e.message}")
+    render json: { error: 'Could not load WhatsApp contacts and groups. Please try again.' }, status: :unprocessable_entity
   end
 
   def show
@@ -121,6 +137,17 @@ class Api::V1::Accounts::Whatsapp::EvolutionConnectionsController < Api::V1::Acc
       'name' => group['subject'].presence || group['name'].presence || group['id'],
       'size' => group['size'],
       'picture_url' => group['pictureUrl']
+    }
+  end
+
+  def contact_payload(contact)
+    value = contact['remoteJid'].presence || contact['id']
+    return if value.blank? || contact['isGroup'] == true
+
+    {
+      'value' => value,
+      'label' => contact['pushName'].presence || value,
+      'picture_url' => contact['profilePicUrl']
     }
   end
 

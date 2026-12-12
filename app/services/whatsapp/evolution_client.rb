@@ -38,6 +38,16 @@ class Whatsapp::EvolutionClient
     response.is_a?(Array) ? response : []
   end
 
+  # Contacts stored by Evolution for this instance (direct customers and groups).
+  def fetch_contacts(instance_name, page: 1, offset: 1000)
+    path = "/chat/findContacts/#{ERB::Util.url_encode(instance_name)}"
+    response = request(Net::HTTP::Post, path, { page: page, offset: offset })
+    response.is_a?(Array) ? response : []
+  rescue Error
+    response = request(Net::HTTP::Post, path, {})
+    response.is_a?(Array) ? response : []
+  end
+
   def instance_status(instance_name)
     instance_info(instance_name)[:status]
   end

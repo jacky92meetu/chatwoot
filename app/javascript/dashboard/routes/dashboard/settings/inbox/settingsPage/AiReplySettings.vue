@@ -16,12 +16,14 @@ const props = defineProps({
 
 const { t } = useI18n();
 const store = useStore();
-const groups = ref([]);
+const audience = ref({ contacts: [], groups: [] });
 const isLoadingGroups = ref(false);
 const isSaving = ref(false);
 const form = reactive({
   reply_in_direct: true,
   reply_in_groups: false,
+  inbound_selected: false,
+  inbound_chat_ids: [],
   reply_to_customer: false,
   reply_to_self: false,
   followup_after_keyword: false,
@@ -34,11 +36,22 @@ const form = reactive({
 });
 
 const groupOptions = computed(() =>
-  groups.value.map(group => ({
+  audience.value.groups.map(group => ({
     value: String(group.id),
     label: group.name || group.id,
   }))
 );
+
+const inboundOptions = computed(() => [
+  ...audience.value.contacts.map(contact => ({
+    value: String(contact.value),
+    label: `${t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.CUSTOMER')}: ${contact.label || contact.value}`,
+  })),
+  ...audience.value.groups.map(group => ({
+    value: String(group.id),
+    label: `${t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.GROUP')}: ${group.name || group.id}`,
+  })),
+]);
 
 const resetForm = () => {
   const settings = props.inbox.ai_reply_settings || {};
@@ -46,6 +59,10 @@ const resetForm = () => {
     settings.reply_in_direct !== false && settings.reply_in_direct !== 'false';
   form.reply_in_groups =
     settings.reply_in_groups === true || settings.reply_in_groups === 'true';
+  form.inbound_selected = settings.inbound_mode === 'selected';
+  form.inbound_chat_ids = Array(settings.inbound_chat_ids || [])
+    .map(String)
+    .filter(Boolean);
   form.reply_to_customer =
     settings.reply_to_customer === true ||
     settings.reply_to_customer === 'true';
@@ -79,13 +96,21 @@ const resetForm = () => {
     .filter(Boolean);
 };
 
-const loadGroups = async () => {
+const loadAudience = async () => {
   isLoadingGroups.value = true;
   try {
-    const { data } = await WhatsappChannelAPI.getWhatsappGroups(props.inbox.id);
-    groups.value = data.groups || [];
+    const { data } = await WhatsappChannelAPI.getWhatsappAudience(props.inbox.id);
+    audience.value = {
+      contacts: data.contacts || [],
+      groups: data.groups || [],
+    };
   } catch {
-    groups.value = [];
+    try {
+      const { data } = await WhatsappChannelAPI.getWhatsappGroups(props.inbox.id);
+      audience.value = { contacts: [], groups: data.groups || [] };
+    } catch {
+      audience.value = { contacts: [], groups: [] };
+    }
   } finally {
     isLoadingGroups.value = false;
   }
@@ -100,6 +125,10 @@ const save = async () => {
       ai_reply_settings: {
         reply_in_direct: form.reply_in_direct,
         reply_in_groups: form.reply_in_groups,
+        inbound_mode: form.inbound_selected ? 'selected' : 'all',
+        inbound_chat_ids: form.inbound_selected
+          ? form.inbound_chat_ids.filter(Boolean)
+          : [],
         reply_to_customer: form.reply_to_customer,
         reply_to_self: form.reply_to_self,
         followup_after_keyword: form.followup_after_keyword,
@@ -124,7 +153,7 @@ const save = async () => {
 
 onMounted(() => {
   resetForm();
-  loadGroups();
+  loadAudience();
 });
 </script>
 
@@ -135,6 +164,35 @@ onMounted(() => {
     :help-text="t('INBOX_MGMT.AI_REPLY_SETTINGS.DESCRIPTION')"
   >
     <div class="flex flex-col gap-3">
+      <SettingsToggleSection
+        v-model="form.inbound_selected"
+        :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.TITLE')"
+        :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.DESCRIPTION')"
+      />
+
+      <div v-if="form.inbound_selected" class="flex flex-col gap-2">
+        <TagMultiSelectComboBox
+          v-model="form.inbound_chat_ids"
+          :options="inboundOptions"
+          :placeholder="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.PLACEHOLDER')"
+          :search-placeholder="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.SEARCH')"
+          :empty-state="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.EMPTY')"
+        />
+        <div class="flex items-center gap-2">
+          <Button
+            size="sm"
+            faded
+            slate
+            :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.REFRESH')"
+            :is-loading="isLoadingGroups"
+            @click="loadAudience"
+          />
+          <span class="text-xs text-n-slate-11">
+            {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.HINT') }}
+          </span>
+        </div>
+      </div>
+
       <SettingsToggleSection
         v-model="form.reply_in_direct"
         :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.DIRECT.TITLE')"
@@ -162,7 +220,7 @@ onMounted(() => {
             slate
             :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.REFRESH')"
             :is-loading="isLoadingGroups"
-            @click="loadGroups"
+            @click="loadAudience"
           />
           <span class="text-xs text-n-slate-11">
             {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.HINT') }}

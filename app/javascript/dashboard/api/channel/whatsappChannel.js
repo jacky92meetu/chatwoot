@@ -18,6 +18,12 @@ class WhatsappChannel extends ApiClient {
     );
   }
 
+  getWhatsappAudience(inboxId) {
+    return axios.get(
+      `${this.baseUrl()}/whatsapp/local_whatsapp_connections/inbox/${inboxId}/audience`
+    );
+  }
+
   reconnectLocalWhatsappForInbox(inboxId) {
     return axios.post(
       `${this.baseUrl()}/whatsapp/local_whatsapp_connections/inbox/${inboxId}/reconnect`
