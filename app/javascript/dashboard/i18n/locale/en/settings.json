@@ -504,8 +504,10 @@
         "chat": "Answer (chat)",
         "embedding": "Embedding",
         "gap": "Knowledge gap analysis",
+        "deep": "Deep research (knowledge gap)",
         "rerank": "API reranker",
-        "vision": "Vision (image understanding)"
+        "vision": "Vision (image understanding)",
+        "media": "Media (video & audio understanding)"
       },
       "PROVIDER": "Provider",
       "PROVIDERS": {
@@ -534,6 +536,50 @@
       "SAVED": "Model settings saved.",
       "REINDEX_STARTED": "Re-index started.",
       "REINDEX_SKIPPED": "Re-index was not started: {reason}"
+    },
+    "RAG_SETTINGS": {
+      "TITLE": "RAG settings",
+      "DESCRIPTION": "Image understanding, local upload limits and automatic re-indexing for the knowledge base.",
+      "IMAGE_SECTION": "Image understanding",
+      "UPLOAD_SECTION": "Local upload limits",
+      "REINDEX_SECTION": "Re-indexing",
+      "SAVE_IMAGE": "Save image settings",
+      "SAVE_UPLOAD": "Save upload limits",
+      "SAVE_REINDEX": "Save re-index settings",
+      "IMAGE_SAVED": "Image settings saved.",
+      "MEDIA_SECTION": "Video & audio understanding",
+      "MEDIA_DESCRIPTION": "Transcribe and describe video/audio while re-indexing or uploading local media.",
+      "SAVE_MEDIA": "Save media settings",
+      "MEDIA_SAVED": "Media settings saved.",
+      "UPLOAD_SAVED": "Upload limits saved.",
+      "REINDEX_SAVED": "Re-index settings saved.",
+      "UPLOAD_DESCRIPTION": "Maximum size for local documents uploaded as RAG sources. The extracted text limit is checked after PDF/Office extraction.",
+      "MAX_FILE_MB": "Max local upload file size (MB)",
+      "MAX_TEXT_MB": "Max extracted text size (MB)",
+      "UPLOAD_LIMITS_HINT": "Allowed range: file up to {file} MB, extracted text up to {text} MB."
+    },
+    "RAG_UPLOAD": {
+      "TITLE": "Recent local uploads",
+      "LOADING": "Refreshing…",
+      "NO_UPLOADS": "No local uploads yet.",
+      "PROGRESS": "{percent}% complete",
+      "PAGES": "{count} page(s)",
+      "CHUNKS": "{count} chunks",
+      "QUEUED": "Upload queued. Processing runs in the background.",
+      "STAGES": {
+        "QUEUED": "Queued",
+        "EXTRACTING": "Extracting document",
+        "INDEXING": "Indexing",
+        "DONE": "Done",
+        "FAILED": "Failed"
+      }
+    },
+    "RAG_MEDIA": {
+      "VIDEO_ENABLED": "Read video during re-indexing",
+      "AUDIO_ENABLED": "Read audio during re-indexing",
+      "MAX_PER_PAGE": "Max media per page",
+      "MAX_BYTES": "Max media bytes",
+      "PROMPT": "Media transcription prompt"
     },
     "RAG_IMAGE": {
       "TITLE": "RAG image understanding",
@@ -1054,7 +1100,7 @@
         "rag_sources": "Knowledge base sources",
         "rag_pages": "Indexed pages",
         "rag_reindex_tokens_per_credit": "Indexing tokens per AI credit",
-        "ai_replies_month": "Monthly AI credits"
+        "ai_replies_month": "AI replies / month"
       },
       "REINDEX_HINT": "Every complete {per} cumulative knowledge base indexing tokens uses 1 AI credit. Website re-indexing and uploaded files share the same bucket. The counter resets at the next billing cycle; a partial block is not charged."
     },
@@ -1073,7 +1119,7 @@
       "SELECTOR": "Content selector",
       "SELECTOR_HINT": "Optional CSS selector for the main content (websites and HTML documents).",
       "FILE": "Document / text file",
-      "FILE_HINT": "PDF, DOC, DOCX, PPTX, XLSX, ODT, TXT, MD, CSV, JSON, XML, YAML, LOG or HTML, up to 10 MB. Uploading or replacing a file indexes it immediately; RAG re-index only refreshes websites and URLs.",
+      "FILE_HINT": "PDF, DOC, DOCX, PPTX, XLSX, ODT, TXT, MD, CSV, JSON, XML, YAML, LOG, HTML or audio/video. The maximum size is set by your administrator. Uploading or replacing a file runs extraction and indexing in the background.",
       "FILE_TEXT": "File text",
       "FILE_TEXT_HINT": "Edit the text of this file directly. Saving re-indexes the source.",
       "FILE_KEEP": "Current file: {filename}. Leave the upload empty to keep it.",

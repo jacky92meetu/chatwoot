@@ -9,11 +9,36 @@ RSpec.describe Ai::PackageSettings do
                                            'chatModel' => 'openai/gpt-4o-mini', 'topK' => 4 })
   end
 
-  it 'exposes the RAG image understanding fields' do
+  it 'exposes the combined RAG settings fields' do
     expect(described_class.fields.keys).to include(
       'image_enabled', 'image_mode', 'image_include_alt_text', 'image_max_images_per_page',
-      'image_max_image_bytes', 'image_min_image_bytes', 'image_prompt'
+      'image_max_image_bytes', 'image_min_image_bytes', 'image_prompt',
+      'reindex_cooldown_minutes', 'reindex_schedule', 'reindex_max_runs_per_day',
+      'rag_upload.max_file_bytes', 'rag_upload.max_text_bytes',
+      'media_video_enabled', 'media_audio_enabled', 'media_max_media_per_page',
+      'media_max_media_bytes', 'media_prompt'
     )
+    expect(described_class.groups.keys).to include('RAG settings')
+    expect(described_class.groups.keys).not_to include('RAG image understanding', 'RAG re-index')
+  end
+
+  it 'groups the deep research model under its own Models section' do
+    sections = described_class.model_sections(described_class.groups.fetch('Models')).to_h
+
+    deep_keys = sections.fetch('Deep research (knowledge gap)').map { |field, _label| field.key }
+    gap_keys = sections.fetch('Knowledge gap models').map { |field, _label| field.key }
+
+    expect(deep_keys).to include('model.deep.model')
+    expect(gap_keys).not_to include('model.deep.model')
+  end
+
+  it 'reads and writes the deep research model through the deep model role' do
+    expect(described_class.read(account.id, 'model.deep.model')).to eq('')
+
+    described_class.write(account.id, 'model.deep.model', 'x/deep')
+
+    expect(described_class.read(account.id, 'model.deep.model')).to eq('x/deep')
+    expect(Ai::ModelProviders.roles(account.id).dig('deep', 'model')).to eq('x/deep')
   end
 
   it 'reads and writes RAG image settings through the shared service' do
@@ -27,6 +52,21 @@ RSpec.describe Ai::PackageSettings do
     expect(Ai::RagImageSettings.settings_for(account.id)).to include(
       'enabled' => false, 'mode' => 'alt', 'max_images_per_page' => 3
     )
+  end
+
+  it 'reads and writes RAG local upload limits through the shared service' do
+    expect(described_class.read(account.id, 'rag_upload.max_file_bytes')).to eq(10.megabytes)
+
+    described_class.write(account.id, 'rag_upload.max_file_bytes', 5.megabytes)
+    described_class.write(account.id, 'rag_upload.max_text_bytes', 1.megabyte)
+
+    expect(Ai::RagUploadSettings.settings_for(account.id)).to eq(
+      'max_file_bytes' => 5.megabytes, 'max_text_bytes' => 1.megabyte
+    )
+  end
+
+  it 'exposes AI replies per month in the package limits' do
+    expect(described_class.fields['ai_replies_month'].group).to eq('Package limits (0 = unlimited)')
   end
 
   it 'exposes the account limit fields' do

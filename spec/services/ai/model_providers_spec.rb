@@ -84,4 +84,33 @@ RSpec.describe Ai::ModelProviders do
     expect(Ai::GapSettings.for(account.id)['model']).to eq('x/gap')
     expect(described_class.roles(account.id)['chat']).not_to have_key('model')
   end
+
+  it 'exposes a deep research role and saves its model in the deep model role' do
+    expect(described_class.payload(account.id)[:roles]['deep']).to include(
+      model: '', default_model: 'openai/gpt-4o-mini'
+    )
+
+    described_class.update!(account.id, roles: { 'deep' => { 'provider' => 'openrouter', 'model' => 'x/deep' } })
+
+    expect(described_class.payload(account.id)[:roles]['deep'][:model]).to eq('x/deep')
+    expect(described_class.roles(account.id).dig('deep', 'model')).to eq('x/deep')
+    expect(Ai::GapSettings.for(account.id)['deepModel']).to eq('')
+  end
+
+  it 'exposes a media role with a multimodal default model' do
+    expect(described_class.payload(account.id)[:roles]['media']).to include(
+      model: '', default_model: Ai::RagMediaSettings::DEFAULT_MODEL
+    )
+  end
+
+  it 'falls back to the legacy gap deep model until the deep role has its own model' do
+    Ai::GapSettings.update!(account.id, 'deepModel' => 'legacy/deep')
+
+    expect(described_class.payload(account.id)[:roles]['deep'][:model]).to eq('legacy/deep')
+
+    described_class.update!(account.id, roles: { 'deep' => { 'model' => 'new/deep' } })
+
+    expect(described_class.roles(account.id).dig('deep', 'model')).to eq('new/deep')
+    expect(Ai::GapSettings.for(account.id)['deepModel']).to eq('')
+  end
 end

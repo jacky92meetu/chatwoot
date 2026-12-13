@@ -9,6 +9,10 @@ RSpec.describe Ai::RagImageSettings do
                                            'chatModel' => 'openai/gpt-4o-mini', 'topK' => 4 })
   end
 
+  it 'uses qwen as the default vision model' do
+    expect(described_class::DEFAULT_MODEL).to eq('qwen/qwen3.7-flash')
+  end
+
   it 'defaults to enabled vision mode' do
     settings = described_class.settings_for(account.id)
 

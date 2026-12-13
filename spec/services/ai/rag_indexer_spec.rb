@@ -109,6 +109,41 @@ RSpec.describe Ai::RagIndexer do
     expect { indexer.perform }.to raise_error(RuntimeError, /No page content extracted/)
   end
 
+  describe '#index_file' do
+    let(:file_source) do
+      N8nRagSource.create!(
+        account: account, name: 'petopia', is_active: true,
+        default_value: { 'type' => 'rag_site', 'source_type' => 'file',
+                         'source_key' => 'file://petopia', 'enabled' => true }
+      )
+    end
+
+    it 'creates one ledger row and document set per PDF page' do
+      file_source.create_rag_file!(
+        account: account, filename: 'petopia.pdf', content_type: 'application/pdf',
+        byte_size: 100, content: "[[PAGE:1]]\nPage one has enough readable content for an embedding chunk.\n\n[[PAGE:2]]\nPage two also has enough readable content for another embedding chunk."
+      )
+      allow(indexer).to receive(:embed_vectors) do |docs|
+        [docs.map { |doc| [doc, Array.new(4096, 0.1)] }, 10]
+      end
+
+      allow(indexer).to receive(:build_page_records).and_call_original
+      expect(indexer.index_file(file_source, force: true)).to be(true)
+
+      pages = N8nRagRun.connection.select_values(
+        "SELECT url FROM n8n_rag_pages WHERE account_id = #{account.id} AND url LIKE 'file://petopia#page=%' ORDER BY url"
+      )
+      expect(pages).to eq(['file://petopia#page=1', 'file://petopia#page=2'])
+      sites = N8nRagRun.connection.select_values(
+        "SELECT metadata->>'site' FROM n8n_docs WHERE account_id = #{account.id} ORDER BY 1"
+      )
+      expect(sites).to include('file://petopia#page=1', 'file://petopia#page=2')
+    ensure
+      N8nRagRun.connection.execute("DELETE FROM n8n_docs WHERE account_id = #{account.id}")
+      N8nRagRun.connection.execute("DELETE FROM n8n_rag_pages WHERE account_id = #{account.id}")
+    end
+  end
+
   describe '#index_url_source' do
     let(:url_source) do
       N8nRagSource.create!(

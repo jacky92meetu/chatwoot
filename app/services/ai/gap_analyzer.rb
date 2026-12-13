@@ -216,10 +216,10 @@ module Ai
       analysis.merge('spoke_draft' => draft)
     end
 
-    def llm_json(model, messages, reasoning_off:)
+    def llm_json(model, messages, reasoning_off:, role: 'gap')
       body = { model: model, temperature: 0, max_tokens: reasoning_off ? 1200 : 2500, messages: messages }
       body[:reasoning] = { enabled: false } if reasoning_off
-      data = llm('gap').chat(body)
+      data = llm(role).chat(body)
       track(data)
       parse_json(data.dig('choices', 0, 'message', 'content').to_s)
     end
@@ -268,8 +268,8 @@ module Ai
         return analysis.merge('deep_research' => { 'pages' => findings.map { |f| f.slice('url', 'found', 'indexed') }, 'answer_found' => false })
       end
 
-      deep_model = @settings['deepModel'].presence || @model
-      deep = normalize(llm_json(deep_model, deep_messages(found), reasoning_off: false))
+      deep_model = deep_research_model
+      deep = normalize(llm_json(deep_model, deep_messages(found), reasoning_off: false, role: 'deep'))
       meta = { 'model' => deep_model, 'answer_found' => deep['answer_found'],
                'pages' => findings.map { |f| f.slice('url', 'found', 'indexed') } }
       return analysis.merge('deep_research' => meta) unless deep['answer_found']
@@ -283,6 +283,13 @@ module Ai
       return nil if found.all? { |f| f['indexed'] }
 
       'This answer is on your live page, but the AI has an out-of-date copy of it. Update the page source and re-index it from the sources screen.'
+    end
+
+    # The deep-research model now belongs to the model-provider deep role.
+    # Keep the old knowledge-gap value as a fallback for accounts created before it moved.
+    def deep_research_model
+      @cfg.to_h.dig(:model_providers, 'deep', 'model').to_s.presence ||
+        @settings['deepModel'].to_s.presence || @model
     end
 
     def deep_messages(found)

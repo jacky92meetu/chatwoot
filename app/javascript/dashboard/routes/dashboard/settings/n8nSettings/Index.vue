@@ -23,15 +23,18 @@ import GlobalVarForm from './GlobalVarForm.vue';
 import SpokeConfigForm from './SpokeConfigForm.vue';
 import SpokeImportPanel from './SpokeImportPanel.vue';
 import SpokeVerifyPanel from './SpokeVerifyPanel.vue';
-import { n8nSpokeConfigsAPI } from 'dashboard/api/n8nSettings';
+import {
+  n8nRagSourcesAPI,
+  n8nSpokeConfigsAPI,
+} from 'dashboard/api/n8nSettings';
 import QuotaPanel from './QuotaPanel.vue';
 import PackageLimitPanel from './PackageLimitPanel.vue';
 import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
 import AiCachePanel from './AiCachePanel.vue';
 import GapFeaturePanel from './GapFeaturePanel.vue';
 import ModelProvidersPanel from './ModelProvidersPanel.vue';
-import RagImageSettingsPanel from './RagImageSettingsPanel.vue';
-import ReindexSettingsPanel from './ReindexSettingsPanel.vue';
+import RagSettingsPanel from './RagSettingsPanel.vue';
+import RagUploadPanel from './RagUploadPanel.vue';
 import SpokeSettingsPanel from './SpokeSettingsPanel.vue';
 import HumanTakeoverPanel from './HumanTakeoverPanel.vue';
 import SpokeAllowedHostsPanel from './SpokeAllowedHostsPanel.vue';
@@ -89,11 +92,13 @@ const showForm = ref(false);
 const importPanel = ref(null);
 const quotaPanel = ref(null);
 const showDeleteConfirmation = ref(false);
+const uploadMaxBytes = ref(null);
+const uploadPanel = ref(null);
 
 const isHubConfigs = computed(() => resourceKey.value === 'hubConfigs');
 const isSpokeConfigs = computed(() => resourceKey.value === 'spokeConfigs');
 const isGlobalVars = computed(() => resourceKey.value === 'globalVars');
-const isRag = computed(() => resourceKey.value === 'rag');
+const isRag = computed(() => resourceKey.value === 'ragSources');
 const canCreate = computed(() => !isHubConfigs.value);
 const canDelete = computed(() => !isHubConfigs.value);
 
@@ -192,6 +197,19 @@ const apiErrorMessage = error => {
   const data = error?.response?.data;
   if (Array.isArray(data?.errors)) return data.errors.join(', ');
   return data?.message || data?.error || t('N8N_SETTINGS.API.ERROR');
+};
+
+const fetchUploadLimits = async () => {
+  if (!isRag.value) {
+    uploadMaxBytes.value = null;
+    return;
+  }
+  try {
+    const { data } = await n8nRagSourcesAPI.getUploadLimits();
+    uploadMaxBytes.value = data.local_upload?.max_file_bytes || null;
+  } catch {
+    uploadMaxBytes.value = null;
+  }
 };
 
 const fetchRecords = async ({ silent = false } = {}) => {
@@ -332,15 +350,19 @@ const saveRecord = async values => {
   const payload = { [config.paramKey]: values };
 
   try {
-    if (selectedRecord.value) {
-      await config.api.update(selectedRecord.value.id, payload);
-      useAlert(t('N8N_SETTINGS.API.UPDATE_SUCCESS'));
-    } else {
-      await config.api.create(payload);
-      useAlert(t('N8N_SETTINGS.API.CREATE_SUCCESS'));
-    }
+    const { data } = selectedRecord.value
+      ? await config.api.update(selectedRecord.value.id, payload)
+      : await config.api.create(payload);
+    useAlert(
+      data?.upload
+        ? t('N8N_SETTINGS.RAG_UPLOAD.QUEUED')
+        : selectedRecord.value
+          ? t('N8N_SETTINGS.API.UPDATE_SUCCESS')
+          : t('N8N_SETTINGS.API.CREATE_SUCCESS')
+    );
     closeForm();
     await fetchRecords({ silent: true });
+    if (isRag.value) uploadPanel.value?.refresh();
   } catch (error) {
     useAlert(apiErrorMessage(error));
   } finally {
@@ -458,7 +480,12 @@ const booleanLabel = (record, column) => {
   return record[column.key] ? 'N8N_SETTINGS.ACTIVE' : 'N8N_SETTINGS.INACTIVE';
 };
 
-onMounted(fetchRecords);
+watch(resourceKey, fetchUploadLimits);
+
+onMounted(() => {
+  fetchRecords();
+  fetchUploadLimits();
+});
 </script>
 
 <template>
@@ -478,10 +505,9 @@ onMounted(fetchRecords);
         @saved="fetchRecords"
       />
       <ModelProvidersPanel v-if="isHubConfigs" />
-      <RagImageSettingsPanel v-if="isHubConfigs" />
+      <RagSettingsPanel v-if="isHubConfigs" />
       <PackageLimitPanel v-if="isHubConfigs" />
       <AiCachePanel v-if="isHubConfigs" />
-      <ReindexSettingsPanel v-if="isHubConfigs" />
       <SpokeSettingsPanel v-if="isHubConfigs" />
       <HumanTakeoverPanel v-if="isHubConfigs" />
       <PlaygroundLimitPanel v-if="isHubConfigs" />
@@ -667,6 +693,7 @@ onMounted(fetchRecords);
         @changed="fetchRecords({ silent: true })"
       />
 
+      <RagUploadPanel v-if="isRag" ref="uploadPanel" />
       <RagIndexPanel
         v-if="resourceConfig.panel === 'rag'"
         :has-sources="
@@ -830,6 +857,7 @@ onMounted(fetchRecords);
       :resource-config="resourceConfig"
       :record="selectedRecord"
       :is-saving="isSaving"
+      :upload-max-bytes="uploadMaxBytes"
       @cancel="closeForm"
       @submit="saveRecord"
     />

@@ -18,7 +18,7 @@ module Ai
       'vision_images' => 10, 'vision_input_tokens' => 800, 'vision_output_tokens' => 150
     }.freeze
 
-    MODEL_ROLES = %w[chat embedding intent gap deep rerank vision].freeze
+    MODEL_ROLES = %w[chat embedding intent gap deep rerank vision media].freeze
     RUN_COSTS = %w[gap_cost playground_cost spoke_cost].freeze
     EMBEDDING_QUERY_TOKENS = 500
 

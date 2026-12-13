@@ -259,8 +259,16 @@ RESOURCE_CONFIGS.ragSources = {
       label: 'N8N_SETTINGS.FIELDS.INDEXED_PAGES',
       type: 'number',
     },
-    { key: 'enabled', label: 'N8N_SETTINGS.FIELDS.SEARCH_ENABLED', type: 'boolean' },
-    { key: 'reindex_enabled', label: 'N8N_SETTINGS.FIELDS.REINDEX_ENABLED', type: 'boolean' },
+    {
+      key: 'enabled',
+      label: 'N8N_SETTINGS.FIELDS.SEARCH_ENABLED',
+      type: 'boolean',
+    },
+    {
+      key: 'reindex_enabled',
+      label: 'N8N_SETTINGS.FIELDS.REINDEX_ENABLED',
+      type: 'boolean',
+    },
   ],
   fields: [
     {
@@ -296,7 +304,7 @@ RESOURCE_CONFIGS.ragSources = {
       label: 'N8N_SETTINGS.RAG.FILE',
       hint: 'N8N_SETTINGS.RAG.FILE_HINT',
       accept:
-        '.pdf,.doc,.docx,.pptx,.xlsx,.odt,.txt,.md,.markdown,.csv,.json,.xml,.yaml,.yml,.log,.html,.htm',
+        '.pdf,.doc,.docx,.pptx,.xlsx,.odt,.txt,.md,.markdown,.csv,.json,.xml,.yaml,.yml,.log,.html,.htm,.mp3,.wav,.m4a,.aac,.ogg,.flac,.mp4,.m4v,.mov,.webm,.avi',
       maxBytes: 10485760,
       showWhen: { key: 'source_type', in: ['file'] },
     },

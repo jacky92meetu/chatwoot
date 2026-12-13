@@ -16,6 +16,16 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
     expect(response).to have_http_status(:success)
     expect(N8nAiPackage.pluck(:slug)).to contain_exactly('starter', 'pro')
     expect(response.body).to include('Starter', 'Pro', 'Playground runs / day', 'Intent (routing)')
+    expect(response.body).to include('AI replies / month', 'RAG settings', 'Upload: max local file bytes',
+                                     'Re-index: automatic schedule', 'Image: reading enabled',
+                                     'Deep research (knowledge gap)', 'Deep research model')
+    expect(response.body).not_to include('RAG image understanding', '>RAG re-index<')
+  end
+
+  it 'reads a legacy deep research package setting through the new model role key' do
+    starter.update!(settings: starter.settings.merge('model.gap.deep_model' => 'legacy/deep'))
+
+    expect(starter.reload.values['model.deep.model']).to eq('legacy/deep')
   end
 
   it 'applies a package and shows its name until a field drifts, then Customize' do

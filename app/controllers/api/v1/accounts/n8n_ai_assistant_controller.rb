@@ -1,0 +1,17 @@
+class Api::V1::Accounts::N8nAiAssistantController < Api::V1::Accounts::BaseController
+  before_action :check_admin_authorization?
+
+  def show
+    render json: Ai::AssistantSettings.payload(Current.account.id)
+  end
+
+  def update
+    render json: Ai::AssistantSettings.update!(
+      Current.account.id,
+      show_name: params[:show_name],
+      global_system_prompt: params[:global_system_prompt]
+    )
+  rescue Ai::AssistantSettings::InvalidError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+end

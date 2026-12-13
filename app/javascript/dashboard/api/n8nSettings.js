@@ -43,6 +43,12 @@ class N8nSettingsAPI extends ApiClient {
     if (this.resource === 'rag_image_settings') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/rag_image_settings`;
     }
+    if (this.resource === 'rag_media_settings') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/rag_media_settings`;
+    }
+    if (this.resource === 'rag_upload_settings') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/rag_upload_settings`;
+    }
     if (this.resource === 'reindex_cooldown') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/reindex_cooldown`;
     }
@@ -127,10 +133,17 @@ class N8nSpokeConfigsAPI extends N8nSettingsAPI {
   }
 }
 
+class N8nRagSourcesAPI extends N8nSettingsAPI {
+  getUploadLimits() {
+    return axios.get(`${this.url}/upload_limits`);
+  }
+}
+
 export const n8nSpokeConfigsAPI = new N8nSpokeConfigsAPI('n8n_spoke_configs');
 export const n8nSpokeImportsAPI = new N8nSpokeImportsAPI('n8n_spoke_imports');
-export const n8nRagSourcesAPI = new N8nSettingsAPI('n8n_rag_sources');
+export const n8nRagSourcesAPI = new N8nRagSourcesAPI('n8n_rag_sources');
 export const n8nRagRunsAPI = new N8nSettingsAPI('n8n_rag_runs');
+export const n8nRagUploadsAPI = new N8nSettingsAPI('n8n_rag_uploads');
 export const n8nLimitsAPI = new N8nSettingsAPI('n8n_limits');
 export const aiQuotaAPI = new N8nSettingsAPI('ai_quota');
 export const aiCreditsAPI = new N8nAiCreditsAPI('ai_credits');
@@ -203,6 +216,16 @@ class N8nAiPrivacyAPI extends N8nSettingsAPI {
   }
 }
 
+class N8nAiAssistantAPI extends N8nSettingsAPI {
+  getSettings() {
+    return axios.get(this.url);
+  }
+
+  updateSettings(settings) {
+    return axios.patch(this.url, settings);
+  }
+}
+
 class N8nAiHandoffAPI extends N8nSettingsAPI {
   getSettings() {
     return axios.get(this.url);
@@ -227,6 +250,7 @@ class N8nAiCacheAPI extends N8nSettingsAPI {
   }
 }
 
+export const n8nAiAssistantAPI = new N8nAiAssistantAPI('n8n_ai_assistant');
 export const n8nAiHandoffAPI = new N8nAiHandoffAPI('ai_handoff');
 export const n8nAiCacheAPI = new N8nAiCacheAPI('ai_cache');
 
@@ -241,7 +265,15 @@ class N8nGapFeatureAPI extends N8nSettingsAPI {
 }
 
 export const n8nModelProvidersAPI = new N8nGapFeatureAPI('model_providers');
-export const n8nRagImageSettingsAPI = new N8nGapFeatureAPI('rag_image_settings');
+export const n8nRagImageSettingsAPI = new N8nGapFeatureAPI(
+  'rag_image_settings'
+);
+export const n8nRagUploadSettingsAPI = new N8nGapFeatureAPI(
+  'rag_upload_settings'
+);
+export const n8nRagMediaSettingsAPI = new N8nGapFeatureAPI(
+  'rag_media_settings'
+);
 export const n8nSpokeLimitsAPI = new N8nGapFeatureAPI('spoke_limits');
 export const n8nSpokeRoutingAPI = new N8nGapFeatureAPI('spoke_routing');
 export const n8nHumanTakeoverAPI = new N8nGapFeatureAPI('human_takeover');

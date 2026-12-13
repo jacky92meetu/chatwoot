@@ -1,11 +1,17 @@
 # Super admin controls for the knowledge gap fix feature, stored per account.
 # The two switches are hub setting rows and default to enabled; disabling `gapFixEnabled` also stops auto fix.
 # Model, search and daily cap settings are also writable only from here.
+# The deep research model is managed by the `deep` role in Ai::ModelProviders.
 # The approve charge lives in Ai::GapSettings (`approveChargeCredits`) but is only writable from here.
 class Ai::GapFeature
   FIX = 'gapFixEnabled'.freeze
   AUTO_FIX = 'gapAutoFixEnabled'.freeze
-  ADMIN_SETTING_KEYS = %w[model hybridSearch fullVerify deepResearch deepModel maxAnalysesPerDay maxAnalysesPerQuestion maxFaqTests maxSpokeTests draftTestSkipIntent].freeze
+  # deepModel is intentionally absent: the deep research model is managed by the
+  # deep role in Ai::ModelProviders. GapSettings keeps it only as a legacy fallback.
+  ADMIN_SETTING_KEYS = %w[
+    model hybridSearch fullVerify deepResearch maxAnalysesPerDay maxAnalysesPerQuestion
+    maxFaqTests maxSpokeTests draftTestSkipIntent
+  ].freeze
 
   class InvalidError < StandardError; end
 

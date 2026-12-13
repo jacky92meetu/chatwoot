@@ -20,7 +20,6 @@ const LIMIT_KEYS = [
   'rag_sources',
   'rag_pages',
   'rag_reindex_tokens_per_credit',
-  'ai_replies_month',
 ];
 const form = reactive({ ai_quota_mode: 'cycle', credit_expiry_days: '' });
 const rows = ref([]);
@@ -74,6 +73,8 @@ const load = async () => {
           ? ''
           : values[key];
     });
+    form.ai_replies_month =
+      Number(values.ai_replies_month) > 0 ? values.ai_replies_month : '';
     form.ai_quota_mode = values.ai_quota_mode || 'cycle';
     form.credit_expiry_days = values.credit_expiry_days || '';
     await loadQuota();
@@ -100,6 +101,10 @@ const buildValues = () => {
     else delete values[key];
   });
   values.ai_quota_mode = form.ai_quota_mode;
+  const replies = Number(form.ai_replies_month);
+  if (Number.isFinite(replies) && replies > 0)
+    values.ai_replies_month = replies;
+  else delete values.ai_replies_month;
   delete values.rag_reindex_attempts;
   const expiry = Number(form.credit_expiry_days);
   if (Number.isFinite(expiry) && expiry > 0) values.credit_expiry_days = expiry;
@@ -259,6 +264,22 @@ onMounted(() => {
               ? String(defaultTokensPerCredit)
               : t('N8N_SETTINGS.LIMITS.PLACEHOLDER_ZERO')
           "
+        />
+      </label>
+    </div>
+    <div
+      v-if="form.ai_quota_mode === 'cycle'"
+      class="grid grid-cols-1 gap-3 mt-3 md:grid-cols-3"
+    >
+      <label class="flex flex-col gap-1 text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.LIMITS.KEYS.ai_replies_month') }}
+        <input
+          v-model="form.ai_replies_month"
+          type="number"
+          min="0"
+          step="1"
+          class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+          :placeholder="t('N8N_SETTINGS.LIMITS.PLACEHOLDER_ZERO')"
         />
       </label>
     </div>

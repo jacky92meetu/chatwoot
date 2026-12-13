@@ -4,31 +4,59 @@ require 'nokogiri'
 
 # Extracts plain text from local RAG uploads. Only text-bearing formats are
 # supported; images are deliberately rejected. PDF extraction uses poppler's
-# `pdftotext`; Office/ODT extraction reads the document XML from the archive.
+# `pdftotext`, with a vision OCR fallback for scanned/image-only PDFs; Office/ODT
+# extraction reads the document XML from the archive.
 module Ai
   class DocumentTextExtractor
     class Error < StandardError; end
 
-    def self.extract(filename:, content_type:, bytes:)
-      new(filename: filename, content_type: content_type, bytes: bytes).extract
+    def self.extract(filename:, content_type:, bytes:, max_text_bytes: nil, account_id: nil)
+      new(filename: filename, content_type: content_type, bytes: bytes, max_text_bytes: max_text_bytes,
+          account_id: account_id).extract
     end
 
-    def initialize(filename:, content_type:, bytes:)
+    def self.extract_pages(filename:, content_type:, bytes:, max_text_bytes: nil, account_id: nil)
+      new(filename: filename, content_type: content_type, bytes: bytes, max_text_bytes: max_text_bytes,
+          account_id: account_id).extract_pages
+    end
+
+    def initialize(filename:, content_type:, bytes:, max_text_bytes: nil, account_id: nil)
       @filename = filename.to_s
       @content_type = content_type.to_s
       @bytes = bytes.to_s.b
+      @max_text_bytes = max_text_bytes || Ai::RagUploadSettings::DEFAULTS['max_text_bytes']
+      @account_id = account_id
     end
 
     def extract
+      pages = extract_pages
+      text = if File.extname(@filename).downcase == '.pdf'
+               pages.map { |page| "[[PAGE:#{page[:number]}]]\n#{page[:text]}" }.join("\n\n")
+             else
+               pages.map { |page| page[:text] }.join("\n\n")
+             end
+      normalize(text)
+    end
+
+    def extract_pages
       raise Error, 'The uploaded file is empty.' if @bytes.empty?
 
       extension = File.extname(@filename).downcase
-      text = if N8nRagFile::TEXT_EXTENSIONS.include?(extension)
-               decode_text
-             else
-               extract_document(extension)
-             end
-      normalize(text)
+      pages = if N8nRagFile::TEXT_EXTENSIONS.include?(extension)
+                [{ number: 1, text: normalize_page(decode_text) }]
+              elsif N8nRagFile::MEDIA_EXTENSIONS.include?(extension)
+                [{ number: 1, text: normalize_page(media_text(extension)) }]
+              elsif extension == '.pdf'
+                pdf_pages
+              else
+                [{ number: 1, text: normalize_page(extract_document(extension)) }]
+              end
+      total_bytes = pages.sum { |page| page[:text].to_s.bytesize }
+      if total_bytes > @max_text_bytes
+        raise Error, "Extracted text is too large (maximum #{ActiveSupport::NumberHelper.number_to_human_size(@max_text_bytes)})."
+      end
+
+      pages
     end
 
     private
@@ -41,9 +69,29 @@ module Ai
       text
     end
 
+    def media_text(extension)
+      raise Error, 'Media extraction needs an account context.' if @account_id.blank?
+
+      kind = N8nRagFile::MEDIA_EXTENSIONS.include?(extension) &&
+             %w[.mp3 .wav .m4a .aac .ogg .flac].include?(extension) ? 'audio' : 'video'
+      settings = Ai::RagMediaSettings.settings_for(@account_id)
+      unless settings["#{kind}_enabled"] == true
+        raise Error, "#{kind.capitalize} understanding is disabled for this account."
+      end
+
+      cfg = Ai::HubConfig.load(@account_id)
+      text = Ai::RagMediaReader.new(cfg: cfg, account_id: @account_id, settings: settings)
+                               .describe_bytes(bytes: @bytes, content_type: @content_type,
+                                               filename: @filename, kind: kind)
+      raise Error, 'No readable speech or media description was found in this file.' if text.blank?
+
+      text
+    rescue Ai::RagMediaSettings::InvalidError => e
+      raise Error, e.message
+    end
+
     def extract_document(extension)
       case extension
-      when '.pdf' then pdf_text
       when '.doc' then doc_text
       when '.docx' then docx_text
       when '.pptx' then pptx_text
@@ -54,17 +102,66 @@ module Ai
       end
     end
 
-    def pdf_text
+    def pdf_pages
+      page_count = pdf_page_count
       with_tempfile do |path|
         stdout, stderr, status = Open3.capture3('pdftotext', '-layout', path, '-')
         unless status.success?
-          raise Error, "Could not extract PDF text#{": #{stderr.to_s.strip}" if stderr.present?}"
+          raise Error, "Could not extract PDF text: #{stderr.to_s.strip}"
         end
 
-        stdout
+        text_pages = stdout.to_s.split("\f", -1).map { |page| normalize_page(page) }
+        text_pages = [normalize_page(stdout)] if text_pages.length <= 1 && page_count.to_i > 1
+        if page_count.to_i.positive? && text_pages.length != page_count
+          text_pages = Array.new(page_count) { |index| normalize_page(page_text(path, index + 1)) }
+        end
+        text_pages = text_pages.first(page_count) if page_count.to_i.positive?
+        text_pages = Array.new(page_count, '') if page_count.to_i.positive? && text_pages.empty?
+
+        if text_pages.all?(&:blank?)
+          ocr_pages = Ai::PdfOcr.extract_pages(bytes: @bytes, filename: @filename, account_id: @account_id,
+                                               max_text_bytes: @max_text_bytes)
+          return ocr_pages if ocr_pages.present?
+
+          raise Error, 'This PDF contains no readable text. It looks like a scanned/image-only PDF; ' \
+                       'enable RAG image understanding or upload a text-based PDF.'
+        end
+
+        if text_pages.any?(&:blank?) && Ai::PdfOcr.enabled?(@account_id)
+          ocr_pages = Ai::PdfOcr.extract_pages(bytes: @bytes, filename: @filename, account_id: @account_id,
+                                               max_text_bytes: @max_text_bytes) || []
+          ocr_pages.each do |page|
+            index = page[:number].to_i - 1
+            text_pages[index] = page[:text] if index >= 0 && text_pages[index].blank? && page[:text].present?
+          end
+        end
+
+        text_pages.each_with_index.map { |text, index| { number: index + 1, text: text } }
       end
+    rescue Ai::PdfOcr::Error => e
+      raise Error, e.message
     rescue Errno::ENOENT
       raise Error, 'PDF text extraction is not available on this server.'
+    end
+
+    def page_text(path, page)
+      stdout, _stderr, = Open3.capture3('pdftotext', '-layout', '-f', page.to_s, '-l', page.to_s, path, '-')
+      stdout
+    end
+
+    def pdf_page_count
+      with_tempfile do |path|
+        stdout, _stderr, status = Open3.capture3('pdfinfo', path)
+        return nil unless status.success?
+
+        stdout[/^Pages:\s+(\d+)/i, 1].to_i
+      end
+    rescue Errno::ENOENT
+      nil
+    end
+
+    def normalize_page(text)
+      text.to_s.gsub("\r\n", "\n").gsub("\r", "\n").gsub(/\n{3,}/, "\n\n").strip
     end
 
     def doc_text
@@ -141,7 +238,9 @@ module Ai
     def normalize(text)
       value = text.to_s.gsub("\r\n", "\n").gsub("\r", "\n").gsub("\f", "\n\n").gsub(/\n{3,}/, "\n\n").strip
       raise Error, 'No readable text was found in this file.' if value.empty?
-      raise Error, "Extracted text is too large (maximum #{N8nRagFile::MAX_TEXT_BYTES / 1.megabyte} MB)." if value.bytesize > N8nRagFile::MAX_TEXT_BYTES
+      if value.bytesize > @max_text_bytes
+        raise Error, "Extracted text is too large (maximum #{ActiveSupport::NumberHelper.number_to_human_size(@max_text_bytes)})."
+      end
 
       value
     end

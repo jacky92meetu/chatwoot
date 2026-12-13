@@ -15,6 +15,8 @@ import {
   n8nHumanTakeoverAPI,
   n8nModelProvidersAPI,
   n8nRagImageSettingsAPI,
+  n8nRagUploadSettingsAPI,
+  n8nRagMediaSettingsAPI,
   n8nReindexScheduleAPI,
   n8nSpokeDescribeAPI,
   n8nPlaygroundLimitAPI,
@@ -39,6 +41,8 @@ n8nSpokeRoutingAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nHumanTakeoverAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nModelProvidersAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nRagImageSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nRagUploadSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nRagMediaSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nReindexScheduleAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nSpokeDescribeAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nPlaygroundLimitAPI.setSuperAdminAccount(props.componentData.accountId);
@@ -56,6 +60,8 @@ onBeforeUnmount(() => {
   n8nHumanTakeoverAPI.setSuperAdminAccount(null);
   n8nModelProvidersAPI.setSuperAdminAccount(null);
   n8nRagImageSettingsAPI.setSuperAdminAccount(null);
+  n8nRagUploadSettingsAPI.setSuperAdminAccount(null);
+  n8nRagMediaSettingsAPI.setSuperAdminAccount(null);
   n8nReindexScheduleAPI.setSuperAdminAccount(null);
   n8nSpokeDescribeAPI.setSuperAdminAccount(null);
   n8nPlaygroundLimitAPI.setSuperAdminAccount(null);

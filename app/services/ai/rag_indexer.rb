@@ -43,12 +43,12 @@ module Ai
       return false if source_key.blank?
 
       connection = ActiveRecord::Base.connection
-      binds = { a: account_id, key: source_key }
+      binds = { a: account_id, key: source_key, prefix: "#{source_key}#page=%" }
       connection.execute(N8nRagRun.sanitize_sql_array(
-        ["DELETE FROM n8n_docs WHERE account_id = :a AND (metadata->>'site' = :key OR metadata->>'source' = :key)", binds]
+        ["DELETE FROM n8n_docs WHERE account_id = :a AND (metadata->>'site' = :key OR metadata->>'site' LIKE :prefix OR metadata->>'source' = :key)", binds]
       ))
       connection.execute(N8nRagRun.sanitize_sql_array(
-        ['DELETE FROM n8n_rag_pages WHERE account_id = :a AND url = :key', binds]
+        ['DELETE FROM n8n_rag_pages WHERE account_id = :a AND (url = :key OR url LIKE :prefix)', binds]
       ))
       connection.execute(N8nRagRun.sanitize_sql_array(
         ['DELETE FROM n8n_qa_cache WHERE account_id = :a', binds]
@@ -68,34 +68,47 @@ module Ai
 
       key = config['source_key'].presence || "file://#{hub_config.id}"
       raw = file.content.to_s
-      text = if file.filename.to_s.match?(/\.html?\z/i) || file.content_type.to_s.include?('html')
-               extract_text(raw, config['selector'])
-             else
-               raw
-             end
-      rec = build_page_records([{ site: key, url: key, selector: config['selector'], text: text }]).first
-      return false unless rec
+      pages = file_pages(raw)
+      return false if pages.empty?
 
-      ledger = load_ledger[key]
-      existing = existing_chunk_counts[key].to_i
+      records = pages.map do |page|
+        page_key = file_page_key(key, page[:number])
+        text = if file.filename.to_s.match?(/\.html?\z/i) || file.content_type.to_s.include?('html')
+                 extract_text(page[:text], config['selector'])
+               else
+                 page[:text]
+               end
+        build_page_records([{ site: page_key, url: page_key, selector: config['selector'], text: text }]).first
+      end.compact
+      return false if records.empty?
+
       unless force
-        return false if ledger && ledger[:hash] == rec[:hash] &&
-                        ledger[:chunks] == rec[:chunks].length &&
-                        (rec[:chunks].empty? || existing == ledger[:chunks])
+        ledger = load_ledger
+        existing = existing_chunk_counts
+        unchanged = records.all? do |rec|
+          entry = ledger[rec[:url]]
+          entry && entry[:hash] == rec[:hash] && entry[:chunks] == rec[:chunks].length &&
+            (rec[:chunks].empty? || existing[rec[:url]].to_i == entry[:chunks])
+        end
+        return false if unchanged
       end
 
-      docs = rec[:chunks].map do |piece|
-        { page_content: piece, metadata: { 'source' => key, 'site' => key } }
+      docs = records.flat_map do |rec|
+        rec[:chunks].map { |piece| { page_content: piece, metadata: { 'source' => rec[:url], 'site' => rec[:site] } } }
       end
       vectors, tokens = embed_vectors(docs)
 
       connection.transaction do
         connection.execute(sanitize(
-          "DELETE FROM n8n_docs WHERE account_id = :a AND metadata->>'site' = :site",
-          a: @account_id, site: key
+          "DELETE FROM n8n_docs WHERE account_id = :a AND (metadata->>'site' = :site OR metadata->>'site' LIKE :prefix)",
+          a: @account_id, site: key, prefix: "#{key}#page=%"
+        ))
+        connection.execute(sanitize(
+          'DELETE FROM n8n_rag_pages WHERE account_id = :a AND (url = :site OR url LIKE :prefix)',
+          a: @account_id, site: key, prefix: "#{key}#page=%"
         ))
         vectors.each { |doc, vector| insert_row(doc, vector, 'n8n_docs') }
-        update_ledger([rec], [])
+        update_ledger(records, [])
       end
       if tokens.positive?
         usage = N8n::RagReindexQuota.file_usage_for(@account_id, hub_config, key)
@@ -103,8 +116,19 @@ module Ai
       end
       clear_qa_cache
 
-      Rails.logger.info("[Ai::RagFileIndexer] account=#{@account_id} file=#{file.filename} chunks=#{docs.length} key=#{key}")
+      Rails.logger.info("[Ai::RagFileIndexer] account=#{@account_id} file=#{file.filename} pages=#{records.length} chunks=#{docs.length} key=#{key}")
       true
+    end
+
+    def file_pages(raw)
+      matches = raw.to_s.scan(/\[\[PAGE:(\d+)\]\]\s*(.*?)(?=\[\[PAGE:\d+\]\]|\z)/m)
+      return [{ number: 1, text: raw.to_s }] if matches.empty?
+
+      matches.map { |number, text| { number: number.to_i, text: text.to_s.strip } }
+    end
+
+    def file_page_key(key, number)
+      "#{key}#page=#{number}"
     end
 
     # Re-fetches and replaces only one URL source's docs, without a full re-index run.
@@ -551,7 +575,7 @@ module Ai
           enqueue_links(r[:body], url, seen, queue, exclude, prefix, host)
           html = r[:body].sub(/<head\b[\s\S]*?<\/head>/i, '').gsub(/<!--[\s\S]*?-->/m, '')
                      .gsub(%r{<(script|style|svg|noscript|iframe|template)\b[\s\S]*?</\1>}i, '')
-          pages << { site: site_key, url: url, selector: selector, html: html }
+          pages << { site: site_key, url: url, selector: selector, html: html, media_html: r[:body] }
           update_progress('crawling', pages_total: discovered_before + seen.size,
                                      pages_done: crawled_before + crawled,
                                      current_site: site_key, current_page: url)
@@ -563,6 +587,13 @@ module Ai
 
     def url_source_page(source)
       url = source['url'].to_s
+      media_kind = media_kind_for_url(url)
+      if media_kind && Ai::RagMediaSettings.enabled_for?(@account_id, media_kind)
+        media_text = media_reader(Ai::RagMediaSettings.settings_for(@account_id))
+                      .describe_url(url: url, kind: media_kind)
+        return { site: source_key(source), url: url, selector: source['selector'], text: media_text } if media_text.present?
+      end
+
       response = get(url)
       raise "URL source #{url} returned HTTP #{response[:status]}" unless response[:status] == 200
 
@@ -576,7 +607,8 @@ module Ai
       text = text.to_s.encode('UTF-8', invalid: :replace, undef: :replace, replace: '').strip
       raise "URL source #{url} has no readable text" if text.empty?
 
-      { site: source_key(source), url: url, selector: source['selector'], text: text }
+      { site: source_key(source), url: url, selector: source['selector'], text: text,
+        media_html: html ? response[:body] : nil }
     end
 
     def html_content_type?(type)
@@ -769,27 +801,31 @@ module Ai
     def build_page_records(pages)
       model = @rag['embeddingModel'].to_s
       image_settings = Ai::RagImageSettings.settings_for(@account_id)
+      media_settings = Ai::RagMediaSettings.settings_for(@account_id)
       reader = image_reader(image_settings)
+      media_reader = media_reader(media_settings)
       pages.map do |page|
         update_progress('crawling', current_page: page[:url], current_site: page[:site])
         text = page.key?(:text) ? page[:text].to_s : extract_text(page[:html], page[:selector])
         text = text.to_s.gsub(/\n{3,}/, "\n\n").strip
         text = add_image_text(text, page, image_settings, reader)
+        text = add_media_text(text, page, media_settings, media_reader)
         chunks = text.length >= 40 ? chunk(text) : []
         {
           url: page[:url],
           site: page[:site],
           text: text,
           chunks: chunks,
-          hash: content_hash(text, model, image_settings)
+          hash: content_hash(text, model, image_settings, media_settings)
         }
       end
     end
 
     # Includes chunker + embedding model + image settings in the hash, so changing any of them
     # forces a re-embed instead of reusing embeddings that no longer match.
-    def content_hash(text, model, image_settings)
-      Digest::SHA256.hexdigest([text, CHUNK_SIZE, CHUNK_OVERLAP, model, image_signature(image_settings)].join("\u0000"))
+    def content_hash(text, model, image_settings, media_settings = nil)
+      Digest::SHA256.hexdigest([text, CHUNK_SIZE, CHUNK_OVERLAP, model, image_signature(image_settings),
+                                media_signature(media_settings || {})].join("\u0000"))
     end
 
     def image_reader(settings)
@@ -807,6 +843,21 @@ module Ai
       @vision_model ||= Ai::RagImageSettings.model_for(@account_id)
     end
 
+    def media_reader(settings)
+      Ai::RagMediaReader.new(cfg: @cfg, account_id: @account_id, settings: settings)
+    end
+
+    def media_signature(settings)
+      return 'off' unless settings['video_enabled'] || settings['audio_enabled']
+
+      [settings['video_enabled'], settings['audio_enabled'], settings['max_media_per_page'],
+       settings['max_media_bytes'], media_model].join(':')
+    end
+
+    def media_model
+      @media_model ||= Ai::RagMediaSettings.model_for(@account_id)
+    end
+
     def add_image_text(text, page, settings, reader)
       return text unless settings['enabled'] && settings['mode'] != 'off' && page.key?(:html)
 
@@ -818,6 +869,67 @@ module Ai
       return text if descriptions.empty?
 
       "#{text}\n\n#{descriptions.join("\n")}"
+    end
+
+    def add_media_text(text, page, settings, reader)
+      return text unless settings['video_enabled'] || settings['audio_enabled']
+
+      html = page[:media_html] || page[:html]
+      return text unless html.present?
+
+      descriptions = extract_media_refs(html, page[:url], settings['max_media_per_page'].to_i).filter_map do |ref|
+        next unless reader.enabled?(ref[:kind])
+
+        result = reader.describe_url(url: ref[:url], kind: ref[:kind], title: ref[:title])
+        "#{ref[:kind].capitalize}: #{result}" if result.present?
+      end
+      return text if descriptions.empty?
+
+      [text, descriptions.join("\n")].join("\n\n")
+    end
+
+    def extract_media_refs(html, base_url, limit)
+      doc = Nokogiri::HTML(html)
+      refs = []
+      add_ref = lambda do |url, kind, title = nil|
+        resolved = url.to_s.start_with?('http') ? url.to_s : resolve_url(url, base_url)&.dig(:url)
+        return if resolved.blank? || refs.any? { |ref| ref[:url] == resolved }
+        return if url.to_s.start_with?('data:')
+
+        refs << { url: resolved, kind: kind, title: title } if refs.length < limit
+      end
+
+      doc.css('video').each do |node|
+        src = node['src'].presence || node.at_css('source')&.[]('src')
+        add_ref.call(src, 'video', node['title'].presence || node['aria-label'])
+      end
+      doc.css('audio').each do |node|
+        src = node['src'].presence || node.at_css('source')&.[]('src')
+        add_ref.call(src, 'audio', node['title'].presence || node['aria-label'])
+      end
+      doc.css('iframe[src], a[href]').each do |node|
+        next if refs.length >= limit
+
+        url = node['src'].presence || node['href']
+        kind = media_kind_for_url(url)
+        add_ref.call(url, kind, node['title'].presence || node.text.to_s.strip.presence) if kind
+      end
+      refs
+    end
+
+    def media_kind_for_url(url)
+      value = url.to_s
+      return nil if value.blank?
+
+      host = URI.parse(value).host.to_s.downcase
+      return 'video' if host.in?(%w[youtube.com www.youtube.com m.youtube.com youtu.be youtube-nocookie.com www.youtube-nocookie.com])
+      return 'video' if host.in?(%w[vimeo.com www.vimeo.com player.vimeo.com])
+      return 'video' if value.match?(/\.(mp4|m4v|mov|webm|avi)(?:[?#]|$)/i)
+      return 'audio' if value.match?(/\.(mp3|wav|m4a|aac|ogg|flac)(?:[?#]|$)/i)
+
+      nil
+    rescue URI::InvalidURIError
+      nil
     end
 
     def extract_image_refs(html, base_url, limit)

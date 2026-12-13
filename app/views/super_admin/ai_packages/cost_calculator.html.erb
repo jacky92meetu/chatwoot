@@ -44,7 +44,7 @@
        ['spoke_input_tokens', 'Spoke generate input tokens / run'], ['spoke_output_tokens', 'Spoke generate output tokens / run']
      ]]
    ] %>
-<% model_roles = [['chat', 'Chat model'], ['embedding', 'Embedding model'], ['intent', 'Intent model'], ['gap', 'Knowledge gap model'], ['deep', 'RAG deep research model (empty = knowledge gap model)'], ['rerank', 'Spoke rerank model'], ['vision', 'Vision (image understanding) model']] %>
+<% model_roles = [['chat', 'Chat model'], ['embedding', 'Embedding model'], ['intent', 'Intent model'], ['gap', 'Knowledge gap model'], ['deep', 'Deep research model (empty = knowledge gap model)'], ['rerank', 'Spoke rerank model'], ['vision', 'Vision (image understanding) model'], ['media', 'Media (video/audio understanding) model']] %>
 <% share_keys = %w[reply_cost rag_cost gap_cost vision_cost playground_cost spoke_cost total] %>
 <% margin_bases = { 'margin' => 'revenue', 'margin_per_unit' => 'price_per_unit' } %>
 <% days = inputs['days'].to_i %>

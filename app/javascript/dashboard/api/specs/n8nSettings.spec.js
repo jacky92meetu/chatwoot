@@ -1,4 +1,8 @@
-import { n8nHubConfigsAPI, n8nAiUnansweredQueriesAPI } from '../n8nSettings';
+import {
+  n8nHubConfigsAPI,
+  n8nAiUnansweredQueriesAPI,
+  n8nRagUploadSettingsAPI,
+} from '../n8nSettings';
 
 describe('N8nSettingsAPI', () => {
   const originalAxios = window.axios;
@@ -51,6 +55,17 @@ describe('N8nSettingsAPI', () => {
       '/super_admin/ai_packages/7/hub_configs',
       undefined
     );
+  });
+
+  it('uses the Super Admin endpoint for RAG upload settings', async () => {
+    n8nRagUploadSettingsAPI.setSuperAdminAccount(7);
+
+    await n8nRagUploadSettingsAPI.getSettings();
+
+    expect(axiosMock.get).toHaveBeenCalledWith(
+      '/super_admin/ai_packages/7/rag_upload_settings'
+    );
+    n8nRagUploadSettingsAPI.setSuperAdminAccount(null);
   });
 
   it('passes filters through the global axios client', async () => {

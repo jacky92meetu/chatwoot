@@ -7,7 +7,16 @@ import Button from 'dashboard/components-next/button/Button.vue';
 
 const { t } = useI18n();
 
-const ROLES = ['intent', 'chat', 'embedding', 'gap', 'rerank', 'vision'];
+const ROLES = [
+  'intent',
+  'chat',
+  'embedding',
+  'gap',
+  'deep',
+  'rerank',
+  'vision',
+  'media',
+];
 const roles = ref({});
 const engine = ref({ topK: 4 });
 const options = ref({ providers: ['openrouter'], routing: ['default'] });

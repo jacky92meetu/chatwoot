@@ -40,6 +40,17 @@
         "TITLE": "General settings",
         "NOTE": ""
       },
+      "AI_ASSISTANT": {
+        "TITLE": "AI assistant",
+        "NOTE": "Set the name shown on AI replies and the global instructions used by the AI assistant.",
+        "SHOW_NAME": "AI showname",
+        "SHOW_NAME_PLACEHOLDER": "e.g. Melorita",
+        "GLOBAL_PROMPT": "Global system prompt",
+        "SAVE": "Save AI assistant settings",
+        "SUCCESS": "AI assistant settings saved.",
+        "ERROR": "Could not save AI assistant settings.",
+        "LOAD_ERROR": "Could not load AI assistant settings."
+      },
       "ACCOUNT_ID": {
         "TITLE": "Account ID",
         "NOTE": "This ID is required if you are building an API based integration"

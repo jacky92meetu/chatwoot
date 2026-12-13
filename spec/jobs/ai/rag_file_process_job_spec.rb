@@ -1,0 +1,40 @@
+require 'rails_helper'
+
+RSpec.describe Ai::RagFileProcessJob do
+  let(:account) { create(:account) }
+  let(:source) do
+    N8nRagSource.create!(account: account, name: 'Uploaded guide',
+                         default_value: { 'type' => 'rag_site', 'source_type' => 'file',
+                                          'source_key' => 'file://guide', 'enabled' => true })
+  end
+
+  before do
+    allow(Ai::DocumentTextExtractor).to receive(:extract_pages)
+      .and_return([{ number: 1, text: 'uploaded text' }])
+    allow(Ai::RagIndexer).to receive(:index_file).and_return(true)
+  end
+
+  it 'extracts, stores and indexes the uploaded content' do
+    upload = N8nRagUpload.create!(account: account, source: source, filename: 'guide.txt',
+                                  content_type: 'text/plain', byte_size: 5, raw_content: 'hello',
+                                  status: 'queued', stage: 'queued')
+
+    described_class.perform_now(upload.id)
+    upload.reload
+
+    expect(upload.status).to eq('success')
+    expect(upload.stage).to eq('done')
+    expect(source.reload.rag_file.content).to eq('uploaded text')
+  end
+
+  it 'records extraction failures' do
+    allow(Ai::DocumentTextExtractor).to receive(:extract_pages).and_raise(Ai::DocumentTextExtractor::Error, 'bad PDF')
+    upload = N8nRagUpload.create!(account: account, source: source, filename: 'guide.pdf',
+                                  content_type: 'application/pdf', byte_size: 5, raw_content: 'hello',
+                                  status: 'queued', stage: 'queued')
+
+    expect { described_class.perform_now(upload.id) }.to raise_error(Ai::DocumentTextExtractor::Error)
+    expect(upload.reload.status).to eq('failed')
+    expect(upload.error).to eq('bad PDF')
+  end
+end

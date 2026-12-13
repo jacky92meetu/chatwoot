@@ -22,7 +22,7 @@ RSpec.describe Ai::RagImageReader do
   end
 
   it 'rejects private hosts without making a network request' do
-    result = reader('enabled' => true, 'mode' => 'vision', 'model' => 'deepseek/deepseek-v4.1-flash-1017')
+    result = reader('enabled' => true, 'mode' => 'vision', 'model' => 'qwen/qwen3.7-flash')
              .describe(url: 'http://localhost:3000/a.png', alt: nil)
 
     expect(result).to be_nil

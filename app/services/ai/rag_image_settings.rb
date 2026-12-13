@@ -7,7 +7,7 @@
 module Ai
   class RagImageSettings
     NAME = 'image'.freeze
-    DEFAULT_MODEL = 'deepseek/deepseek-v4.1-flash-1017'.freeze
+    DEFAULT_MODEL = 'qwen/qwen3.7-flash'.freeze
     MODES = %w[off alt vision auto].freeze
 
     DEFAULT_PROMPT = 'Extract all visible text and describe tables, charts, diagrams, products, and other support-relevant image content.'.freeze

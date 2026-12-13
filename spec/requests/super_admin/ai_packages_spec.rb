@@ -46,6 +46,8 @@ RSpec.describe 'Super Admin AI packages', type: :request do
   end
 
   describe 'AI cost calculator' do
+    let(:starter) { N8n::PackageCatalog.packages.find { |p| p.slug == 'starter' } }
+
     before do
       sign_in(super_admin, scope: :super_admin)
       allow(Ai::ModelPricing).to receive(:catalog).and_return({})
@@ -88,7 +90,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     it 'hides provider, base URL, API key and routing from the calculator package settings' do
       get '/super_admin/ai_packages/cost_calculator'
       expect(response.body).not_to include('pkg[model.chat.api_key]', 'pkg[model.chat.base_url]', 'pkg[model.intent.routing]',
-                                           'pkg[model.top_k]', 'pkg[model.gap.deep_model]', 'pkg[spoke_describe_enabled]', 'pkg[cache_enabled]',
+                                           'pkg[model.top_k]', 'pkg[model.deep.model]', 'pkg[spoke_describe_enabled]', 'pkg[cache_enabled]',
                                            'pkg[gap.hybridSearch]', 'pkg[reindex_max_runs_per_day]', 'pkg[gap_max_analyses_per_day]',
                                            'pkg[reindex_cooldown_minutes]', 'pkg[reindex_schedule]',
                                            'pkg[spokes]', 'pkg[spoke_imports]', 'pkg[rag_sources]', 'pkg[rag_pages]', 'pkg[spoke_limit.maxRequestChars]')
@@ -117,6 +119,16 @@ RSpec.describe 'Super Admin AI packages', type: :request do
         post '/super_admin/ai_packages/save_cost_scenario', params: { name: ' starter ', calc: { package_size: 400 } }
       end.not_to change(N8nAiCostScenario, :count)
       expect(N8nAiCostScenario.last.result['cycle']['replies']).to eq(400)
+    end
+
+    it 'saves and loads the deep research model through the package model role' do
+      post '/super_admin/ai_packages/save_cost_to_package',
+           params: { package_id: starter.id, calc: { deep_model: 'vendor/deep' }, pkg: {} }
+
+      expect(starter.reload.values['model.deep.model']).to eq('vendor/deep')
+
+      get '/super_admin/ai_packages/cost_calculator', params: { package_id: starter.id, load: '1' }
+      expect(response.body).to include('calc[deep_model]', 'value="vendor/deep"')
     end
 
     it 'does not save a scenario without a name' do
@@ -483,6 +495,17 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       expect(response.parsed_body.pluck('name')).not_to include('modelProviders')
     end
 
+    it 'saves the deep research model in its own model-provider role' do
+      sign_in(super_admin, scope: :super_admin)
+
+      patch "/super_admin/ai_packages/#{account.id}/model_providers", as: :json,
+                                                                      params: { roles: { deep: { provider: 'openrouter', routing: 'floor', model: 'x/deep' } } }
+
+      expect(response).to have_http_status(:ok)
+      expect(Ai::ModelProviders.roles(account.id).dig('deep', 'model')).to eq('x/deep')
+      expect(response.parsed_body.dig('roles', 'deep', 'model')).to eq('x/deep')
+    end
+
     it 'rejects an invalid provider' do
       sign_in(super_admin, scope: :super_admin)
 
@@ -520,6 +543,44 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       sign_in(super_admin, scope: :super_admin)
 
       patch "/super_admin/ai_packages/#{account.id}/rag_image_settings", as: :json, params: { image: { mode: 'bogus' } }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+  end
+
+  describe 'RAG local upload settings' do
+    before do
+      N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+                           default_value: { 'embeddingModel' => 'm1', 'chatModel' => 'm2', 'topK' => 4 })
+    end
+
+    it 'requires a super admin' do
+      get "/super_admin/ai_packages/#{account.id}/rag_upload_settings", as: :json
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it 'reads and updates the local upload limits' do
+      sign_in(super_admin, scope: :super_admin)
+
+      get "/super_admin/ai_packages/#{account.id}/rag_upload_settings", as: :json
+      expect(response.parsed_body['local_upload']).to include(
+        'max_file_bytes' => 10.megabytes, 'max_text_bytes' => 2.megabytes
+      )
+
+      patch "/super_admin/ai_packages/#{account.id}/rag_upload_settings", as: :json,
+                                                                          params: { local_upload: { max_file_bytes: 5.megabytes, max_text_bytes: 1.megabyte } }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['local_upload']).to include(
+        'max_file_bytes' => 5.megabytes, 'max_text_bytes' => 1.megabyte
+      )
+    end
+
+    it 'rejects invalid limits' do
+      sign_in(super_admin, scope: :super_admin)
+
+      patch "/super_admin/ai_packages/#{account.id}/rag_upload_settings", as: :json,
+                                                                          params: { local_upload: { max_file_bytes: 0 } }
 
       expect(response).to have_http_status(:unprocessable_entity)
     end

@@ -3,10 +3,10 @@
 # can read or change it; API keys are write-only and never returned.
 class Ai::ModelProviders
   NAME = 'modelProviders'.freeze
-  ROLES = %w[intent chat embedding gap rerank vision].freeze
+  ROLES = %w[intent chat embedding gap deep rerank vision media].freeze
   PROVIDERS = %w[openrouter openai custom].freeze
   ROUTING = %w[default floor flex nitro].freeze
-  MODEL_OVERRIDE_ROLES = %w[intent rerank vision].freeze
+  MODEL_OVERRIDE_ROLES = %w[intent rerank vision deep media].freeze
   MAX_TOP_K = 50
 
   class InvalidError < StandardError; end
@@ -33,6 +33,7 @@ class Ai::ModelProviders
       save_roles!(account_id, roles.to_h) if roles.present?
       save_engine!(account_id, engine.to_h) if engine.present?
       save_gap_model!(account_id, roles.to_h['gap']) if roles.to_h['gap'].to_h.key?('model')
+      clear_legacy_deep_model!(account_id) if roles.to_h['deep'].to_h.key?('model')
       payload(account_id).merge(embedding_changed: before != embedding_signature(account_id))
     end
 
@@ -49,6 +50,8 @@ class Ai::ModelProviders
       when 'chat' then rag['chatModel'].to_s
       when 'embedding' then rag['embeddingModel'].to_s
       when 'gap' then Ai::GapSettings.for(account_id)['model'].to_s
+      when 'deep'
+        entry['model'].to_s.presence || Ai::GapSettings.for(account_id)['deepModel'].to_s
       else entry['model'].to_s
       end
     end
@@ -58,8 +61,10 @@ class Ai::ModelProviders
       case role
       when 'intent' then intent_default_model(account_id)
       when 'gap' then rag['chatModel'].to_s
+      when 'deep' then Ai::GapSettings.for(account_id)['model'].presence || rag['chatModel'].to_s
       when 'rerank' then Ai::SpokeRouting::DEFAULT_RERANK_MODEL
       when 'vision' then Ai::RagImageSettings::DEFAULT_MODEL
+      when 'media' then Ai::RagMediaSettings::DEFAULT_MODEL
       else ''
       end
     end
@@ -142,6 +147,14 @@ class Ai::ModelProviders
 
     def save_gap_model!(account_id, entry)
       Ai::GapSettings.update!(account_id, 'model' => entry['model'])
+    end
+
+    # The deep model now lives in the deep model-provider role. Drop the old
+    # knowledge-gap copy after a save so clearing the role does not resurrect it.
+    def clear_legacy_deep_model!(account_id)
+      return if Ai::GapSettings.for(account_id)['deepModel'].to_s.blank?
+
+      Ai::GapSettings.update!(account_id, 'deepModel' => '')
     end
 
     def top_k(raw)

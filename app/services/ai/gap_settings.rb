@@ -7,6 +7,7 @@ module Ai
       'autoFix' => false,
       'model' => '',
       'deepResearch' => false,
+      # Legacy fallback only; new values live in Ai::ModelProviders' deep role.
       'deepModel' => '',
       'approveChargeCredits' => 0,
       'hybridSearch' => false,

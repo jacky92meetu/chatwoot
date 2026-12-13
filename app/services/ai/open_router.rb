@@ -32,6 +32,11 @@ module Ai
       post('/embeddings', { model: model, input: input })
     end
 
+    # OpenRouter Responses API, used for video/audio input content.
+    def responses(body)
+      post('/responses', body)
+    end
+
     # => [{ index:, score: }] best first; index points into `documents`.
     def rerank(model, query, documents, top_n: nil)
       body = { model: model, query: query, documents: documents }
@@ -97,6 +102,19 @@ module Ai
       return 'rerank' if path.include?('rerank')
 
       path.include?('embedding') ? 'embeddings' : 'chat'
+    end
+
+    # Extracts text from a Responses API result. Providers use either output_text
+    # or an output array containing content parts.
+    def self.response_text(data)
+      direct = data.to_h['output_text'].to_s.strip
+      return direct if direct.present?
+
+      Array(data.to_h['output']).flat_map do |item|
+        Array(item.to_h['content']).filter_map do |part|
+          part.to_h['text'] if %w[output_text text].include?(part.to_h['type'].to_s)
+        end
+      end.join("\n").strip
     end
 
     # Logs model + token/cost usage when the account's is_debug setting is enabled.

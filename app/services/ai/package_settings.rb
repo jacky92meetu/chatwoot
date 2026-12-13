@@ -48,18 +48,19 @@ module Ai
       end
 
       SECTION_TITLES = { 'intent' => 'Intent (routing)', 'rerank' => 'API reranker', 'chat' => 'Chat (answers)', 'embedding' => 'Embedding & RAG search',
-                         'gap' => 'Knowledge gap models', 'vision' => 'Vision (image understanding)' }.freeze
-      SECTION_ORDER = %w[provider base_url api_key routing model deep_model top_k].freeze
+                         'gap' => 'Knowledge gap models', 'deep' => 'Deep research (knowledge gap)',
+                         'vision' => 'Vision (image understanding)', 'media' => 'Media (video & audio understanding)' }.freeze
+      SECTION_ORDER = %w[provider base_url api_key routing model top_k].freeze
       SHORT_LABELS = { 'provider' => 'Provider', 'base_url' => 'Base URL (custom / OpenAI-compatible)', 'api_key' => 'API key',
-                       'routing' => 'Routing', 'model' => 'Model', 'deep_model' => 'Deep research model',
+                       'routing' => 'Routing', 'model' => 'Model',
                        'top_k' => 'RAG top K (0 = leave as is)' }.freeze
 
       # Splits the Models fields into one tidy section per role: [[title, [[field, short label], ...]], ...].
       def model_sections(fields)
-        by_role = fields.group_by { |f| f.key.start_with?('model.top_k') ? 'embedding' : f.key.split('.')[1] }
+        by_role = fields.group_by { |field| field.key.start_with?('model.top_k') ? 'embedding' : field.key.split('.')[1] }
         SECTION_TITLES.filter_map do |role, title|
-          rows = by_role[role].to_a.sort_by { |f| SECTION_ORDER.index(f.key.split('.').last) || 99 }
-          [title, rows.map { |f| [f, SHORT_LABELS[f.key.split('.').last] || f.label] }] if rows.any?
+          rows = by_role[role].to_a.sort_by { |field| SECTION_ORDER.index(field.key.split('.').last) || 99 }
+          [title, rows.map { |field| [field, model_field_label(field)] }] if rows.any?
         end
       end
 
@@ -78,8 +79,15 @@ module Ai
 
       private
 
+      def model_field_label(field)
+        return field.label if %w[model.deep.model model.media.model].include?(field.key)
+
+        SHORT_LABELS[field.key.split('.').last] || field.label
+      end
+
       def build_fields
-        limit_fields + account_limit_fields + daily_fields + reindex_fields + image_fields + spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + toggle_fields
+        limit_fields + account_limit_fields + daily_fields + image_fields + media_fields + rag_upload_fields + reindex_fields +
+          spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + toggle_fields
       end
 
       def field(key, group, label, type, default, reader:, writer:, **extra)
@@ -136,46 +144,78 @@ module Ai
           field('spoke_describe_max_per_day', group, 'Spoke "Generate with AI" / day', :int, 0,
                 reader: ->(id) { Ai::SpokeDescribeFeature.max_per_day(id) },
                 writer: ->(id, v) { Ai::SpokeDescribeFeature.update!(id, max_per_day: v) }),
-          field('reindex_max_runs_per_day', group, 'RAG re-index runs / day', :int, 0,
-                reader: ->(id) { Ai::ReindexCooldown.max_runs_per_day(id) },
-                writer: ->(id, v) { Ai::ReindexCooldown.update_max_runs!(id, v) }),
           field('gap_max_analyses_per_day', group, 'Knowledge gap analyses / day', :int, 0,
                 reader: ->(id) { Ai::GapSettings.for(id)['maxAnalysesPerDay'].to_i },
                 writer: ->(id, v) { Ai::GapSettings.update!(id, 'maxAnalysesPerDay' => v) })
         ]
       end
 
+      RAG_GROUP = 'RAG settings'.freeze
+
       def reindex_fields
-        group = 'RAG re-index'
         [
-          field('reindex_cooldown_minutes', group, 'Wait between re-index runs (minutes)', :int, Ai::ReindexCooldown::DEFAULT_MINUTES,
+          field('reindex_cooldown_minutes', RAG_GROUP, 'Re-index: wait between runs (minutes)', :int,
+                Ai::ReindexCooldown::DEFAULT_MINUTES,
                 reader: ->(id) { Ai::ReindexCooldown.minutes(id) },
                 writer: ->(id, v) { Ai::ReindexCooldown.update!(id, v) }),
-          field('reindex_schedule', group, 'Automatic re-index schedule', :select, Ai::ReindexSchedule::OFF,
+          field('reindex_schedule', RAG_GROUP, 'Re-index: automatic schedule', :select, Ai::ReindexSchedule::OFF,
                 reader: ->(id) { Ai::ReindexSchedule.value(id) }, options: Ai::ReindexSchedule::OPTIONS,
-                writer: ->(id, v) { Ai::ReindexSchedule.update!(id, v) })
+                writer: ->(id, v) { Ai::ReindexSchedule.update!(id, v) }),
+          field('reindex_max_runs_per_day', RAG_GROUP, 'Re-index: max runs per day (0 = unlimited)', :int, 0,
+                reader: ->(id) { Ai::ReindexCooldown.max_runs_per_day(id) },
+                writer: ->(id, v) { Ai::ReindexCooldown.update_max_runs!(id, v) })
         ]
       end
 
       # Superadmin-managed RAG image understanding, applied to the account through the same
       # Ai::RagImageSettings service the AI Hub uses.
       def image_fields
-        group = 'RAG image understanding'
         [
-          image_field('image_enabled', group, 'Image reading enabled', :bool, true, 'enabled'),
-          image_field('image_mode', group, 'Image mode', :select, 'vision', 'mode', options: Ai::RagImageSettings::MODES),
-          image_field('image_include_alt_text', group, 'Prefer alt text / captions', :bool, true, 'include_alt_text'),
-          image_field('image_max_images_per_page', group, 'Max images per page', :int, 5, 'max_images_per_page'),
-          image_field('image_max_image_bytes', group, 'Max image bytes', :int, 5_242_880, 'max_image_bytes'),
-          image_field('image_min_image_bytes', group, 'Min image bytes', :int, 2_048, 'min_image_bytes'),
-          image_field('image_prompt', group, 'Vision prompt', :string, Ai::RagImageSettings::DEFAULT_PROMPT, 'prompt')
+          image_field('image_enabled', 'Image: reading enabled', :bool, true, 'enabled'),
+          image_field('image_mode', 'Image: mode', :select, 'vision', 'mode', options: Ai::RagImageSettings::MODES),
+          image_field('image_include_alt_text', 'Image: prefer alt text / captions', :bool, true, 'include_alt_text'),
+          image_field('image_max_images_per_page', 'Image: max images per page', :int, 5, 'max_images_per_page'),
+          image_field('image_max_image_bytes', 'Image: max image bytes', :int, 5_242_880, 'max_image_bytes'),
+          image_field('image_min_image_bytes', 'Image: min image bytes', :int, 2_048, 'min_image_bytes'),
+          image_field('image_prompt', 'Image: vision prompt', :string, Ai::RagImageSettings::DEFAULT_PROMPT, 'prompt')
         ]
       end
 
-      def image_field(key, group, label, type, default, setting, **extra)
-        field(key, group, label, type, default, **extra,
-                                                   reader: ->(id) { Ai::RagImageSettings.settings_for(id)[setting] },
-                                                   writer: ->(id, v) { Ai::RagImageSettings.update!(id, setting => v) })
+      def media_fields
+        [
+          field('media_video_enabled', RAG_GROUP, 'Media: read video', :bool, false,
+                reader: ->(id) { Ai::RagMediaSettings.settings_for(id)['video_enabled'] },
+                writer: ->(id, v) { Ai::RagMediaSettings.update!(id, 'video_enabled' => v) }),
+          field('media_audio_enabled', RAG_GROUP, 'Media: read audio', :bool, false,
+                reader: ->(id) { Ai::RagMediaSettings.settings_for(id)['audio_enabled'] },
+                writer: ->(id, v) { Ai::RagMediaSettings.update!(id, 'audio_enabled' => v) }),
+          field('media_max_media_per_page', RAG_GROUP, 'Media: max per page', :int, 3,
+                reader: ->(id) { Ai::RagMediaSettings.settings_for(id)['max_media_per_page'] },
+                writer: ->(id, v) { Ai::RagMediaSettings.update!(id, 'max_media_per_page' => v) }),
+          field('media_max_media_bytes', RAG_GROUP, 'Media: max bytes', :int, 26_214_400,
+                reader: ->(id) { Ai::RagMediaSettings.settings_for(id)['max_media_bytes'] },
+                writer: ->(id, v) { Ai::RagMediaSettings.update!(id, 'max_media_bytes' => v) }),
+          field('media_prompt', RAG_GROUP, 'Media: transcription prompt', :string, Ai::RagMediaSettings::DEFAULT_PROMPT,
+                reader: ->(id) { Ai::RagMediaSettings.settings_for(id)['prompt'] },
+                writer: ->(id, v) { Ai::RagMediaSettings.update!(id, 'prompt' => v) })
+        ]
+      end
+
+      def rag_upload_fields
+        [
+          field('rag_upload.max_file_bytes', RAG_GROUP, 'Upload: max local file bytes', :int, 10.megabytes,
+                reader: ->(id) { Ai::RagUploadSettings.settings_for(id)['max_file_bytes'] },
+                writer: ->(id, v) { Ai::RagUploadSettings.update!(id, 'max_file_bytes' => v) }),
+          field('rag_upload.max_text_bytes', RAG_GROUP, 'Upload: max extracted text bytes', :int, 2.megabytes,
+                reader: ->(id) { Ai::RagUploadSettings.settings_for(id)['max_text_bytes'] },
+                writer: ->(id, v) { Ai::RagUploadSettings.update!(id, 'max_text_bytes' => v) })
+        ]
+      end
+
+      def image_field(key, label, type, default, setting, **extra)
+        field(key, RAG_GROUP, label, type, default, **extra,
+              reader: ->(id) { Ai::RagImageSettings.settings_for(id)[setting] },
+              writer: ->(id, v) { Ai::RagImageSettings.update!(id, setting => v) })
       end
 
       def spoke_limit_fields
@@ -210,8 +250,10 @@ module Ai
                       ->(id) { rag_engine(id)['embeddingModel'].to_s }, ->(id, v) { write_engine(id, 'embeddingModel' => v) }),
           model_field('model.gap.model', 'Knowledge gap model (blank = default)', false,
                       ->(id) { Ai::GapSettings.for(id)['model'].to_s }, ->(id, v) { Ai::GapSettings.update!(id, 'model' => v) }),
-          model_field('model.gap.deep_model', 'Knowledge gap deep research model', false,
-                      ->(id) { Ai::GapSettings.for(id)['deepModel'].to_s }, ->(id, v) { Ai::GapSettings.update!(id, 'deepModel' => v) }),
+          model_field('model.deep.model', 'Deep research model (blank = gap analysis model)', false,
+                      ->(id) { role_entry(id, 'deep')[:model] }, ->(id, v) { write_role(id, 'deep', 'model' => v) }),
+          model_field('model.media.model', 'Media (video/audio) model (blank = default)', false,
+                      ->(id) { role_entry(id, 'media')[:model] }, ->(id, v) { write_role(id, 'media', 'model' => v) }),
           model_field('model.vision.model', 'Vision (image understanding) model (blank = default)', false,
                       ->(id) { role_entry(id, 'vision')[:model] }, ->(id, v) { write_role(id, 'vision', 'model' => v) }),
           field('model.top_k', 'Models', 'RAG top K (0 = leave as is)', :int, 0, unmanaged_blank: true,

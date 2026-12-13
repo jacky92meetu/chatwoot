@@ -51,6 +51,25 @@ RSpec.describe Ai::GapAnalyzer do
     end
   end
 
+  describe 'deep research model resolution' do
+    def resolver(provider_model: nil, legacy_model: nil)
+      analyzer = described_class.new(query, settings: { 'deepModel' => legacy_model })
+      analyzer.instance_variable_set(:@cfg, { model_providers: { 'deep' => { 'model' => provider_model } } })
+      analyzer.instance_variable_set(:@model, 'chat/model')
+      analyzer
+    end
+
+    it 'prefers the deep model-provider role' do
+      expect(resolver(provider_model: 'provider/deep', legacy_model: 'legacy/deep').send(:deep_research_model))
+        .to eq('provider/deep')
+    end
+
+    it 'falls back to the legacy gap setting and then the analysis model' do
+      expect(resolver(legacy_model: 'legacy/deep').send(:deep_research_model)).to eq('legacy/deep')
+      expect(resolver.send(:deep_research_model)).to eq('chat/model')
+    end
+  end
+
   it 'tells the model to write without technical terms' do
     expect(described_class::SYSTEM_PROMPT).to include('WRITING STYLE').and include('business owner')
   end

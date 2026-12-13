@@ -23,6 +23,10 @@ const props = defineProps({
     type: Boolean,
     default: false,
   },
+  uploadMaxBytes: {
+    type: Number,
+    default: null,
+  },
 });
 
 const emit = defineEmits(['cancel', 'submit']);
@@ -92,7 +96,7 @@ const handleFile = (field, event) => {
     form.byte_size = '';
   };
 
-  const maxBytes = field.maxBytes || 2097152;
+  const maxBytes = props.uploadMaxBytes || field.maxBytes || 2097152;
   if (file.size > maxBytes) {
     clearFile();
     errors[field.key] = t('N8N_SETTINGS.VALIDATION.FILE_TOO_LARGE');

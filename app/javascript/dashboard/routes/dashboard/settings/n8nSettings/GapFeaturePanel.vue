@@ -23,9 +23,7 @@ const fix = ref({
   hybridSearch: false,
   fullVerify: false,
   deepResearch: false,
-  deepModel: '',
 });
-const analysisModel = ref('');
 const spend = ref(null);
 const daily = ref({});
 const isLoading = ref(false);
@@ -41,9 +39,7 @@ const apply = data => {
   fixEnabled.value = data.gap_fix_enabled !== false;
   autoFixEnabled.value = data.gap_auto_fix_enabled !== false;
   approveCharge.value = data.approve_charge_credits ?? 0;
-  const { model, ...settings } = data.settings || {};
-  analysisModel.value = model || '';
-  fix.value = { ...fix.value, ...settings };
+  fix.value = { ...fix.value, ...(data.settings || {}) };
   daily.value = data.daily_analysis || {};
 };
 
@@ -234,18 +230,6 @@ onMounted(() => {
         <label class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
           <input v-model="fix.deepResearch" type="checkbox" class="!mb-0" />
           {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DEEP_RESEARCH') }}
-        </label>
-        <label class="text-xs text-n-slate-11">
-          {{ t('N8N_SETTINGS.GAP_FEATURE.DEEP_MODEL_TITLE') }}
-          <input
-            v-model="fix.deepModel"
-            type="text"
-            class="!mb-0 w-72"
-            :disabled="!fix.deepResearch"
-            :placeholder="
-              analysisModel || t('N8N_SETTINGS.GAP_FEATURE.DEEP_MODEL_DEFAULT')
-            "
-          />
         </label>
       </div>
     </section>

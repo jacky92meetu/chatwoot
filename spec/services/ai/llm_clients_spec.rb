@@ -46,4 +46,30 @@ RSpec.describe Ai::LlmClients do
     _p, body, = capture(described_class.for(flex, 'chat'), :chat, { model: 'a/b' })
     expect(body).to include('model' => 'a/b', 'service_tier' => 'flex')
   end
+
+  it 'lets deep research inherit the gap provider until it has its own entry' do
+    inherited = cfg.merge(model_providers: {
+                            'gap' => { 'provider' => 'custom', 'base_url' => 'https://gap.example.com/v1',
+                                       'api_key' => 'gap-key' }
+                          })
+    _path, _body, auth = capture(described_class.for(inherited, 'deep'), :chat, { model: 'm' })
+    expect(auth).to eq('Bearer gap-key')
+
+    model_only = cfg.merge(model_providers: {
+                             'gap' => { 'provider' => 'custom', 'base_url' => 'https://gap.example.com/v1',
+                                        'api_key' => 'gap-key' },
+                             'deep' => { 'provider' => 'openrouter', 'routing' => 'default' }
+                           })
+    _path, _body, auth = capture(described_class.for(model_only, 'deep'), :chat, { model: 'm' })
+    expect(auth).to eq('Bearer gap-key')
+
+    own = cfg.merge(model_providers: {
+                      'gap' => { 'provider' => 'custom', 'base_url' => 'https://gap.example.com/v1',
+                                 'api_key' => 'gap-key' },
+                      'deep' => { 'provider' => 'custom', 'base_url' => 'https://deep.example.com/v1',
+                                  'api_key' => 'deep-key' }
+                    })
+    _path, _body, auth = capture(described_class.for(own, 'deep'), :chat, { model: 'm' })
+    expect(auth).to eq('Bearer deep-key')
+  end
 end

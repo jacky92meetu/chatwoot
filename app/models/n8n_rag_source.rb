@@ -31,6 +31,8 @@ class N8nRagSource < ApplicationRecord
   belongs_to :account
   has_one :rag_file, class_name: 'N8nRagFile', foreign_key: :hub_config_id,
                      dependent: :destroy, inverse_of: :hub_config
+  has_many :rag_uploads, class_name: 'N8nRagUpload', foreign_key: :source_id,
+                         dependent: :delete_all, inverse_of: :source
 
   validates :name, presence: true, length: { maximum: 100 }, uniqueness: { scope: :account_id }
   validates :is_active, inclusion: { in: [true, false] }

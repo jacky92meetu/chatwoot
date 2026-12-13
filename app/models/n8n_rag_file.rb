@@ -27,18 +27,18 @@
 class N8nRagFile < ApplicationRecord
   self.table_name = 'n8n_rag_files'
 
-  MAX_BYTES = 10.megabytes
-  MAX_TEXT_BYTES = 2.megabytes
   TEXT_EXTENSIONS = %w[.txt .md .markdown .csv .json .xml .yaml .yml .log .html .htm].freeze
   DOCUMENT_EXTENSIONS = %w[.pdf .doc .docx .pptx .xlsx .odt].freeze
-  SUPPORTED_EXTENSIONS = (TEXT_EXTENSIONS + DOCUMENT_EXTENSIONS).freeze
+  MEDIA_EXTENSIONS = %w[.mp3 .wav .m4a .aac .ogg .flac .mp4 .m4v .mov .webm .avi].freeze
+  SUPPORTED_EXTENSIONS = (TEXT_EXTENSIONS + DOCUMENT_EXTENSIONS + MEDIA_EXTENSIONS).freeze
 
   belongs_to :hub_config, class_name: 'N8nRagSource', inverse_of: :rag_file
   belongs_to :account
 
   validates :filename, presence: true, length: { maximum: 255 }
   validates :content, presence: true
-  validates :byte_size, numericality: { greater_than: 0, less_than_or_equal_to: MAX_BYTES }
+  validates :byte_size, numericality: { greater_than: 0 }
+  validate :byte_size_within_limit
   validate :content_is_text
 
   def self.text_filename?(name)
@@ -47,9 +47,25 @@ class N8nRagFile < ApplicationRecord
 
   private
 
+  def max_file_bytes
+    Ai::RagUploadSettings.settings_for(account_id)['max_file_bytes']
+  end
+
+  def max_text_bytes
+    Ai::RagUploadSettings.settings_for(account_id)['max_text_bytes']
+  end
+
+  def byte_size_within_limit
+    return if byte_size.to_i <= max_file_bytes
+
+    errors.add(:byte_size, "must be #{ActiveSupport::NumberHelper.number_to_human_size(max_file_bytes)} or smaller")
+  end
+
   def content_is_text
     value = content.to_s
-    errors.add(:content, "must be #{MAX_TEXT_BYTES / 1.megabyte} MB or smaller") if value.bytesize > MAX_TEXT_BYTES
+    if value.bytesize > max_text_bytes
+      errors.add(:content, "must be #{ActiveSupport::NumberHelper.number_to_human_size(max_text_bytes)} or smaller")
+    end
     errors.add(:content, 'must not contain binary data') if value.include?("\u0000")
     errors.add(:content, 'must be valid UTF-8 text') unless value.valid_encoding?
   end

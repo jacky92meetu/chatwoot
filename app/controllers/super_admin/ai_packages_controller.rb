@@ -189,6 +189,26 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
+  def rag_media_settings
+    render json: Ai::RagMediaSettings.payload(Account.find(params[:id]).id)
+  end
+
+  def update_rag_media_settings
+    render json: Ai::RagMediaSettings.update!(Account.find(params[:id]).id, params.fetch(:media, {}))
+  rescue Ai::RagMediaSettings::InvalidError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
+  def rag_upload_settings
+    render json: Ai::RagUploadSettings.payload(Account.find(params[:id]).id)
+  end
+
+  def update_rag_upload_settings
+    render json: Ai::RagUploadSettings.update!(Account.find(params[:id]).id, params.fetch(:local_upload, {}))
+  rescue Ai::RagUploadSettings::InvalidError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
   def reindex_schedule
     render json: Ai::ReindexSchedule.payload(Account.find(params[:id]).id)
   end

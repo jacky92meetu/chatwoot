@@ -334,9 +334,13 @@ Rails.application.routes.draw do
             collection { post :bulk }
           end
           resources :n8n_rag_sources, only: [:index, :create, :update, :destroy] do
-            collection { post :bulk }
+            collection do
+              post :bulk
+              get :upload_limits
+            end
           end
           resources :n8n_rag_runs, only: [:index, :create]
+          resources :n8n_rag_uploads, only: [:index, :show]
           resources :n8n_spoke_configs, only: [:index, :show, :create, :update, :destroy] do
             collection do
               post :bulk
@@ -355,6 +359,7 @@ Rails.application.routes.draw do
           end
           resource :n8n_ai_playground, only: [:create], controller: 'n8n_ai_playground'
           resource :n8n_ai_privacy, only: [:show, :update], controller: 'n8n_ai_privacy'
+          resource :n8n_ai_assistant, only: [:show, :update], controller: 'n8n_ai_assistant'
           resource :n8n_ai_handoff, path: 'ai_handoff', only: [:show, :update], controller: 'n8n_ai_handoff'
           resources :n8n_ai_intent_rules, only: [:index, :show, :create, :update, :destroy] do
             collection { post :bulk }
@@ -855,6 +860,10 @@ Rails.application.routes.draw do
         patch :model_providers, on: :member, action: :update_model_providers
         get :rag_image_settings, on: :member
         patch :rag_image_settings, on: :member, action: :update_rag_image_settings
+        get :rag_media_settings, on: :member
+        patch :rag_media_settings, on: :member, action: :update_rag_media_settings
+        get :rag_upload_settings, on: :member
+        patch :rag_upload_settings, on: :member, action: :update_rag_upload_settings
         get :reindex_schedule, on: :member
         patch :reindex_schedule, on: :member, action: :update_reindex_schedule
         get :ai_handoff, on: :member

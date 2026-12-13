@@ -32,7 +32,7 @@
         </div>
 
         <% @groups.each do |group, fields| %>
-          <details class="mb-2" <%= 'open' if group.start_with?('Package limits') %>>
+          <details class="mb-2" <%= 'open' if group.start_with?('Package limits') || group == 'RAG settings' %>>
             <summary class="cursor-pointer font-semibold py-1"><%= group %></summary>
             <div class="py-2">
               <%= render 'super_admin/ai_package_catalog/group_fields', group: group, fields: fields, values: package.values, prefix: 'settings' %>

@@ -39,6 +39,9 @@ class N8nAiPackage < ApplicationRecord
 
   # Package values with any missing field filled from the registry defaults.
   def values
-    Ai::PackageSettings.defaults.merge(settings.to_h)
+    merged = Ai::PackageSettings.defaults.merge(settings.to_h)
+    legacy_deep_model = merged.delete('model.gap.deep_model')
+    merged['model.deep.model'] = legacy_deep_model if merged['model.deep.model'].to_s.blank? && legacy_deep_model.present?
+    merged
   end
 end

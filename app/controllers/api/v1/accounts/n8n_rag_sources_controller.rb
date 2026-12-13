@@ -13,6 +13,10 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     render json: record_scope.order(:name).map { |record| serialize(record) }
   end
 
+  def upload_limits
+    render json: Ai::RagUploadSettings.payload(Current.account.id)
+  end
+
   def create
     N8n::Limits.check!(Current.account.id, 'rag_sources')
     return render json: { error: "You can add up to #{MAX_SOURCES} sources." }, status: :unprocessable_entity if record_scope.count >= MAX_SOURCES
@@ -23,8 +27,9 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
       @record = record_scope.create!(build_attributes(nil))
       content_uploaded = save_file_content!(@record)
     end
-    Ai::RagFileIndexJob.perform_later(Current.account.id, @record.id) if content_uploaded
-    render_record(status: :created)
+    Ai::RagFileProcessJob.perform_later(content_uploaded.id) if content_uploaded.is_a?(N8nRagUpload)
+    Ai::RagFileIndexJob.perform_later(Current.account.id, @record.id) if content_uploaded == true
+    render_record(status: content_uploaded.is_a?(N8nRagUpload) ? :accepted : :created)
   rescue N8n::Limits::LimitError => e
     render json: { error: e.message }, status: :unprocessable_entity
   rescue ActiveRecord::RecordInvalid => e
@@ -46,8 +51,9 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     end
     new_type = source_type(@record.value.presence || @record.default_value)
     Ai::RagIndexer.cleanup_file(Current.account.id, old_key) if old_type == 'file' && new_type != 'file'
-    Ai::RagFileIndexJob.perform_later(Current.account.id, @record.id) if content_uploaded
-    render_record
+    Ai::RagFileProcessJob.perform_later(content_uploaded.id) if content_uploaded.is_a?(N8nRagUpload)
+    Ai::RagFileIndexJob.perform_later(Current.account.id, @record.id) if content_uploaded == true
+    render_record(status: content_uploaded.is_a?(N8nRagUpload) ? :accepted : :ok)
   rescue ActiveRecord::RecordInvalid => e
     render json: { error: e.record.errors.full_messages.to_sentence }, status: :unprocessable_entity
   end
@@ -68,7 +74,18 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
   end
 
   def render_record(status: :ok)
-    render json: serialize(@record), status: status
+    payload = serialize(@record)
+    payload[:upload] = upload_json(@upload) if @upload
+    render json: payload, status: status
+  end
+
+  def upload_json(upload)
+    {
+      id: upload.id, status: upload.status, stage: upload.stage,
+      progress: upload.progress, total: upload.total, percent: upload.progress_percent,
+      pages: upload.pages, chunks: upload.chunks, error: upload.error,
+      filename: upload.filename, created_at: upload.created_at, finished_at: upload.finished_at
+    }
   end
 
   def serialize(record)
@@ -115,10 +132,11 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
   end
 
   def file_page_count(record)
+    key = source_key(record)
     sql = "SELECT count(DISTINCT metadata->>'source') FROM n8n_docs " \
-          "WHERE account_id = :a AND metadata->>'site' = :key"
+          "WHERE account_id = :a AND (metadata->>'site' = :key OR metadata->>'site' LIKE :prefix)"
     N8nRagRun.connection.select_value(
-      N8nRagRun.sanitize_sql_array([sql, { a: Current.account.id, key: source_key(record) }])
+      N8nRagRun.sanitize_sql_array([sql, { a: Current.account.id, key: key, prefix: "#{key}#page=%" }])
     ).to_i
   end
 
@@ -202,35 +220,33 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
       raise ActiveRecord::RecordInvalid, record
     end
 
+    limits = Ai::RagUploadSettings.settings_for(record.account_id)
     bytes = file_data.present? ? decode_file_data!(file_data, record) : nil
-    if bytes && bytes.bytesize > N8nRagFile::MAX_BYTES
-      record.errors.add(:base, "File is too large (maximum #{N8nRagFile::MAX_BYTES / 1.megabyte} MB).")
+    if bytes && bytes.bytesize > limits['max_file_bytes']
+      record.errors.add(:base, "File is too large (maximum #{ActiveSupport::NumberHelper.number_to_human_size(limits['max_file_bytes'])}).")
       raise ActiveRecord::RecordInvalid, record
     end
 
     filename = File.basename(raw[:filename].to_s.tr('\\', '/').presence || record.rag_file&.filename || 'uploaded.txt')
     unless N8nRagFile.text_filename?(filename)
-      record.errors.add(:base, 'Unsupported file type. Upload a PDF, DOC, DOCX, PPTX, XLSX, ODT, TXT, MD, CSV, JSON, XML, YAML, LOG or HTML file.')
+      record.errors.add(:base, 'Unsupported file type. Upload a PDF, DOC, DOCX, PPTX, XLSX, ODT, TXT, MD, CSV, JSON, XML, YAML, LOG, HTML or audio/video file.')
       raise ActiveRecord::RecordInvalid, record
     end
 
-    text = if bytes
-             begin
-               Ai::DocumentTextExtractor.extract(
-                 filename: filename, content_type: raw[:content_type].to_s, bytes: bytes
-               )
-             rescue Ai::DocumentTextExtractor::Error => e
-               record.errors.add(:base, e.message)
-               raise ActiveRecord::RecordInvalid, record
-             end
-           else
-             plain_text
-           end
+    if bytes
+      @upload = N8nRagUpload.create!(account_id: record.account_id, source_id: record.id,
+                                     filename: filename, content_type: raw[:content_type].to_s.presence,
+                                     byte_size: bytes.bytesize, raw_content: bytes,
+                                     status: 'queued', stage: 'queued', progress: 0, total: 1)
+      return @upload
+    end
+
+    text = plain_text
     text = text.encode('UTF-8', invalid: :replace, undef: :replace, replace: '') unless text.valid_encoding?
     file = record.rag_file || record.build_rag_file
     file.assign_attributes(account_id: record.account_id, filename: filename,
                            content_type: raw[:content_type].to_s.presence,
-                           byte_size: bytes ? bytes.bytesize : text.bytesize, content: text)
+                           byte_size: text.bytesize, content: text)
     file.save!
     true
   end
