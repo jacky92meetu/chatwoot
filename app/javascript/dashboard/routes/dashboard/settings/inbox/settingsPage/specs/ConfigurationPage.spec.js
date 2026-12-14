@@ -84,4 +84,18 @@ describe('ConfigurationPage', () => {
 
     expect(wrapper.vm.showWhatsAppReconfigure).toBe(false);
   });
+
+  it('keeps Personal WhatsApp connection settings in Configuration without AI settings', () => {
+    const wrapper = mountComponent({
+      channel_type: 'Channel::Api',
+      personal_whatsapp: true,
+    });
+
+    expect(
+      wrapper.findComponent({ name: 'PersonalWhatsappPanel' }).exists()
+    ).toBe(true);
+    expect(wrapper.findComponent({ name: 'AiReplySettings' }).exists()).toBe(
+      false
+    );
+  });
 });

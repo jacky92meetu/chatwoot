@@ -28,6 +28,7 @@ import WhatsappCallingPage from './settingsPage/WhatsappCallingPage.vue';
 import CustomerSatisfactionPage from './settingsPage/CustomerSatisfactionPage.vue';
 import CollaboratorsPage from './settingsPage/CollaboratorsPage.vue';
 import BotConfiguration from './components/BotConfiguration.vue';
+import AiReplySettings from './settingsPage/AiReplySettings.vue';
 import AccountHealth from './components/AccountHealth.vue';
 import TwilioHealth from './components/TwilioHealth.vue';
 import WhatsappManualMigrationDialog from './components/WhatsappManualMigrationDialog.vue';
@@ -56,6 +57,7 @@ export default {
   components: {
     Banner,
     BotConfiguration,
+    AiReplySettings,
     CollaboratorsPage,
     ConfigurationPage,
     VoiceConfigurationPage,
@@ -162,6 +164,15 @@ export default {
     selectedTabKey() {
       return this.tabs[this.selectedTabIndex]?.key;
     },
+    isPersonalWhatsappInbox() {
+      return this.inbox?.personal_whatsapp === true;
+    },
+    isAgentBotsEnabled() {
+      return this.isFeatureEnabledonAccount(
+        this.accountId,
+        FEATURE_FLAGS.AGENT_BOTS
+      );
+    },
     // AccountHealth renders the structured provider error; TwilioHealth only needs the message.
     healthErrorMessage() {
       return this.healthError?.message || '';
@@ -235,9 +246,7 @@ export default {
         ];
       }
 
-      if (
-        this.isFeatureEnabledonAccount(this.accountId, FEATURE_FLAGS.AGENT_BOTS)
-      ) {
+      if (this.isAgentBotsEnabled || this.isPersonalWhatsappInbox) {
         visibleToAllChannelTabs = [
           ...visibleToAllChannelTabs,
           {
@@ -1436,7 +1445,14 @@ export default {
           <WeeklyAvailability :inbox="inbox" />
         </div>
         <div v-if="selectedTabKey === 'bot-configuration'">
-          <BotConfiguration :inbox="inbox" />
+          <BotConfiguration v-if="isAgentBotsEnabled" :inbox="inbox" />
+          <div
+            v-if="isPersonalWhatsappInbox"
+            class="mx-6 max-w-4xl"
+            :class="{ 'mt-6': isAgentBotsEnabled }"
+          >
+            <AiReplySettings :inbox="inbox" />
+          </div>
         </div>
         <div v-if="selectedTabKey === 'whatsapp-health'">
           <AccountHealth
