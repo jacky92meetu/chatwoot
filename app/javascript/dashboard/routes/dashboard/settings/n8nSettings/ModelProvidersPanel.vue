@@ -89,15 +89,10 @@ const save = async () => {
       },
     });
     hydrate(data);
-    useAlert(t('N8N_SETTINGS.MODEL_PROVIDERS.SAVED'));
-    if (data.reindex === 'started') {
-      useAlert(t('N8N_SETTINGS.MODEL_PROVIDERS.REINDEX_STARTED'));
-    } else if (data.reindex) {
-      useAlert(
-        t('N8N_SETTINGS.MODEL_PROVIDERS.REINDEX_SKIPPED', {
-          reason: data.reindex,
-        })
-      );
+    if (data.reindex_required) {
+      useAlert(t('N8N_SETTINGS.MODEL_PROVIDERS.REINDEX_REQUIRED'));
+    } else {
+      useAlert(t('N8N_SETTINGS.MODEL_PROVIDERS.SAVED'));
     }
   } catch (error) {
     useAlert(apiError(error));

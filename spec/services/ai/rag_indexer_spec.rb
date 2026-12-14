@@ -102,11 +102,69 @@ RSpec.describe Ai::RagIndexer do
     indexer.send(:connection).execute("DROP TABLE IF EXISTS #{indexer.send(:staging_table)}")
   end
 
+  it 'keeps local file pages and docs during a website re-index' do
+    N8nRagSource.create!(
+      account: account, name: 'petopia', is_active: true,
+      default_value: { 'type' => 'rag_site', 'source_type' => 'file',
+                       'source_key' => 'file://petopia', 'enabled' => true }
+    )
+    conn = N8nRagRun.connection
+    vector = "[#{Array.new(4096, 0.1).join(',')}]"
+    conn.execute(
+      'INSERT INTO n8n_rag_pages (account_id, url, site, content_hash, chunk_count) ' \
+      "VALUES (#{account.id}, 'file://petopia#page=1', 'file://petopia#page=1', 'filehash', 1)"
+    )
+    conn.execute(
+      %(INSERT INTO n8n_docs (account_id, "pageContent", metadata, embedding) VALUES ) +
+      %((#{account.id}, 'local file text', '{"source":"file://petopia#page=1","site":"file://petopia#page=1"}'::jsonb, '#{vector}'::vector))
+    )
+    openrouter = instance_double(Ai::OpenRouter)
+    allow(indexer).to receive(:embedder).and_return(openrouter)
+    allow(openrouter).to receive(:embeddings) do |_model, inputs|
+      { 'data' => inputs.map { { 'embedding' => [0.1] * 4096 } }, 'usage' => { 'prompt_tokens' => 10 } }
+    end
+    allow(indexer).to receive(:crawl_sites).and_return(
+      [{ site: 'https://example.com', url: 'https://example.com/page', selector: 'main', text: ('hello world ' * 100) }]
+    )
+    allow(indexer).to receive(:build_page_records).and_call_original
+
+    indexer.perform
+
+    expect(run.reload.removed_urls).to eq([])
+    expect(conn.select_values("SELECT url FROM n8n_rag_pages WHERE account_id = #{account.id} ORDER BY url"))
+      .to eq(['file://petopia#page=1', 'https://example.com/page'])
+    expect(conn.select_values("SELECT metadata->>'site' FROM n8n_docs WHERE account_id = #{account.id} ORDER BY 1"))
+      .to include('file://petopia#page=1', 'https://example.com')
+  ensure
+    N8nRagRun.connection.execute("DROP TABLE IF EXISTS #{indexer.send(:staging_table)}")
+  end
+
   it 'does not consume the old attempt quota before crawling' do
     expect(N8n::RagReindexQuota).not_to receive(:consume_for_run!)
     expect(indexer).to receive(:crawl_sites).and_return([])
 
     expect { indexer.perform }.to raise_error(RuntimeError, /No page content extracted/)
+  end
+
+  describe '#extract_image_refs' do
+    it 'finds Next.js srcSet images and lazy-loaded image attributes' do
+      html = <<~HTML
+        <img alt="logo" srcSet="https://cdn.example.com/_next/image?url=a&amp;w=640 1x, https://cdn.example.com/b.png 2x">
+        <img alt="lazy" data-src="https://cdn.example.com/lazy.png">
+        <img alt="plain" src="/images/plain.png">
+      HTML
+
+      refs = indexer.send(:extract_image_refs, html, 'https://www.petopia.com.my/', 5)
+
+      expect(refs.map { |ref| ref[:url] }).to eq(
+        [
+          'https://cdn.example.com/_next/image?url=a&w=640',
+          'https://cdn.example.com/lazy.png',
+          'https://www.petopia.com.my/images/plain.png'
+        ]
+      )
+      expect(refs.map { |ref| ref[:alt] }).to eq(%w[logo lazy plain])
+    end
   end
 
   describe '#index_file' do

@@ -44,11 +44,12 @@ module Ai
                                   .map { |source| source.merge('source_key' => source_key_for.call(source)) }
       file_source_keys = all_sources.select { |s| (s['source_type'].presence || 'website') == 'file' }
                                     .map { |s| source_key_for.call(s) }
+      file_page_keys = pages_by_file.values.flatten
       # Inactive or frozen sources must survive the website/URL index swap so reactivation needs no re-embedding.
       preserved_site_keys = all_sources.select do |s|
         s['is_active'] == false || s['enabled'] == false || s['reindex_enabled'] == false
       end.map { |s| source_key_for.call(s) }
-      preserved_site_keys = (preserved_site_keys + file_source_keys).uniq
+      preserved_site_keys = (preserved_site_keys + file_source_keys + file_page_keys).uniq
       all_global_vars = N8nHubGlobalVar.where(account_id: @account_id, is_active: true).to_h { |v| [v.name, v.value] }
       openrouter_key = settings['openrouterApiKey'].presence || all_global_vars['openrouterApiKey']
       openrouter_base = settings['openrouterBaseUrl'].presence || all_global_vars['openrouterBaseUrl']

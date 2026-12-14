@@ -531,11 +531,10 @@
       "MODEL": "Model",
       "MODEL_PLACEHOLDER": "e.g. openai/gpt-4o-mini",
       "TOP_K": "Top K",
-      "CONFIRM_EMBEDDING": "Changing the embedding model or provider requires a full re-index, which will start automatically and may use credits. Continue?",
+      "CONFIRM_EMBEDDING": "Changing the embedding model or provider requires a manual full re-index. Existing indexed data will not be changed now. Continue?",
       "SAVE": "Save model settings",
       "SAVED": "Model settings saved.",
-      "REINDEX_STARTED": "Re-index started.",
-      "REINDEX_SKIPPED": "Re-index was not started: {reason}"
+      "REINDEX_REQUIRED": "Model settings saved. Embedding settings changed — run RAG Re-index manually to rebuild vectors."
     },
     "RAG_SETTINGS": {
       "TITLE": "RAG settings",

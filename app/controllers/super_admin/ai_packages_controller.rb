@@ -170,7 +170,7 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def update_model_providers
     account = Account.find(params[:id])
     result = Ai::ModelProviders.update!(account.id, roles: params[:roles]&.to_unsafe_h, engine: params[:engine]&.to_unsafe_h)
-    result[:reindex] = restart_embeddings(account) if result.delete(:embedding_changed)
+    result[:reindex_required] = result.delete(:embedding_changed)
     render json: result
   rescue Ai::ModelProviders::InvalidError => e
     render json: { error: e.message }, status: :unprocessable_entity
@@ -396,13 +396,6 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
       differs: diff.first(8).map do |field, expected, actual|
         "#{field.label}: #{Ai::PackageSettings.display(field, actual).presence || '-'} -> #{Ai::PackageSettings.display(field, expected).presence || '-'}"
       end }
-  end
-
-  def restart_embeddings(account)
-    N8n::RagIndexer.new(account, nil).start!
-    'started'
-  rescue N8n::RagIndexer::Error, N8n::Limits::LimitError => e
-    e.message
   end
 
   def usage_report_csv

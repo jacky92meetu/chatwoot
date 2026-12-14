@@ -548,6 +548,54 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     end
   end
 
+  describe 'RAG settings are config-only' do
+    before do
+      N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+                           default_value: { 'embeddingModel' => 'm1', 'chatModel' => 'm2', 'topK' => 4 })
+      conn = N8nRagRun.connection
+      vector = "[#{Array.new(4096, 0.1).join(',')}]"
+      conn.execute(
+        'INSERT INTO n8n_rag_pages (account_id, url, site, content_hash, chunk_count) ' \
+        "VALUES (#{account.id}, 'file://keep#page=1', 'file://keep#page=1', 'hash', 1)"
+      )
+      conn.execute(
+        %(INSERT INTO n8n_docs (account_id, "pageContent", metadata, embedding) VALUES ) +
+        %((#{account.id}, 'keep', '{"source":"file://keep#page=1","site":"file://keep#page=1"}'::jsonb, '#{vector}'::vector))
+      )
+      sign_in(super_admin, scope: :super_admin)
+    end
+
+    it 'never changes indexed data or starts a re-index from a super admin setting update' do
+      snapshot = lambda do
+        conn = N8nRagRun.connection
+        [
+          conn.select_value("SELECT count(*) FROM n8n_docs WHERE account_id = #{account.id}").to_i,
+          conn.select_value("SELECT count(*) FROM n8n_rag_pages WHERE account_id = #{account.id}").to_i,
+          N8nRagRun.where(account_id: account.id).count
+        ]
+      end
+      before = snapshot.call
+      expect(N8n::RagIndexer).not_to receive(:new)
+      expect(Ai::RagIndexJob).not_to receive(:perform_later)
+
+      expect do
+        patch "/super_admin/ai_packages/#{account.id}/rag_image_settings", as: :json, params: { image: { enabled: 'false' } }
+        patch "/super_admin/ai_packages/#{account.id}/rag_media_settings", as: :json, params: { media: { video_enabled: 'true' } }
+        patch "/super_admin/ai_packages/#{account.id}/rag_upload_settings", as: :json,
+                                                                           params: { local_upload: { max_file_bytes: 5.megabytes } }
+        patch "/super_admin/ai_packages/#{account.id}/reindex_cooldown", as: :json, params: { reindex_cooldown_minutes: 15 }
+        patch "/super_admin/ai_packages/#{account.id}/reindex_schedule", as: :json, params: { reindex_schedule: 'daily' }
+        patch "/super_admin/ai_packages/#{account.id}/model_providers", as: :json,
+                                                                        params: { engine: { embeddingModel: 'new/embedding-model' } }
+      end.not_to change { snapshot.call }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['reindex_required']).to be(true)
+      expect(snapshot.call).to eq(before)
+      expect(Ai::RagImageSettings.enabled?(account.id)).to be(false)
+    end
+  end
+
   describe 'RAG local upload settings' do
     before do
       N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',

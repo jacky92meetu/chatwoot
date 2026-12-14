@@ -42,7 +42,8 @@ RSpec.describe N8n::RagIndexer do
       ActiveRecord::Base.connection.execute(
         'INSERT INTO n8n_rag_pages (account_id, url, site, content_hash, chunk_count) ' \
         "VALUES (#{account.id}, 'https://example.com/a', 'https://example.com', 'h', 2), " \
-        "(#{account.id}, 'file://keep', 'file://keep', 'h', 1)"
+        "(#{account.id}, 'file://keep', 'file://keep', 'h', 1), " \
+        "(#{account.id}, 'file://keep#page=1', 'file://keep#page=1', 'h', 1)"
       )
       N8nRagSource.create!(account: account, name: 'doc', is_active: true,
                            default_value: { 'source_type' => 'file', 'source_key' => 'file://keep' })
@@ -51,7 +52,7 @@ RSpec.describe N8n::RagIndexer do
     it 'forgets saved website pages but keeps file pages' do
       described_class.new(account, nil).start!(fresh: true)
 
-      expect(ledger_urls).to eq(['file://keep'])
+      expect(ledger_urls).to eq(['file://keep', 'file://keep#page=1'])
     end
 
     it 'marks the run as fresh so the history can show it' do
@@ -65,7 +66,7 @@ RSpec.describe N8n::RagIndexer do
     it 'keeps saved pages on a normal re-index' do
       described_class.new(account, nil).start!
 
-      expect(ledger_urls).to eq(['file://keep', 'https://example.com/a'].sort)
+      expect(ledger_urls).to eq(['file://keep', 'file://keep#page=1', 'https://example.com/a'].sort)
     end
 
     it 'replaces a paused run' do

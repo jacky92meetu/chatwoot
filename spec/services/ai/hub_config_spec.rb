@@ -84,6 +84,17 @@ RSpec.describe Ai::HubConfig do
       expect(cfg[:preserved_site_keys]).not_to include('https://example.com/active')
       expect([active, frozen, inactive, file]).to all(be_persisted)
     end
+
+    it 'preserves file page keys from the ledger' do
+      N8nRagSource.create!(account: account, name: 'file', is_active: true,
+                           default_value: { 'source_type' => 'file', 'source_key' => 'file://keep' })
+      N8nRagRun.connection.execute(
+        'INSERT INTO n8n_rag_pages (account_id, url, site, content_hash, chunk_count) ' \
+        "VALUES (#{account.id}, 'file://keep#page=1', 'file://keep#page=1', 'h', 1)"
+      )
+
+      expect(described_class.load(account.id)[:preserved_site_keys]).to include('file://keep', 'file://keep#page=1')
+    end
   end
 
   describe '.reply_with_show_name' do

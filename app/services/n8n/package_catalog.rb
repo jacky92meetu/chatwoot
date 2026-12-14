@@ -4,7 +4,7 @@ module N8n
     CUSTOMIZE = 'Customize'.freeze
     EMBEDDING_KEYS = %w[model.embedding.model model.embedding.provider model.embedding.base_url model.embedding.api_key].freeze
 
-    Result = Struct.new(:changed, :errors, :reindex, keyword_init: true)
+    Result = Struct.new(:changed, :errors, :reindex_required, keyword_init: true)
 
     class << self
       def packages
@@ -58,7 +58,7 @@ module N8n
           errors << "#{field.label}: #{e.message}"
         end
         assign!(package, account_id)
-        Result.new(changed: changed, errors: errors, reindex: (restart_embeddings(account_id) if (changed & EMBEDDING_KEYS).any?))
+        Result.new(changed: changed, errors: errors, reindex_required: changed.intersect?(EMBEDDING_KEYS))
       end
 
       def sync!(package)
@@ -77,13 +77,6 @@ module N8n
 
       def write_field(account_id, field, expected)
         Ai::PackageSettings.write(account_id, field.key, expected)
-      end
-
-      def restart_embeddings(account_id)
-        N8n::RagIndexer.new(Account.find(account_id), nil).start!
-        'started'
-      rescue N8n::RagIndexer::Error, N8n::Limits::LimitError => e
-        e.message
       end
     end
   end

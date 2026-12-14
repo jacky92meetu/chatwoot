@@ -198,8 +198,8 @@ module Ai
       ledger = load_ledger
       existing = existing_chunk_counts
       seen_urls = records.map { |r| r[:url] }
-      preserved_keys = Array(@cfg[:preserved_site_keys] || @cfg[:file_source_keys])
-      @removed_urls = (ledger.keys - seen_urls) - preserved_keys
+      preserved_keys = expand_preserved_keys(Array(@cfg[:preserved_site_keys] || @cfg[:file_source_keys]))
+      @removed_urls = (ledger.keys - seen_urls).reject { |url| preserved_url?(url, preserved_keys) }
       plans = records.map { |r| { record: r, unchanged: unchanged_page?(r, ledger, existing) } }
       changed_pages = plans.count { |p| !p[:unchanged] }
       reused_pages = plans.count { |p| p[:unchanged] }
@@ -508,7 +508,28 @@ module Ai
 
         config['source_key'].presence || config['url'].presence || "file://#{row.id}"
       end
-      (keys - crawled_sites).uniq
+      expand_preserved_keys((keys - crawled_sites).uniq)
+    end
+
+    # File sources are indexed per page (`file://uuid#page=N`), while source configs
+    # only store the base key (`file://uuid`). Expand base keys to their page keys so
+    # website swaps and removed-page cleanup never delete a local file's index.
+    def expand_preserved_keys(keys)
+      live_file_keys = N8nRagSource.where(account_id: @account_id).filter_map do |row|
+        config = row.value.presence || row.default_value
+        next unless config['source_type'] == 'file'
+
+        config['source_key'].presence || "file://#{row.id}"
+      end
+      keys = (Array(keys).compact.map(&:to_s) + live_file_keys).uniq
+      page_keys = connection.select_values(
+        sanitize("SELECT url FROM n8n_rag_pages WHERE account_id = :a AND url LIKE 'file://%#page=%'", a: @account_id)
+      )
+      (keys + page_keys.select { |url| keys.any? { |key| url.start_with?("#{key}#page=") } }).uniq
+    end
+
+    def preserved_url?(url, keys)
+      keys.any? { |key| url == key || url.start_with?("#{key}#page=") }
     end
 
     def clear_qa_cache
@@ -941,15 +962,38 @@ module Ai
       doc.css('img').each do |img|
         break if refs.length >= limit
 
-        src = img['src'].to_s.strip
-        next if src.empty? || src.start_with?('data:')
-
-        url = resolve_url(src, base_url)&.dig(:url)
-        next unless url
+        url = image_source(img, base_url)
+        next if url.blank? || refs.any? { |ref| ref[:url] == url }
 
         refs << { url: url, alt: img['alt'], title: img['title'] }
       end
       refs
+    end
+
+    # Next.js/SiteGiant image tags often have only `srcSet` (and lazy-loaded
+    # images use `data-src`), so checking `src` alone finds no images at all.
+    def image_source(img, base_url)
+      candidates = [img['srcset'], img['srcSet'], img['data-srcset'], img['data-src'],
+                    img['data-lazy-src'], img['data-original'], img['data-lazy-srcset'], img['src']]
+      candidates.compact.each do |value|
+        raw = value.to_s.strip
+        next if raw.empty? || raw.start_with?('data:')
+
+        src = raw.split(',').first.to_s.strip.split(/\s+/).first
+        next if src.blank?
+
+        url = image_url(src, base_url)
+        return url if url.present?
+      end
+      nil
+    end
+
+    # Image URLs must keep their query string (Next.js image proxies use it to
+    # identify the source image); `resolve_url` intentionally drops queries for crawl URLs.
+    def image_url(src, base_url)
+      URI.join(base_url, src.gsub(/&amp;/, '&')).to_s
+    rescue URI::Error
+      resolve_url(src, base_url)&.dig(:url)
     end
 
     def load_ledger

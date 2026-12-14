@@ -40,6 +40,22 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
     expect(N8n::PackageCatalog.diff(starter, account.id).map { |field, *| field.key }).to eq(['playground_max_per_day'])
   end
 
+  it 'requires a manual re-index instead of starting one when package sync changes embeddings' do
+    N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+                         default_value: { 'embeddingModel' => 'old/embed', 'chatModel' => 'm', 'topK' => 4 })
+    N8n::PackageCatalog.assign!(starter, account.id)
+    starter.update!(settings: starter.settings.merge('model.embedding.model' => 'new/embed'))
+    expect(N8n::RagIndexer).not_to receive(:new)
+    expect(Ai::RagIndexJob).not_to receive(:perform_later)
+
+    post "/super_admin/ai_package_catalog/#{starter.id}/sync"
+
+    expect(response).to redirect_to(%r{/super_admin/ai_package_catalog})
+    expect(flash[:notice]).to include('Manual RAG Re-index required')
+    expect(Ai::ModelProviders.payload(account.id)[:engine]['embeddingModel']).to eq('new/embed')
+    expect(N8nRagRun.where(account_id: account.id)).to be_empty
+  end
+
   it 'saves package fields and syncs the accounts using it when asked' do
     N8n::PackageCatalog.apply!(starter, account.id)
 

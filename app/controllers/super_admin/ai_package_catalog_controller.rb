@@ -72,8 +72,16 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
 
     errors = results.values.flat_map(&:errors)
     parts = ["Synced #{results.size} account(s)."]
-    parts << "Re-index started for #{results.values.count(&:reindex)} account(s) (embedding changed)." if results.values.any?(&:reindex)
+    reindex_notice = manual_reindex_notice(results)
+    parts << reindex_notice if reindex_notice
     parts << "Errors: #{errors.first(3).join('; ')}" if errors.any?
     parts.join(' ')
+  end
+
+  def manual_reindex_notice(results)
+    count = results.values.count(&:reindex_required)
+    return if count.zero?
+
+    "Manual RAG Re-index required for #{count} account(s) (embedding changed)."
   end
 end

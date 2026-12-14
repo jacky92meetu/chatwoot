@@ -62,16 +62,24 @@ class N8n::RagIndexer
 
   # Keeps file sources, which are only indexed when uploaded and are not part of a re-index.
   def reset_ledger!
-    file_keys = N8nRagSource.where(account_id: @account.id).filter_map do |row|
+    keys = file_source_keys
+    sql = if keys.empty?
+            'DELETE FROM n8n_rag_pages WHERE account_id = ?'
+          else
+            clauses = keys.map { "(url = ? OR url LIKE ? OR COALESCE(site, '') = ? OR COALESCE(site, '') LIKE ?)" }
+            "DELETE FROM n8n_rag_pages WHERE account_id = ? AND NOT (#{clauses.join(' OR ')})"
+          end
+    binds = [@account.id] + keys.flat_map { |key| [key, "#{key}#page=%", key, "#{key}#page=%"] }
+    N8nRagRun.connection.execute(N8nRagRun.sanitize_sql_array([sql, *binds]))
+  end
+
+  def file_source_keys
+    N8nRagSource.where(account_id: @account.id).filter_map do |row|
       config = row.value.presence || row.default_value
       next unless config['source_type'] == 'file'
 
       config['source_key'].presence || "file://#{row.id}"
     end
-    sql = 'DELETE FROM n8n_rag_pages WHERE account_id = ?'
-    sql += " AND url NOT IN (?) AND COALESCE(site, '') NOT IN (?)" if file_keys.any?
-    binds = file_keys.any? ? [@account.id, file_keys, file_keys] : [@account.id]
-    N8nRagRun.connection.execute(N8nRagRun.sanitize_sql_array([sql, *binds]))
   end
 
   def ensure_ready!
