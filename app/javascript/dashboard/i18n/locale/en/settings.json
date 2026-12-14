@@ -723,6 +723,15 @@
       "SAVE": "Save messages",
       "SAVED": "Router messages saved."
     },
+    "RATE_LIMIT": {
+      "TITLE": "OpenRouter rate limit",
+      "DESCRIPTION": "Smooth outbound AI requests per account. When the limit is reached, reply jobs wait and retry instead of hitting 429s.",
+      "ENABLED": "Enable request smoothing",
+      "RPM": "Max requests per minute",
+      "CONCURRENCY": "Max concurrent requests",
+      "SAVE": "Save rate limit settings",
+      "SAVED": "Rate limit settings saved."
+    },
     "BEHAVIOR_SETTINGS": {
       "TITLE": "AI behaviour",
       "DESCRIPTION": "Limits and handoff behaviour for AI replies.",

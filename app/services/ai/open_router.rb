@@ -1,15 +1,48 @@
 require 'net/http'
 require 'uri'
 require 'json'
+require 'time'
 
 # Minimal OpenRouter HTTP client used by the AI hub (chat completions + embeddings).
 # The API key can be supplied per account (hub config setting) or fall back to the
 # server-wide OPENROUTER_API_KEY.
 module Ai
   class OpenRouter
-    class Error < StandardError; end
+    class Error < StandardError
+      attr_reader :status, :body, :retry_after, :path, :account_id, :role
+
+      def initialize(message = nil, status: nil, body: nil, retry_after: nil, path: nil, account_id: nil, role: nil)
+        super(message)
+        @status = status
+        @body = body
+        @retry_after = retry_after
+        @path = path
+        @account_id = account_id
+        @role = role
+      end
+
+      def retryable?
+        false
+      end
+    end
+
+    class RateLimitError < Error
+      def retryable?
+        true
+      end
+    end
+
+    class TransientError < Error
+      def retryable?
+        true
+      end
+    end
 
     DEFAULT_BASE_URL = 'https://openrouter.ai/api/v1'
+    MAX_ATTEMPTS = 3
+    MAX_INLINE_WAIT = 8.0
+    RETRYABLE_NETWORK_ERRORS = [Net::OpenTimeout, Net::ReadTimeout, Errno::ECONNRESET, Errno::ETIMEDOUT,
+                                Errno::ECONNREFUSED, Errno::EHOSTUNREACH, SocketError].freeze
 
     ROUTING_SUFFIXES = %w[floor nitro].freeze
 
@@ -49,6 +82,35 @@ module Ai
     def post(path, body)
       body = apply_routing(path, body)
       uri = URI.parse("#{@base_url}#{path}")
+      attempts = 0
+
+      loop do
+        attempts += 1
+        wait = nil
+        begin
+          token = acquire_rate_limit(body)
+          begin
+            response = perform_request(uri, path, body)
+          ensure
+            Ai::RateLimiter.release(token)
+          end
+          return handle_success(path, body, response)
+        rescue Ai::RateLimiter::Exceeded => e
+          error = RateLimitError.new(e.message, status: 429, retry_after: e.retry_after, path: path,
+                                                      account_id: @account_id, role: @role)
+          wait = retry_or_raise(error, path, body, attempts)
+        rescue RateLimitError, TransientError => e
+          wait = retry_or_raise(e, path, body, attempts)
+        rescue *RETRYABLE_NETWORK_ERRORS => e
+          error = TransientError.new("OpenRouter network error: #{e.class}: #{e.message}", path: path,
+                                                                                        account_id: @account_id, role: @role)
+          wait = retry_or_raise(error, path, body, attempts)
+        end
+        sleep(wait) if wait.to_f.positive?
+      end
+    end
+
+    def perform_request(uri, path, body)
       http = Net::HTTP.new(uri.host, uri.port)
       http.use_ssl = uri.scheme == 'https'
       http.open_timeout = 10
@@ -56,12 +118,105 @@ module Ai
       request = Net::HTTP::Post.new(uri.request_uri, headers)
       request.body = body.to_json
       response = http.request(request)
-      raise Error, "OpenRouter HTTP #{response.code}" unless response.is_a?(Net::HTTPSuccess)
+      return response if response.is_a?(Net::HTTPSuccess)
 
+      raise build_http_error(response, path)
+    end
+
+    def handle_success(path, body, response)
       data = JSON.parse(response.body)
       log_usage(path, body, data) if @debug
       record_usage(path, body, data)
       data
+    rescue JSON::ParserError => e
+      raise TransientError.new("OpenRouter returned invalid JSON: #{e.message}", status: response.code.to_i,
+                                                                               path: path, account_id: @account_id, role: @role)
+    end
+
+    def build_http_error(response, path)
+      status = response.code.to_i
+      body_text = response.body.to_s
+      detail = error_detail(body_text)
+      retry_after = parse_retry_after(response)
+      klass = if status == 429 || status == 408
+                RateLimitError
+              elsif status >= 500
+                TransientError
+              else
+                Error
+              end
+      klass.new("OpenRouter HTTP #{status}#{detail.present? ? ": #{detail}" : ''}", status: status,
+                                                                                       body: body_text.first(2000),
+                                                                                       retry_after: retry_after,
+                                                                                       path: path,
+                                                                                       account_id: @account_id,
+                                                                                       role: @role)
+    end
+
+    def error_detail(body_text)
+      data = JSON.parse(body_text)
+      error = data['error']
+      detail = error.is_a?(Hash) ? error['message'] : error
+      detail.to_s.strip.first(500)
+    rescue JSON::ParserError, TypeError
+      body_text.to_s.strip.first(500)
+    end
+
+    def parse_retry_after(response)
+      raw = response['Retry-After'].to_s.strip
+      return nil if raw.empty?
+      return raw.to_f if raw.match?(/\A\d+(\.\d+)?\z/)
+
+      seconds = Time.httpdate(raw) - Time.current
+      seconds.positive? ? seconds : nil
+    rescue ArgumentError
+      nil
+    end
+
+    def acquire_rate_limit(body)
+      Ai::RateLimiter.acquire!(
+        account_id: @account_id,
+        provider: rate_limit_provider,
+        model: rate_limit_model(body)
+      )
+    end
+
+    def rate_limit_provider
+      URI.parse(@base_url).host.presence || 'openrouter'
+    rescue URI::InvalidURIError
+      'openrouter'
+    end
+
+    def rate_limit_model(body)
+      model = body[:model] || body['model'] || Array(body[:models] || body['models']).first
+      model.to_s.presence || 'unknown'
+    end
+
+    # Returns the wait time when the error should be retried inline; raises when it
+    # must bubble up (non-retryable, attempts exhausted, or long Retry-After).
+    def retry_or_raise(error, path, body, attempts)
+      should_retry = error.retryable? && attempts < MAX_ATTEMPTS && error.retry_after.to_f <= MAX_INLINE_WAIT
+      wait = inline_wait(attempts, error.retry_after)
+      log_failure(path, body, error, retrying_in: should_retry ? wait : nil)
+      raise error unless should_retry
+
+      wait
+    end
+
+    def inline_wait(attempts, retry_after)
+      return 0.0 if Rails.env.test?
+      return [retry_after.to_f, MAX_INLINE_WAIT].min if retry_after.to_f.positive?
+
+      base = 0.5 * (2**(attempts - 1))
+      [base + (rand * base * 0.5), MAX_INLINE_WAIT].min
+    end
+
+    def log_failure(path, body, error, retrying_in: nil)
+      Rails.logger.warn(
+        "[Ai::OpenRouter] account=#{@account_id} role=#{@role} path=#{path} model=#{rate_limit_model(body)} " \
+        "status=#{error.status} retry_after=#{error.retry_after} retrying_in=#{retrying_in} " \
+        "error=#{error.message} body=#{error.body.to_s.first(300).inspect}"
+      )
     end
 
     def apply_routing(path, body)

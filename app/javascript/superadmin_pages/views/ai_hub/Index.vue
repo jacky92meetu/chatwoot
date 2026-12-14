@@ -28,6 +28,7 @@ import {
   n8nSpokeAllowedHostsSettingsAPI,
   n8nPackageLimitSettingsAPI,
   n8nPiiSettingsAPI,
+  n8nRateLimitSettingsAPI,
 } from 'dashboard/api/n8nSettings';
 
 const props = defineProps({
@@ -66,6 +67,7 @@ n8nSpokeAllowedHostsSettingsAPI.setSuperAdminAccount(
 );
 n8nPackageLimitSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nPiiSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nRateLimitSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 
 onBeforeUnmount(() => {
   n8nHubConfigsAPI.setSuperAdminAccount(null);
@@ -93,6 +95,7 @@ onBeforeUnmount(() => {
   n8nSpokeAllowedHostsSettingsAPI.setSuperAdminAccount(null);
   n8nPackageLimitSettingsAPI.setSuperAdminAccount(null);
   n8nPiiSettingsAPI.setSuperAdminAccount(null);
+  n8nRateLimitSettingsAPI.setSuperAdminAccount(null);
 });
 </script>
 

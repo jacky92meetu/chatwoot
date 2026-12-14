@@ -18,6 +18,8 @@ class Api::V1::Accounts::N8nAiPlaygroundController < Api::V1::Accounts::BaseCont
       session_id: params[:session_id]
     ).call
     render json: result
+  rescue Ai::OpenRouter::RateLimitError => e
+    render json: { error: e.message, retry_after: e.retry_after }, status: :too_many_requests
   rescue StandardError => e
     render json: { error: e.message }, status: :unprocessable_entity
   end

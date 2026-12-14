@@ -2,23 +2,76 @@
 # n8n "Hub Router" webhook. Runs on the dedicated ai_high queue.
 class Ai::HubReplyJob < ApplicationJob
   queue_as :ai_high
+  MAX_RATE_LIMIT_ATTEMPTS = 6
+  CONVERSATION_LOCK_TTL = 120
+
+  class ConversationBusyError < StandardError; end
+
+  retry_on ConversationBusyError, wait: 2.seconds, attempts: 20
+
+  retry_on Ai::OpenRouter::RateLimitError, wait: 10.seconds, attempts: MAX_RATE_LIMIT_ATTEMPTS do |job, _error|
+    job.send(:handle_error, job.arguments[0], job.arguments[1], job.arguments[3])
+  end
+
+  retry_on Ai::OpenRouter::TransientError, wait: 10.seconds, attempts: MAX_RATE_LIMIT_ATTEMPTS do |job, _error|
+    job.send(:handle_error, job.arguments[0], job.arguments[1], job.arguments[3])
+  end
 
   # rubocop:disable Metrics/ParameterLists
   def perform(account_id, conversation_id, inbox_id, question, custom_attributes = {}, source_message_id = nil,
               customer_phone = nil)
     return if skip_if_account_suspended(account_id)
 
-    Ai::HubRouter.new(account_id: account_id, conversation_id: conversation_id,
-                      inbox_id: inbox_id, question: question,
-                      custom_attributes: custom_attributes, source_message_id: source_message_id,
-                      customer_phone: customer_phone).call
+    with_conversation_lock(account_id, conversation_id) do
+      Ai::HubRouter.new(account_id: account_id, conversation_id: conversation_id,
+                        inbox_id: inbox_id, question: question,
+                        custom_attributes: custom_attributes, source_message_id: source_message_id,
+                        customer_phone: customer_phone).call
+    end
+  rescue ConversationBusyError
+    raise
+  rescue Ai::OpenRouter::RateLimitError, Ai::OpenRouter::TransientError => e
+    Rails.logger.warn("[Ai::HubReplyJob] account #{account_id} conv #{conversation_id}: transient #{e.class}: #{e.message}")
+    raise
   rescue StandardError => e
     Rails.logger.error("[Ai::HubReplyJob] account #{account_id} conv #{conversation_id}: #{e.class}: #{e.message}")
     handle_error(account_id, conversation_id, question)
   end
   # rubocop:enable Metrics/ParameterLists
 
+  def retry_job(options = {})
+    error = options[:error]
+    retry_after = error.respond_to?(:retry_after) ? error.retry_after.to_f : 0
+    wait = retry_after.positive? ? [retry_after, 300].min.seconds : 10.seconds
+    super(options.merge(wait: wait))
+  end
+
   private
+
+  # Serializes replies for one conversation so rapid inbound messages do not race
+  # each other or multiply concurrent LLM calls for the same customer.
+  def with_conversation_lock(account_id, conversation_id)
+    key = "alfred:ai:reply_lock:#{account_id}:#{conversation_id}"
+    token = SecureRandom.uuid
+    acquired = begin
+      Redis::Alfred.set(key, token, nx: true, ex: CONVERSATION_LOCK_TTL)
+    rescue StandardError => e
+      Rails.logger.warn("[Ai::HubReplyJob] conversation lock unavailable: #{e.class}: #{e.message}")
+      :unavailable
+    end
+    return yield if acquired == :unavailable
+    raise ConversationBusyError, "Conversation #{conversation_id} is already processing" unless acquired
+
+    begin
+      yield
+    ensure
+      begin
+        Redis::Alfred.delete_if_equals(key, token)
+      rescue StandardError => e
+        Rails.logger.warn("[Ai::HubReplyJob] conversation lock release failed: #{e.class}: #{e.message}")
+      end
+    end
+  end
 
   # Mirrors the n8n "On workflow error" path: handoff message + open the conversation.
   def handle_error(account_id, conversation_id, question)

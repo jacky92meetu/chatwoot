@@ -593,6 +593,13 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body['pii_guard_enabled']).to be(true)
       expect(Ai::PiiSettings.enabled?(account.id)).to be(true)
+
+      patch "/super_admin/ai_packages/#{account.id}/rate_limit_settings", as: :json,
+                                                                          params: { rate_limit: { enabled: true, requests_per_minute: 60,
+                                                                                                  max_concurrent: 4 } }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['rate_limit']).to include('enabled' => true, 'requests_per_minute' => 60,
+                                                            'max_concurrent' => 4)
     end
   end
 

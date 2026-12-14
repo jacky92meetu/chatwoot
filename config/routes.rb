@@ -874,6 +874,8 @@ Rails.application.routes.draw do
         patch :package_limit_settings, on: :member, to: 'ai_hub_settings#update_package_limit'
         get :pii_settings, on: :member, to: 'ai_hub_settings#pii'
         patch :pii_settings, on: :member, to: 'ai_hub_settings#update_pii'
+        get :rate_limit_settings, on: :member, to: 'ai_hub_settings#rate_limit'
+        patch :rate_limit_settings, on: :member, to: 'ai_hub_settings#update_rate_limit'
         get :rag_image_settings, on: :member
         patch :rag_image_settings, on: :member, action: :update_rag_image_settings
         get :rag_media_settings, on: :member

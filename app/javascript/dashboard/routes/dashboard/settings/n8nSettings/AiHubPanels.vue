@@ -15,6 +15,7 @@ import GapFeaturePanel from './GapFeaturePanel.vue';
 import AiOnlyModePanel from './AiOnlyModePanel.vue';
 import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
 import PiiSettingsPanel from './PiiSettingsPanel.vue';
+import RateLimitSettingsPanel from './RateLimitSettingsPanel.vue';
 </script>
 
 <template>
@@ -23,6 +24,7 @@ import PiiSettingsPanel from './PiiSettingsPanel.vue';
     <MessageSettingsPanel />
     <BuiltinIntentsPanel />
     <BehaviorSettingsPanel />
+    <RateLimitSettingsPanel />
     <ModelProvidersPanel />
     <OpenRouterKeyPanel />
     <RagSettingsPanel />

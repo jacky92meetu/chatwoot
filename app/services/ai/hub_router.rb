@@ -61,6 +61,9 @@ module Ai
       result = apply_agent_gate(result)
       add_ai_only_notice(result)
       finish(result)
+    rescue Ai::OpenRouter::RateLimitError, Ai::OpenRouter::TransientError => e
+      Rails.logger.warn("[Ai::HubRouter] transient LLM failure account=#{@account_id} conv=#{@conversation_id}: #{e.message}")
+      raise
     rescue StandardError
       record_llm_error
       raise
