@@ -13,6 +13,9 @@ module Ai
     SLASH_CMD_REGEX = %r{^/[A-Za-z0-9_]+(\s|$)}
     CANCEL_REGEX = /\A(no|nope|nah|no thanks|no thank you|not now|cancel|cancelled|canceled|never ?mind|forget it|forget about it|stop|abort|quit|exit|batal|tak|tidak|tak nak|tak perlu|jangan|sudah|cukup|取消|不要|不用|不用了|算了|算了吧|不|否|停止|退出)\z/i
     CUSTOMER_CONTEXT_KEYS = Ai::CustomerPhone::PLACEHOLDERS
+    ACRONYM_GROUNDING_RULE = 'Do not expand, define, or guess the meaning of an acronym or abbreviation unless ' \
+                             'the expansion appears verbatim in CONTEXT. If CONTEXT only mentions it without ' \
+                             'defining it, reply with exactly: NO_ANSWER.'.freeze
     HISTORY_LIMIT = 12
     UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i
 
@@ -1188,7 +1191,7 @@ module Ai
       loop do
         raw = ask_rag_llm(vector, widen: widen)
         result = normalize_rag_reply(raw, attempt)
-        if !result[:retry] && !widen && hybrid_search? && raw.to_s.include?('NO_ANSWER')
+        if !result[:retry] && !widen && lexical_search_enabled? && raw.to_s.include?('NO_ANSWER')
           # One wider retrieval (more chunks + keyword matches) before giving up; clear the gap recorded by the first miss.
           widen = true
           attempt += 1
@@ -1201,9 +1204,11 @@ module Ai
       end
     end
 
-    def hybrid_search?
-      config = settings['knowledge_gap_ai']
-      config.is_a?(Hash) && config['hybridSearch'] == true
+    # Exact-term lexical matches are part of normal live retrieval so acronyms and
+    # names are not lost when vector similarity ranks them below the top-K cutoff.
+    # Set ragLexicalSearch=false only to explicitly disable this merge.
+    def lexical_search_enabled?
+      settings['ragLexicalSearch'] != false
     end
 
     def ask_rag_llm(vector, widen: false)
@@ -1229,24 +1234,29 @@ module Ai
       end
       sql += ' ORDER BY embedding <=> :vector::vector LIMIT :k'
       rows = connection.select_all(sanitize(sql, binds)).to_a
-      rows = merge_keyword_rows(rows, table, sites) if hybrid_search?
+      rows = merge_keyword_rows(rows, table, sites) if lexical_search_enabled?
       @trace[:rag_sources] = rows.map { |r| r['source'] }.compact.uniq
       rows
     end
 
-    # Adds up to two exact-keyword chunks that vector ranking missed (names, codes, numbers).
+    # Adds exact-keyword chunks that vector ranking missed (names, codes, numbers).
     def merge_keyword_rows(rows, table, sites)
-      keyword = Ai::KeywordSearch.search(account_id: @account_id, question: rag_search_query, table: table, sites: sites, limit: 4)
+      keyword = Ai::KeywordSearch.search(account_id: @account_id, question: rag_search_query, table: table, sites: sites, limit: 6)
       extra = keyword.reject { |r| rows.any? { |row| row['content'] == r['content'] } }.first(2)
+      @trace[:rag_lexical_count] = keyword.length
+      @trace[:rag_lexical_added] = extra.length
       rows + extra.map { |r| r.slice('content', 'source') }
     end
 
     def build_rag_prompt(context)
       global_instr = @cfg[:instructions]['global_system_prompt'] || 'You are the customer assistant replying on WhatsApp.'
-      rag_rules = @cfg[:instructions]['rag_answer_rules'] || 'Answer ONLY with information found in the CONTEXT below, which comes from our knowledge sources.'
+      rag_rules = @cfg[:instructions]['rag_answer_rules'] ||
+                  'Answer ONLY with information found in the CONTEXT below, which comes from our knowledge sources. ' \
+                  'Do NOT use general knowledge, do NOT guess. If the CONTEXT does not contain the answer, reply with exactly: NO_ANSWER.'
       hint = keyword_intent_description
       intent_line = hint ? "\n\nTOPIC OF THE QUESTION (#{@keyword_intent}): #{hint}" : ''
-      system_prompt = "#{global_instr}\n\nSTRICT RULES:\n#{rag_rules}#{intent_line}\n\nCONTEXT:\n------------\n#{context}\n------------"
+      system_prompt = "#{global_instr}\n\nSTRICT RULES:\n#{rag_rules}\n#{ACRONYM_GROUNDING_RULE}#{intent_line}\n\n" \
+                      "CONTEXT:\n------------\n#{context}\n------------"
       {
         model: @cfg[:n8n_rag]['chatModel'],
         temperature: 0,
@@ -1434,15 +1444,19 @@ module Ai
     end
 
     def cache_rag_result(result)
-      return if @dry_run
-      return if spoke_related?
-      return if settings['cacheEnabled'] == false
-      return if @route != 'rag'
-      return if %w[spoke-config cache].include?(result[:source])
-      return if result[:handoff_attempted] || result[:reply].blank?
-      return unless @cache_key
+      return unless cacheable_rag_result?(result)
 
       upsert_cache(@cache_key, result[:reply_core].presence || result[:reply])
+    end
+
+    def cacheable_rag_result?(result)
+      return false if @dry_run || spoke_related?
+      return false if settings['cacheEnabled'] == false || @route != 'rag'
+      return false if %w[spoke-config cache].include?(result[:source])
+      return false if result[:handoff_attempted] || result[:reply].blank? || @cache_key.blank?
+      return false unless @trace[:rag_context_count].to_i.positive?
+
+      @trace[:rag_lexical_count].to_i.positive?
     end
 
     # ---- Agent gate & finish -----------------------------------------------

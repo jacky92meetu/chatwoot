@@ -23,13 +23,24 @@ module Ai
     end
 
     # Returns rows with 'content', 'source' and 'score' (number of distinct terms matched).
+    # Definition-style matches such as "MWD (Modified Wombaroo Diet)" rank ahead of
+    # generic mentions when terms are tied, and ordering is deterministic.
     def search(account_id:, question:, table:, sites: [], limit: 4)
       keys = terms(question)
       return [] if keys.empty?
 
       connection = ActiveRecord::Base.connection
       score_sql = keys.each_index.map { |i| "(CASE WHEN \"pageContent\" ILIKE :t#{i} THEN 1 ELSE 0 END)" }.join(' + ')
-      binds = keys.each_with_index.to_h { |term, i| [:"t#{i}", "%#{escape_like(term)}%"] }
+      definition_sql = keys.each_with_index.map do |term, i|
+        patterns = definition_patterns(term)
+        pattern_sql = patterns.each_index.map { |j| "\"pageContent\" ILIKE :d#{i}_#{j}" }.join(' OR ')
+        "(CASE WHEN #{pattern_sql} THEN 1 ELSE 0 END)"
+      end.join(' + ')
+      binds = {}
+      keys.each_with_index do |term, i|
+        binds[:"t#{i}"] = "%#{escape_like(term)}%"
+        definition_patterns(term).each_with_index { |pattern, j| binds[:"d#{i}_#{j}"] = pattern }
+      end
       binds.merge!(a: account_id, min: [(keys.size / 2.0).ceil, 1].max, k: limit)
       site_sql = ''
       if sites.any?
@@ -37,9 +48,23 @@ module Ai
         binds[:sites] = sites.join(',')
       end
       sql = "SELECT content, source, score FROM (SELECT \"pageContent\" AS content, metadata->>'source' AS source, " \
-            "(#{score_sql}) AS score FROM #{connection.quote_table_name(table)} WHERE account_id = :a#{site_sql}) s " \
-            'WHERE score >= :min ORDER BY score DESC LIMIT :k'
+            "(#{score_sql}) AS score, (#{definition_sql}) AS definition_score " \
+            "FROM #{connection.quote_table_name(table)} WHERE account_id = :a#{site_sql}) s " \
+            'WHERE score >= :min ORDER BY score DESC, definition_score DESC, length(content) ASC, content ASC LIMIT :k'
       connection.select_all(ActiveRecord::Base.sanitize_sql_array([sql, binds])).to_a
+    end
+
+    def definition_patterns(term)
+      escaped = escape_like(term)
+      [
+        "%#{escaped} (%",
+        "%#{escaped} stands for%",
+        "%#{escaped} means%",
+        "%#{escaped} is short for%",
+        "%#{escaped} refers to%",
+        "%stands for #{escaped}%",
+        "%means #{escaped}%"
+      ]
     end
 
     def escape_like(term)

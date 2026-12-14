@@ -63,6 +63,20 @@ RSpec.describe Ai::HubRouter do
 
       expect(router).not_to have_received(:upsert_cache)
     end
+
+    it 'does not cache a RAG answer without a lexical match' do
+      allow(router).to receive(:cache_rag_result).and_call_original
+      allow(router).to receive(:intents).and_return([{ 'name' => 'general' }])
+      router.instance_variable_set(:@intent, 'general')
+      router.instance_variable_set(:@route, 'rag')
+      router.instance_variable_set(:@cache_key, { hash: 'h' })
+      router.instance_variable_set(:@trace, { rag_context_count: 4, rag_lexical_count: 0 })
+      allow(router).to receive(:upsert_cache)
+
+      router.send(:cache_rag_result, { reply: 'x', source: 'n8n-rag' })
+
+      expect(router).not_to have_received(:upsert_cache)
+    end
   end
 
   describe '#scrub_pii' do
@@ -224,6 +238,51 @@ RSpec.describe Ai::HubRouter do
 
     it 'adds no topic hint without a keyword match' do
       expect(router.send(:build_rag_prompt, 'context')[:messages].first[:content]).not_to include('TOPIC OF THE QUESTION')
+    end
+
+    it 'always adds the acronym grounding rule' do
+      content = router.send(:build_rag_prompt, 'context')[:messages].first[:content]
+
+      expect(content).to include('Do not expand, define, or guess the meaning of an acronym')
+    end
+  end
+
+  describe '#retrieve_context' do
+    let(:account) { create(:account) }
+    let(:site) { 'file://guide#page=1' }
+
+    def insert_rag_doc(account_id, content, first: 0.1)
+      values = Array.new(4096, 0.1)
+      values[0] = first
+      vector = "[#{values.join(',')}]"
+      metadata = { 'source' => site, 'site' => site }.to_json
+      N8nRagRun.connection.execute(
+        ActiveRecord::Base.sanitize_sql_array(
+          [
+            'INSERT INTO n8n_docs (account_id, "pageContent", metadata, embedding) VALUES (?, ?, ?::jsonb, ?::vector)',
+            account_id, content, metadata, vector
+          ]
+        )
+      )
+    end
+
+    it 'merges lexical keyword rows even when the legacy gap hybridSearch setting is disabled' do
+      router.instance_variable_set(:@account_id, account.id)
+      router.instance_variable_set(:@question, 'What is MWD')
+      router.instance_variable_set(:@trace, {})
+      router.instance_variable_set(:@cfg, {
+                                     n8n_rag: { 'table' => 'n8n_docs', 'topK' => 4 },
+                                     settings: { 'knowledge_gap_ai' => { 'hybridSearch' => false } },
+                                     sites: [{ 'source_key' => site }],
+                                     instructions: {}
+                                   })
+      4.times { |i| insert_rag_doc(account.id, "Generic feeding guide mention MWD #{i}.") }
+      insert_rag_doc(account.id, '30% Protein Staple: MWD (Modified Wombaroo Diet) or HPS.', first: 0.2)
+
+      rows = router.send(:retrieve_context, Array.new(4096, 0.1))
+
+      expect(rows.map { |row| row['content'] }).to include(a_string_including('Modified Wombaroo Diet'))
+      expect(router.instance_variable_get(:@trace)).to include(rag_lexical_count: a_value > 0)
     end
   end
 

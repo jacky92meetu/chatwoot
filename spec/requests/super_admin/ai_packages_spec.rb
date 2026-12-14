@@ -91,7 +91,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       get '/super_admin/ai_packages/cost_calculator'
       expect(response.body).not_to include('pkg[model.chat.api_key]', 'pkg[model.chat.base_url]', 'pkg[model.intent.routing]',
                                            'pkg[model.top_k]', 'pkg[model.deep.model]', 'pkg[spoke_describe_enabled]', 'pkg[cache_enabled]',
-                                           'pkg[gap.hybridSearch]', 'pkg[reindex_max_runs_per_day]', 'pkg[gap_max_analyses_per_day]',
+                                           'pkg[reindex_max_runs_per_day]', 'pkg[gap_max_analyses_per_day]',
                                            'pkg[reindex_cooldown_minutes]', 'pkg[reindex_schedule]',
                                            'pkg[spokes]', 'pkg[spoke_imports]', 'pkg[rag_sources]', 'pkg[rag_pages]', 'pkg[spoke_limit.maxRequestChars]')
       expect(response.body).to include('calc[deep_model]', 'calc[rag_reindexes]', 'calc[gap_fixes]')
@@ -373,9 +373,9 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     end
 
     it 'saves the analysis settings' do
-      patch feature_url, params: { settings: { model: 'x/y', maxAnalysesPerDay: 7, hybridSearch: true } }, as: :json
+      patch feature_url, params: { settings: { model: 'x/y', maxAnalysesPerDay: 7, deepResearch: true } }, as: :json
 
-      expect(response.parsed_body['settings']).to include('model' => 'x/y', 'maxAnalysesPerDay' => 7, 'hybridSearch' => true)
+      expect(response.parsed_body['settings']).to include('model' => 'x/y', 'maxAnalysesPerDay' => 7, 'deepResearch' => true)
     end
 
     it 'rejects an invalid charge' do

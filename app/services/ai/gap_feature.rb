@@ -9,7 +9,7 @@ class Ai::GapFeature
   # deepModel is intentionally absent: the deep research model is managed by the
   # deep role in Ai::ModelProviders. GapSettings keeps it only as a legacy fallback.
   ADMIN_SETTING_KEYS = %w[
-    model hybridSearch fullVerify deepResearch maxAnalysesPerDay maxAnalysesPerQuestion
+    model fullVerify deepResearch maxAnalysesPerDay maxAnalysesPerQuestion
     maxFaqTests maxSpokeTests draftTestSkipIntent
   ].freeze
 

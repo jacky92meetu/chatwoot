@@ -10,7 +10,6 @@ module Ai
       # Legacy fallback only; new values live in Ai::ModelProviders' deep role.
       'deepModel' => '',
       'approveChargeCredits' => 0,
-      'hybridSearch' => false,
       'fullVerify' => false,
       'maxAnalysesPerDay' => 0,
       'maxAnalysesPerQuestion' => 0,
@@ -56,7 +55,6 @@ module Ai
           'deepResearch' => bool(values['deepResearch']),
           'deepModel' => values['deepModel'].to_s.strip.first(120),
           'approveChargeCredits' => charge_credits(values),
-          'hybridSearch' => bool(values['hybridSearch']),
           'fullVerify' => bool(values['fullVerify']),
           'maxAnalysesPerDay' => values['maxAnalysesPerDay'].to_i.clamp(0, 10_000),
           'maxAnalysesPerQuestion' => values['maxAnalysesPerQuestion'].to_i.clamp(0, 100),

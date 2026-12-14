@@ -20,7 +20,6 @@ const fix = ref({
   maxFaqTests: 3,
   maxSpokeTests: 5,
   draftTestSkipIntent: false,
-  hybridSearch: false,
   fullVerify: false,
   deepResearch: false,
 });
@@ -211,10 +210,6 @@ onMounted(() => {
             class="!mb-0"
           />
           {{ t('N8N_SETTINGS.GAP_FEATURE.DRAFT_SKIP_INTENT') }}
-        </label>
-        <label class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
-          <input v-model="fix.hybridSearch" type="checkbox" class="!mb-0" />
-          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.HYBRID_SEARCH') }}
         </label>
         <label class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
           <input v-model="fix.fullVerify" type="checkbox" class="!mb-0" />

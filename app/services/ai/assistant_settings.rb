@@ -6,7 +6,10 @@ module Ai
     PROMPT_SETTING = 'global_system_prompt'.freeze
     RAG_RULES_SETTING = 'rag_answer_rules'.freeze
     DEFAULT_PROMPT = 'You are the customer support AI assistant replying on WhatsApp. Reply in the same language the customer used. Be short, friendly and helpful, and never invent prices, dates, links or contact details.'.freeze
-    DEFAULT_RAG_RULES = 'Answer ONLY with information found in the CONTEXT below, which comes from our knowledge base. Do NOT use general knowledge, do NOT guess. If the CONTEXT does not contain the answer, reply with exactly: NO_ANSWER.'.freeze
+    DEFAULT_RAG_RULES = 'Answer ONLY with information found in the CONTEXT below, which comes from our knowledge base. ' \
+                        'Do NOT use general knowledge, do NOT guess. If the CONTEXT does not contain the answer, reply with exactly: NO_ANSWER. ' \
+                        'Do not expand, define, or guess the meaning of an acronym or abbreviation unless the expansion ' \
+                        'appears verbatim in CONTEXT.'.freeze
 
     class InvalidError < StandardError; end
 

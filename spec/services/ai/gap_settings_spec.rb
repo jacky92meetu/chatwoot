@@ -6,7 +6,8 @@ RSpec.describe Ai::GapSettings do
   it 'defaults to no auto-fix and no charge' do
     settings = described_class.for(account.id)
 
-    expect(settings).to include('autoFix' => false, 'approveChargeCredits' => 0, 'deepResearch' => false, 'hybridSearch' => false)
+    expect(settings).to include('autoFix' => false, 'approveChargeCredits' => 0, 'deepResearch' => false)
+    expect(settings).not_to have_key('hybridSearch')
     expect(described_class.charge_credits(settings)).to eq(0)
   end
 
