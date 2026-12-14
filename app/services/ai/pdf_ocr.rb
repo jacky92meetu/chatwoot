@@ -29,8 +29,9 @@ module Ai
         new(bytes: bytes, filename: filename, account_id: account_id, max_text_bytes: max_text_bytes).extract
       end
 
-      def extract_pages(bytes:, filename:, account_id:, max_text_bytes:)
-        new(bytes: bytes, filename: filename, account_id: account_id, max_text_bytes: max_text_bytes).extract_pages
+      def extract_pages(bytes:, filename:, account_id:, max_text_bytes:, on_progress: nil)
+        new(bytes: bytes, filename: filename, account_id: account_id, max_text_bytes: max_text_bytes,
+            on_progress: on_progress).extract_pages
       end
 
       def enabled?(account_id)
@@ -39,11 +40,12 @@ module Ai
       end
     end
 
-    def initialize(bytes:, filename:, account_id:, max_text_bytes:)
+    def initialize(bytes:, filename:, account_id:, max_text_bytes:, on_progress: nil)
       @bytes = bytes.to_s.b
       @filename = filename.to_s
       @account_id = account_id
       @max_text_bytes = max_text_bytes.to_i
+      @on_progress = on_progress
     end
 
     def extract
@@ -71,17 +73,7 @@ module Ai
       with_source do |source|
         Dir.mktmpdir('rag-pdf-ocr') do |dir|
           pages = render_pages(source, dir)
-          next if pages.empty?
-
-          pages.each_slice(BATCH_SIZE) do |batch|
-            expected = batch.map { |entry| entry[:page] }
-            parsed = parse_pages(ocr_batch(cfg, batch, expected), expected)
-            (expected - parsed.keys).each do |page_number|
-              entry = batch.find { |item| item[:page] == page_number }
-              parsed[page_number] = single_page_text(cfg, entry, page_number)
-            end
-            expected.each { |page_number| result << { number: page_number, text: parsed[page_number].to_s.strip } }
-          end
+          result.concat(ocr_pages(cfg, pages)) if pages.any?
         end
       end
       result
@@ -92,6 +84,33 @@ module Ai
     end
 
     private
+
+    # OCR runs in small batches to keep each vision request inside provider
+    # limits and to keep the upload progress moving.
+    def ocr_pages(cfg, pages)
+      total = pages.length
+      result = []
+      report_progress(0, total)
+      pages.each_slice(BATCH_SIZE) do |batch|
+        expected = batch.map { |entry| entry[:page] }
+        parsed = parse_pages(ocr_batch(cfg, batch, expected), expected)
+        expected.select { |page_number| parsed[page_number].blank? }.each do |page_number|
+          entry = batch.find { |item| item[:page] == page_number }
+          parsed[page_number] = single_page_text(cfg, entry, page_number)
+        end
+        result.concat(page_results(expected, parsed))
+        report_progress(result.length, total)
+      end
+      result
+    end
+
+    def page_results(expected, parsed)
+      expected.map { |page_number| { number: page_number, text: parsed[page_number].to_s.strip } }
+    end
+
+    def report_progress(done, total)
+      @on_progress&.call(done, total, 'ocr')
+    end
 
     def render_pages(source, dir)
       prefix = File.join(dir, 'page')
@@ -105,8 +124,8 @@ module Ai
         raise Error, 'Could not render the scanned PDF pages.'
       end
 
-      Dir[File.join(dir, 'page-*.png')].sort_by { |path| path[/-(\d+)\.png\z/, 1].to_i }
-         .map { |path| { path: path, page: path[/-(\d+)\.png\z/, 1].to_i } }
+      paths = Dir[File.join(dir, 'page-*.png')].sort_by { |path| path[/-(\d+)\.png\z/, 1].to_i }
+      paths.map { |path| { path: path, page: path[/-(\d+)\.png\z/, 1].to_i } }
     rescue Errno::ENOENT
       raise Error, 'Scanned PDF OCR is not available on this server.'
     end

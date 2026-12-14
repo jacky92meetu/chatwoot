@@ -33,7 +33,12 @@ module Ai
       rag_sites = all_sources.select { |s| s['is_active'] != false }
       source_key_for = ->(source) { source['source_key'].presence || source['url'].presence || "file://#{source['id']}" }
       search_sites = rag_sites.reject { |s| s['enabled'] == false }
-      sites = search_sites.map { |source| source.merge('source_key' => source_key_for.call(source)) }
+      pages_by_file = file_page_urls(@account_id)
+      sites = search_sites.flat_map do |source|
+        entry = source.merge('source_key' => source_key_for.call(source))
+        pages = (source['source_type'].presence || 'website') == 'file' ? pages_by_file[entry['source_key']] : nil
+        pages.present? ? pages.map { |url| entry.merge('source_key' => url) } : [entry]
+      end
       # Frozen sources keep their chunks and stay searchable, but a full re-index skips crawling them.
       reindex_sites = search_sites.reject { |s| s['reindex_enabled'] == false }
                                   .map { |source| source.merge('source_key' => source_key_for.call(source)) }
@@ -92,6 +97,17 @@ module Ai
     end
 
     private
+
+    # File RAG pages are stored with a stable `#page=N` suffix. Search must use
+    # those exact page keys, otherwise a page-level PDF index is invisible to RAG.
+    def file_page_urls(account_id)
+      rows = N8nRagRun.connection.select_values(
+        N8nRagRun.sanitize_sql_array(
+          ['SELECT url FROM n8n_rag_pages WHERE account_id = ? AND url LIKE ?', account_id, 'file://%#page=%']
+        )
+      )
+      rows.group_by { |url| url.split('#page=').first }
+    end
 
     def spoke_row(spoke)
       spoke.as_json(only: %w[name description ai_intent_instruction parameters required_parameters api_template response_template output_template

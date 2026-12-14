@@ -693,7 +693,11 @@ onMounted(() => {
         @changed="fetchRecords({ silent: true })"
       />
 
-      <RagUploadPanel v-if="isRag" ref="uploadPanel" />
+      <RagUploadPanel
+        v-if="isRag"
+        ref="uploadPanel"
+        @completed="fetchRecords({ silent: true })"
+      />
       <RagIndexPanel
         v-if="resourceConfig.panel === 'rag'"
         :has-sources="

@@ -27,6 +27,27 @@ RSpec.describe Ai::RagFileProcessJob do
     expect(source.reload.rag_file.content).to eq('uploaded text')
   end
 
+  it 'reports extraction and indexing progress' do
+    upload = N8nRagUpload.create!(account: account, source: source, filename: 'guide.txt',
+                                  content_type: 'text/plain', byte_size: 5, raw_content: 'hello',
+                                  status: 'queued', stage: 'queued')
+    observed = []
+    allow(Ai::DocumentTextExtractor).to receive(:extract_pages) do |**args|
+      args[:on_progress].call(1, 2, 'ocr')
+      [{ number: 1, text: 'uploaded text' }]
+    end
+    allow(Ai::RagIndexer).to receive(:index_file) do |_account, _source, force:, on_progress:|
+      observed << upload.reload.progress
+      on_progress.call(1, 1, 'indexing')
+      force
+    end
+
+    described_class.perform_now(upload.id)
+
+    expect(observed).to eq([70])
+    expect(upload.reload.progress_percent).to eq(100)
+  end
+
   it 'records extraction failures' do
     allow(Ai::DocumentTextExtractor).to receive(:extract_pages).and_raise(Ai::DocumentTextExtractor::Error, 'bad PDF')
     upload = N8nRagUpload.create!(account: account, source: source, filename: 'guide.pdf',

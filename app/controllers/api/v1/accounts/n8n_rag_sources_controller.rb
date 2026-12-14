@@ -133,8 +133,7 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
 
   def file_page_count(record)
     key = source_key(record)
-    sql = "SELECT count(DISTINCT metadata->>'source') FROM n8n_docs " \
-          "WHERE account_id = :a AND (metadata->>'site' = :key OR metadata->>'site' LIKE :prefix)"
+    sql = 'SELECT count(*) FROM n8n_rag_pages WHERE account_id = :a AND (url = :key OR url LIKE :prefix)'
     N8nRagRun.connection.select_value(
       N8nRagRun.sanitize_sql_array([sql, { a: Current.account.id, key: key, prefix: "#{key}#page=%" }])
     ).to_i

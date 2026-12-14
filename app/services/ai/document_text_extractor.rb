@@ -15,17 +15,18 @@ module Ai
           account_id: account_id).extract
     end
 
-    def self.extract_pages(filename:, content_type:, bytes:, max_text_bytes: nil, account_id: nil)
+    def self.extract_pages(filename:, content_type:, bytes:, max_text_bytes: nil, account_id: nil, on_progress: nil)
       new(filename: filename, content_type: content_type, bytes: bytes, max_text_bytes: max_text_bytes,
-          account_id: account_id).extract_pages
+          account_id: account_id, on_progress: on_progress).extract_pages
     end
 
-    def initialize(filename:, content_type:, bytes:, max_text_bytes: nil, account_id: nil)
+    def initialize(filename:, content_type:, bytes:, max_text_bytes: nil, account_id: nil, on_progress: nil)
       @filename = filename.to_s
       @content_type = content_type.to_s
       @bytes = bytes.to_s.b
       @max_text_bytes = max_text_bytes || Ai::RagUploadSettings::DEFAULTS['max_text_bytes']
       @account_id = account_id
+      @on_progress = on_progress
     end
 
     def extract
@@ -41,6 +42,7 @@ module Ai
     def extract_pages
       raise Error, 'The uploaded file is empty.' if @bytes.empty?
 
+      report_progress(0, 1)
       extension = File.extname(@filename).downcase
       pages = if N8nRagFile::TEXT_EXTENSIONS.include?(extension)
                 [{ number: 1, text: normalize_page(decode_text) }]
@@ -56,10 +58,21 @@ module Ai
         raise Error, "Extracted text is too large (maximum #{ActiveSupport::NumberHelper.number_to_human_size(@max_text_bytes)})."
       end
 
+      report_progress([pages.length, 1].max, [pages.length, 1].max)
       pages
     end
 
     private
+
+    def report_progress(done, total)
+      @on_progress&.call(done, total, 'extract')
+    end
+
+    def ocr_pages
+      options = { bytes: @bytes, filename: @filename, account_id: @account_id, max_text_bytes: @max_text_bytes }
+      options[:on_progress] = @on_progress if @on_progress
+      Ai::PdfOcr.extract_pages(**options)
+    end
 
     def decode_text
       text = @bytes.dup.force_encoding('UTF-8')
@@ -119,18 +132,16 @@ module Ai
         text_pages = Array.new(page_count, '') if page_count.to_i.positive? && text_pages.empty?
 
         if text_pages.all?(&:blank?)
-          ocr_pages = Ai::PdfOcr.extract_pages(bytes: @bytes, filename: @filename, account_id: @account_id,
-                                               max_text_bytes: @max_text_bytes)
-          return ocr_pages if ocr_pages.present?
+          pages = ocr_pages
+          return pages if pages.present?
 
           raise Error, 'This PDF contains no readable text. It looks like a scanned/image-only PDF; ' \
                        'enable RAG image understanding or upload a text-based PDF.'
         end
 
         if text_pages.any?(&:blank?) && Ai::PdfOcr.enabled?(@account_id)
-          ocr_pages = Ai::PdfOcr.extract_pages(bytes: @bytes, filename: @filename, account_id: @account_id,
-                                               max_text_bytes: @max_text_bytes) || []
-          ocr_pages.each do |page|
+          ocr_fallback = ocr_pages || []
+          ocr_fallback.each do |page|
             index = page[:number].to_i - 1
             text_pages[index] = page[:text] if index >= 0 && text_pages[index].blank? && page[:text].present?
           end

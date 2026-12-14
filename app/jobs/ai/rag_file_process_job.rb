@@ -9,34 +9,65 @@ class Ai::RagFileProcessJob < ApplicationJob
     return unless upload
     return if upload.account&.suspended?
 
-    upload.update!(status: 'extracting', stage: 'extracting', progress: 0, total: 1,
-                   started_at: Time.current, error: nil)
+    start!(upload)
     bytes = upload.raw_content.to_s.b
     raise 'The uploaded file data is missing.' if bytes.empty?
 
-    pages = Ai::DocumentTextExtractor.extract_pages(
-      filename: upload.filename, content_type: upload.content_type.to_s, bytes: bytes,
-      max_text_bytes: Ai::RagUploadSettings.settings_for(upload.account_id)['max_text_bytes'],
-      account_id: upload.account_id
-    )
-    text = if File.extname(upload.filename).downcase == '.pdf'
-             pages.map { |page| "[[PAGE:#{page[:number]}]]\n#{page[:text]}" }.join("\n\n")
-           else
-             pages.map { |page| page[:text] }.join("\n\n")
-           end
-    save_file!(upload, text, bytes.bytesize)
-    upload.update!(status: 'indexing', stage: 'indexing', progress: 1, total: [pages.length, 1].max,
-                   pages: pages.length)
-    Ai::RagIndexer.index_file(upload.account, upload.source, force: true)
-    upload.update!(status: 'success', stage: 'done', progress: [pages.length, 1].max,
-                   total: [pages.length, 1].max, pages: pages.length,
-                   chunks: chunk_count(upload), finished_at: Time.current, raw_content: nil)
+    pages = extract_pages(upload, bytes)
+    save_file!(upload, page_text(upload, pages), bytes.bytesize)
+    index!(upload, pages.length)
+    complete!(upload, pages.length)
   rescue StandardError => e
     upload&.update(status: 'failed', stage: 'failed', error: e.message, finished_at: Time.current)
     raise
   end
 
   private
+
+  def start!(upload)
+    upload.update!(status: 'extracting', stage: 'extracting', progress: 5, total: 100,
+                   started_at: Time.current, error: nil)
+  end
+
+  def extract_pages(upload, bytes)
+    progress = lambda do |done, total, _stage|
+      report_progress(upload, 5 + ((done.to_f / [total.to_i, 1].max) * 60), 'extracting')
+    end
+    Ai::DocumentTextExtractor.extract_pages(
+      filename: upload.filename, content_type: upload.content_type.to_s, bytes: bytes,
+      max_text_bytes: Ai::RagUploadSettings.settings_for(upload.account_id)['max_text_bytes'],
+      account_id: upload.account_id, on_progress: progress
+    )
+  end
+
+  def page_text(upload, pages)
+    return pages.map { |page| "[[PAGE:#{page[:number]}]]\n#{page[:text]}" }.join("\n\n") if pdf?(upload)
+
+    pages.map { |page| page.fetch(:text) }.join("\n\n")
+  end
+
+  def pdf?(upload)
+    File.extname(upload.filename).downcase == '.pdf'
+  end
+
+  def index!(upload, page_count)
+    upload.update!(status: 'indexing', stage: 'indexing', progress: 70, total: 100, pages: page_count)
+    progress = lambda do |done, total, _stage|
+      report_progress(upload, 70 + ((done.to_f / [total.to_i, 1].max) * 25), 'indexing')
+    end
+    Ai::RagIndexer.index_file(upload.account, upload.source, force: true, on_progress: progress)
+  end
+
+  def complete!(upload, page_count)
+    upload.update!(status: 'success', stage: 'done', progress: 100, total: 100,
+                   pages: page_count, chunks: chunk_count(upload),
+                   finished_at: Time.current, raw_content: nil)
+  end
+
+  def report_progress(upload, percent, stage)
+    upload.update!(progress: percent.to_i.clamp(0, 100), total: 100, stage: stage,
+                   updated_at: Time.current)
+  end
 
   def save_file!(upload, text, byte_size)
     file = upload.source.rag_file || upload.source.build_rag_file

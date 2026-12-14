@@ -4,8 +4,10 @@ import { useI18n } from 'vue-i18n';
 import { n8nRagUploadsAPI } from 'dashboard/api/n8nSettings';
 
 const { t } = useI18n();
+const emit = defineEmits(['completed']);
 const uploads = ref([]);
 const isLoading = ref(false);
+const seenCompleted = new Set();
 let timer = null;
 
 const activeUploads = computed(() =>
@@ -36,6 +38,14 @@ const load = async () => {
   try {
     const { data } = await n8nRagUploadsAPI.get();
     uploads.value = data.uploads || [];
+    uploads.value
+      .filter(upload => ['success', 'failed'].includes(upload.status))
+      .forEach(upload => {
+        if (!seenCompleted.has(upload.id)) {
+          seenCompleted.add(upload.id);
+          emit('completed', upload);
+        }
+      });
   } finally {
     isLoading.value = false;
     clearTimeout(timer);

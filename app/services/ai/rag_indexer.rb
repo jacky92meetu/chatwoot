@@ -13,6 +13,7 @@ module Ai
     MAX_SITEMAPS = 50
     CHUNK_SIZE = 480
     CHUNK_OVERLAP = 80
+    MIN_CHUNK_CHARS = 10
     EMBED_BATCH = 64
     CRAWL_CONCURRENCY = 4
     PROGRESS_INTERVAL = 2
@@ -29,8 +30,8 @@ module Ai
     end
 
     # Indexes one uploaded file immediately, without touching website/URL docs.
-    def self.index_file(account, hub_config, force: true)
-      new(account, nil).index_file(hub_config, force: force)
+    def self.index_file(account, hub_config, force: true, on_progress: nil)
+      new(account, nil).index_file(hub_config, force: force, on_progress: on_progress)
     end
 
     def self.index_url_source(account, hub_config)
@@ -59,7 +60,7 @@ module Ai
 
     # Replaces only one file source's rows in n8n_docs. Website/URL sources are
     # refreshed by the normal re-index; uploads are the manual refresh for files.
-    def index_file(hub_config, force: false)
+    def index_file(hub_config, force: false, on_progress: nil)
       config = hub_config.value.presence || hub_config.default_value
       return false unless (config['source_type'].presence || 'website') == 'file'
 
@@ -96,7 +97,9 @@ module Ai
       docs = records.flat_map do |rec|
         rec[:chunks].map { |piece| { page_content: piece, metadata: { 'source' => rec[:url], 'site' => rec[:site] } } }
       end
+      on_progress&.call(0, 1, 'embedding')
       vectors, tokens = embed_vectors(docs)
+      on_progress&.call(1, 1, 'indexing')
 
       connection.transaction do
         connection.execute(sanitize(
@@ -810,7 +813,7 @@ module Ai
         text = text.to_s.gsub(/\n{3,}/, "\n\n").strip
         text = add_image_text(text, page, image_settings, reader)
         text = add_media_text(text, page, media_settings, media_reader)
-        chunks = text.length >= 40 ? chunk(text) : []
+        chunks = text.length >= MIN_CHUNK_CHARS ? chunk(text) : []
         {
           url: page[:url],
           site: page[:site],
