@@ -20,6 +20,14 @@ import {
   n8nReindexScheduleAPI,
   n8nSpokeDescribeAPI,
   n8nPlaygroundLimitAPI,
+  n8nAssistantSettingsAPI,
+  n8nMessageSettingsAPI,
+  n8nBehaviorSettingsAPI,
+  n8nBuiltinIntentSettingsAPI,
+  n8nOpenRouterSettingsAPI,
+  n8nSpokeAllowedHostsSettingsAPI,
+  n8nPackageLimitSettingsAPI,
+  n8nPiiSettingsAPI,
 } from 'dashboard/api/n8nSettings';
 
 const props = defineProps({
@@ -46,6 +54,18 @@ n8nRagMediaSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nReindexScheduleAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nSpokeDescribeAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nPlaygroundLimitAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nAssistantSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nMessageSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nBehaviorSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nBuiltinIntentSettingsAPI.setSuperAdminAccount(
+  props.componentData.accountId
+);
+n8nOpenRouterSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nSpokeAllowedHostsSettingsAPI.setSuperAdminAccount(
+  props.componentData.accountId
+);
+n8nPackageLimitSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nPiiSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 
 onBeforeUnmount(() => {
   n8nHubConfigsAPI.setSuperAdminAccount(null);
@@ -65,6 +85,14 @@ onBeforeUnmount(() => {
   n8nReindexScheduleAPI.setSuperAdminAccount(null);
   n8nSpokeDescribeAPI.setSuperAdminAccount(null);
   n8nPlaygroundLimitAPI.setSuperAdminAccount(null);
+  n8nAssistantSettingsAPI.setSuperAdminAccount(null);
+  n8nMessageSettingsAPI.setSuperAdminAccount(null);
+  n8nBehaviorSettingsAPI.setSuperAdminAccount(null);
+  n8nBuiltinIntentSettingsAPI.setSuperAdminAccount(null);
+  n8nOpenRouterSettingsAPI.setSuperAdminAccount(null);
+  n8nSpokeAllowedHostsSettingsAPI.setSuperAdminAccount(null);
+  n8nPackageLimitSettingsAPI.setSuperAdminAccount(null);
+  n8nPiiSettingsAPI.setSuperAdminAccount(null);
 });
 </script>
 

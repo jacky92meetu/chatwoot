@@ -515,6 +515,87 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     end
   end
 
+  describe 'AI Hub labelled settings' do
+    before do
+      N8nHubConfig.create!(account: account, config_type: 'setting', name: 'aiBotEnabled',
+                           default_value: { 'name' => 'aiBotEnabled', 'type' => 'setting', 'value' => true })
+      N8nHubConfig.create!(account: account, config_type: 'instruction', name: 'global_system_prompt',
+                           default_value: { 'name' => 'global_system_prompt', 'type' => 'instruction', 'text' => 'Old prompt' })
+      N8nHubConfig.create!(account: account, config_type: 'instruction', name: 'rag_answer_rules',
+                           default_value: { 'name' => 'rag_answer_rules', 'type' => 'instruction', 'text' => 'Old RAG rules' })
+      N8nHubConfig.create!(account: account, config_type: 'message', name: 'greeting',
+                           default_value: { 'name' => 'greeting', 'type' => 'message', 'intent' => 'Old instruction',
+                                            'fallback' => 'Old fallback' })
+      N8nHubConfig.create!(account: account, config_type: 'intent', name: 'greeting',
+                           default_value: { 'name' => 'greeting', 'type' => 'intent', 'description' => 'Old greeting',
+                                            'keywords' => ['hi'], 'directMessage' => 'greeting' })
+      sign_in(super_admin, scope: :super_admin)
+    end
+
+    it 'updates the assistant display name, global prompt and RAG rules' do
+      patch "/super_admin/ai_packages/#{account.id}/assistant_settings", as: :json,
+                                                                         params: { show_name: 'Petopia AI', global_system_prompt: 'New prompt',
+                                                                                   rag_answer_rules: 'New RAG rules' }
+
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include('show_name' => 'Petopia AI', 'global_system_prompt' => 'New prompt',
+                                              'rag_answer_rules' => 'New RAG rules')
+      expect(Ai::AssistantSettings.show_name(account.id)).to eq('Petopia AI')
+      expect(Ai::AssistantSettings.global_system_prompt(account.id)).to eq('New prompt')
+      expect(Ai::AssistantSettings.rag_answer_rules(account.id)).to eq('New RAG rules')
+    end
+
+    it 'updates router messages and built-in intents' do
+      patch "/super_admin/ai_packages/#{account.id}/message_settings", as: :json,
+                                                                      params: { messages: [{ name: 'greeting', intent: 'New instruction',
+                                                                                             fallback: 'New fallback', is_active: true }] }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.dig('messages', 0)).to include('fallback' => 'New fallback',
+                                                                 'intent' => 'New instruction')
+
+      patch "/super_admin/ai_packages/#{account.id}/builtin_intent_settings", as: :json,
+                                                                             params: { intents: [{ name: 'greeting', description: 'New greeting',
+                                                                                                   keywords: ['hello', 'hola'], directMessage: 'greeting',
+                                                                                                   is_active: true }] }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body.dig('intents', 0)).to include('description' => 'New greeting',
+                                                                 'keywords' => %w[hello hola])
+    end
+
+    it 'updates behaviour, package limits, OpenRouter, allowed hosts and PII settings' do
+      patch "/super_admin/ai_packages/#{account.id}/behavior_settings", as: :json,
+                                                                       params: { behavior: { maxAnswerChars: 6000, maxAnswerTokens: 600,
+                                                                                             showAiDisclaimer: true } }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['behavior']).to include('maxAnswerChars' => 6000, 'maxAnswerTokens' => 600,
+                                                          'showAiDisclaimer' => true)
+
+      patch "/super_admin/ai_packages/#{account.id}/package_limit_settings", as: :json,
+                                                                             params: { values: { spokes: 5, ai_quota_mode: 'credit' } }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['values']).to include('spokes' => 5, 'ai_quota_mode' => 'credit')
+
+      patch "/super_admin/ai_packages/#{account.id}/openrouter_settings", as: :json,
+                                                                          params: { api_key: 'sk-test', base_url: 'https://openrouter.example/v1' }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include('api_key_configured' => true, 'base_url' => 'https://openrouter.example/v1')
+      expect(response.body).not_to include('sk-test')
+
+      patch "/super_admin/ai_packages/#{account.id}/openrouter_settings", as: :json, params: { clear: true }
+      expect(response.parsed_body).to include('api_key_configured' => false)
+
+      patch "/super_admin/ai_packages/#{account.id}/spoke_allowed_hosts", as: :json,
+                                                                          params: { hosts: ['Example.com', 'api.example.com'] }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['hosts']).to eq(%w[example.com api.example.com])
+
+      patch "/super_admin/ai_packages/#{account.id}/pii_settings", as: :json, params: { pii_guard_enabled: true }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['pii_guard_enabled']).to be(true)
+      expect(Ai::PiiSettings.enabled?(account.id)).to be(true)
+    end
+  end
+
   describe 'rag image settings' do
     before do
       N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',

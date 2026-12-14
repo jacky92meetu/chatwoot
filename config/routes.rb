@@ -858,6 +858,22 @@ Rails.application.routes.draw do
         patch :reindex_cooldown, on: :member, action: :update_reindex_cooldown
         get :model_providers, on: :member
         patch :model_providers, on: :member, action: :update_model_providers
+        get :assistant_settings, on: :member, to: 'ai_hub_settings#assistant'
+        patch :assistant_settings, on: :member, to: 'ai_hub_settings#update_assistant'
+        get :message_settings, on: :member, to: 'ai_hub_settings#messages'
+        patch :message_settings, on: :member, to: 'ai_hub_settings#update_messages'
+        get :behavior_settings, on: :member, to: 'ai_hub_settings#behavior'
+        patch :behavior_settings, on: :member, to: 'ai_hub_settings#update_behavior'
+        get :builtin_intent_settings, on: :member, to: 'ai_hub_settings#builtin_intents'
+        patch :builtin_intent_settings, on: :member, to: 'ai_hub_settings#update_builtin_intents'
+        get :openrouter_settings, on: :member, to: 'ai_hub_settings#openrouter'
+        patch :openrouter_settings, on: :member, to: 'ai_hub_settings#update_openrouter'
+        get :spoke_allowed_hosts, on: :member, to: 'ai_hub_settings#spoke_allowed_hosts'
+        patch :spoke_allowed_hosts, on: :member, to: 'ai_hub_settings#update_spoke_allowed_hosts'
+        get :package_limit_settings, on: :member, to: 'ai_hub_settings#package_limit'
+        patch :package_limit_settings, on: :member, to: 'ai_hub_settings#update_package_limit'
+        get :pii_settings, on: :member, to: 'ai_hub_settings#pii'
+        patch :pii_settings, on: :member, to: 'ai_hub_settings#update_pii'
         get :rag_image_settings, on: :member
         patch :rag_image_settings, on: :member, action: :update_rag_image_settings
         get :rag_media_settings, on: :member

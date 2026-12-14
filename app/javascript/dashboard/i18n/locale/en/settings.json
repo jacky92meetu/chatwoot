@@ -704,6 +704,46 @@
       "ON_HINT": "On. The AI assistant answers every message and customers are never passed to a human agent, even if they ask for one or the AI cannot find an answer. Make sure your content is complete, because nobody will take over.",
       "SAVED": "AI-only setting saved."
     },
+    "ASSISTANT_SETTINGS": {
+      "TITLE": "AI assistant",
+      "DESCRIPTION": "Set the AI assistant name shown on replies and the global instructions used by the router.",
+      "SHOW_NAME": "Display name",
+      "SHOW_NAME_PLACEHOLDER": "e.g. Melorita Assistant",
+      "GLOBAL_PROMPT": "Global system prompt",
+      "RAG_RULES": "RAG answer rules",
+      "SAVE": "Save assistant settings",
+      "SAVED": "Assistant settings saved."
+    },
+    "MESSAGE_SETTINGS": {
+      "TITLE": "Router messages",
+      "DESCRIPTION": "Fixed fallback messages used by the AI router for greetings, handoff, fallback and limits.",
+      "INTENT": "AI instruction",
+      "FALLBACK": "Fixed reply",
+      "ACTIVE": "Active",
+      "SAVE": "Save messages",
+      "SAVED": "Router messages saved."
+    },
+    "BEHAVIOR_SETTINGS": {
+      "TITLE": "AI behaviour",
+      "DESCRIPTION": "Limits and handoff behaviour for AI replies.",
+      "MAX_CHARS": "Max answer characters",
+      "MAX_TOKENS": "Max answer tokens",
+      "SHOW_DISCLAIMER": "Show AI disclaimer",
+      "CONFIRM_HANDOFF": "Ask before handing off to a human",
+      "HANDOFF_ONLINE": "Allow handoff when an agent is online",
+      "SAVE": "Save behaviour settings",
+      "SAVED": "Behaviour settings saved."
+    },
+    "BUILTIN_INTENTS": {
+      "TITLE": "Built-in router intents",
+      "DESCRIPTION": "Keywords and descriptions for the built-in greeting, handoff and general-chat intents.",
+      "DESCRIPTION_LABEL": "Description",
+      "KEYWORDS": "Keywords (one per line)",
+      "DIRECT_MESSAGE": "Direct reply key",
+      "ACTIVE": "Active",
+      "SAVE": "Save built-in intents",
+      "SAVED": "Built-in intents saved."
+    },
     "INTENTS": {
       "TITLE": "AI Keyword Rules",
       "DESCRIPTION": "When a customer message contains one of your keywords, the AI uses this rule right away. Add a reply to answer with fixed text for free, or leave it empty to only guide the AI.",

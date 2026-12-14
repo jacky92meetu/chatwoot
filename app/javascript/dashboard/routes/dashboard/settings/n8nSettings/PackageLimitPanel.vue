@@ -5,7 +5,7 @@ import { useAlert } from 'dashboard/composables';
 import { useEmitter } from 'dashboard/composables/emitter';
 import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
 import {
-  n8nHubConfigsAPI,
+  n8nPackageLimitSettingsAPI,
   aiCreditsAPI,
   aiQuotaAPI,
 } from 'dashboard/api/n8nSettings';
@@ -13,7 +13,6 @@ import { AI_USAGE_CHANGED } from './usageEvents';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const { t } = useI18n();
-const SETTING = 'package_limit';
 const LIMIT_KEYS = [
   'spokes',
   'spoke_imports',
@@ -22,7 +21,7 @@ const LIMIT_KEYS = [
   'rag_reindex_tokens_per_credit',
 ];
 const form = reactive({ ai_quota_mode: 'cycle', credit_expiry_days: '' });
-const rows = ref([]);
+const values = ref({});
 const quota = ref({});
 const topUpAmount = ref('');
 const topUpExpiryDays = ref('');
@@ -42,13 +41,8 @@ const effectiveTokensPerCredit = computed(() => {
 });
 const formatTokens = value =>
   value === '' ? '' : Number(value).toLocaleString();
-const findRow = () =>
-  rows.value.find(row => row.name === SETTING && row.config_type === 'setting');
-const settingValues = () => {
-  const row = findRow();
-  const config = row?.value ?? row?.default_value;
-  return config?.value && typeof config.value === 'object' ? config.value : {};
-};
+const settingValues = () =>
+  values.value && typeof values.value === 'object' ? values.value : {};
 
 const loadQuota = async () => {
   try {
@@ -62,27 +56,27 @@ const loadQuota = async () => {
 const load = async () => {
   isLoading.value = true;
   try {
-    const { data } = await n8nHubConfigsAPI.get();
-    rows.value = data || [];
-    const values = settingValues();
+    const { data } = await n8nPackageLimitSettingsAPI.getSettings();
+    values.value = data?.values || {};
+    const current = settingValues();
     LIMIT_KEYS.forEach(key => {
       const keepZero =
-        key === 'rag_reindex_tokens_per_credit' && values[key] === 0;
+        key === 'rag_reindex_tokens_per_credit' && current[key] === 0;
       form[key] =
-        (values[key] === 0 && !keepZero) || values[key] == null
+        (current[key] === 0 && !keepZero) || current[key] == null
           ? ''
-          : values[key];
+          : current[key];
     });
     form.ai_replies_month =
-      Number(values.ai_replies_month) > 0 ? values.ai_replies_month : '';
-    form.ai_quota_mode = values.ai_quota_mode || 'cycle';
-    form.credit_expiry_days = values.credit_expiry_days || '';
+      Number(current.ai_replies_month) > 0 ? current.ai_replies_month : '';
+    form.ai_quota_mode = current.ai_quota_mode || 'cycle';
+    form.credit_expiry_days = current.credit_expiry_days || '';
     await loadQuota();
     if (setCreditsTarget.value === '') {
       setCreditsTarget.value = String(quota.value.remaining ?? 0);
     }
   } catch {
-    rows.value = [];
+    values.value = {};
   } finally {
     isLoading.value = false;
   }
@@ -115,18 +109,10 @@ const buildValues = () => {
 const save = async () => {
   isSaving.value = true;
   try {
-    const config = { name: SETTING, type: 'setting', value: buildValues() };
-    const body = {
-      name: SETTING,
-      config_type: 'setting',
-      description: 'Per-account package limits. 0 or blank means unlimited.',
-      value: config,
-      default_value: config,
-      is_active: true,
-    };
-    const row = findRow();
-    if (row) await n8nHubConfigsAPI.update(row.id, { n8n_hub_config: body });
-    else await n8nHubConfigsAPI.create({ n8n_hub_config: body });
+    const { data } = await n8nPackageLimitSettingsAPI.updateSettings({
+      values: buildValues(),
+    });
+    values.value = data?.values || values.value;
     await load();
     useAlert(t('N8N_SETTINGS.LIMITS.SAVED'));
   } catch (error) {

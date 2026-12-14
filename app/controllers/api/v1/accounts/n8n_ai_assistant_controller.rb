@@ -9,7 +9,8 @@ class Api::V1::Accounts::N8nAiAssistantController < Api::V1::Accounts::BaseContr
     render json: Ai::AssistantSettings.update!(
       Current.account.id,
       show_name: params[:show_name],
-      global_system_prompt: params[:global_system_prompt]
+      global_system_prompt: params[:global_system_prompt],
+      rag_answer_rules: params.key?(:rag_answer_rules) ? params[:rag_answer_rules] : nil
     )
   rescue Ai::AssistantSettings::InvalidError => e
     render json: { error: e.message }, status: :unprocessable_entity

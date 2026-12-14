@@ -11,7 +11,9 @@ import SectionLayout from './SectionLayout.vue';
 const { t } = useI18n();
 const showName = ref('');
 const globalPrompt = ref('');
+const ragRules = ref('');
 const defaultPrompt = ref('');
+const defaultRagRules = ref('');
 const isLoading = ref(false);
 const isSaving = ref(false);
 
@@ -21,7 +23,9 @@ const load = async () => {
     const { data } = await n8nAiAssistantAPI.getSettings();
     showName.value = data.show_name || '';
     globalPrompt.value = data.global_system_prompt || '';
+    ragRules.value = data.rag_answer_rules || '';
     defaultPrompt.value = data.default_prompt || '';
+    defaultRagRules.value = data.default_rag_answer_rules || '';
   } catch {
     useAlert(t('GENERAL_SETTINGS.FORM.AI_ASSISTANT.LOAD_ERROR'));
   } finally {
@@ -35,9 +39,11 @@ const save = async () => {
     const { data } = await n8nAiAssistantAPI.updateSettings({
       show_name: showName.value,
       global_system_prompt: globalPrompt.value,
+      rag_answer_rules: ragRules.value,
     });
     showName.value = data.show_name || '';
     globalPrompt.value = data.global_system_prompt || '';
+    ragRules.value = data.rag_answer_rules || '';
     useAlert(t('GENERAL_SETTINGS.FORM.AI_ASSISTANT.SUCCESS'));
   } catch (error) {
     useAlert(
@@ -75,6 +81,15 @@ onMounted(load);
         <TextArea
           v-model="globalPrompt"
           :placeholder="defaultPrompt"
+          :max-length="8000"
+          class="w-full"
+        />
+      </label>
+      <label class="flex flex-col gap-1 text-sm">
+        {{ t('GENERAL_SETTINGS.FORM.AI_ASSISTANT.RAG_RULES') }}
+        <TextArea
+          v-model="ragRules"
+          :placeholder="defaultRagRules"
           :max-length="8000"
           class="w-full"
         />

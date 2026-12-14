@@ -42,6 +42,7 @@ import PlaygroundLimitPanel from './PlaygroundLimitPanel.vue';
 import PiiGuardPanel from './PiiGuardPanel.vue';
 import AiOnlyModePanel from './AiOnlyModePanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
+import AiHubPanels from './AiHubPanels.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
 import BulkActionBar from './BulkActionBar.vue';
 import { useAiSettingsUpdates } from './useAiSettingsUpdates';
@@ -213,6 +214,11 @@ const fetchUploadLimits = async () => {
 };
 
 const fetchRecords = async ({ silent = false } = {}) => {
+  if (isHubConfigs.value) {
+    records.value = [];
+    isLoading.value = false;
+    return;
+  }
   if (!silent) isLoading.value = true;
   try {
     const response = await resourceConfig.value.api.get();
@@ -489,7 +495,9 @@ onMounted(() => {
 </script>
 
 <template>
+  <AiHubPanels v-if="isHubConfigs" />
   <SettingsLayout
+    v-else
     :is-loading="isLoading"
     :loading-message="t('N8N_SETTINGS.LOADING')"
     :no-records-found="!isLoading && !records.length"

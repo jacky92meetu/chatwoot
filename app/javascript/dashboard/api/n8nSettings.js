@@ -81,6 +81,21 @@ class N8nSettingsAPI extends ApiClient {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/gap_feature`;
     }
 
+    if (
+      [
+        'assistant_settings',
+        'message_settings',
+        'behavior_settings',
+        'builtin_intent_settings',
+        'openrouter_settings',
+        'spoke_allowed_hosts',
+        'package_limit_settings',
+        'pii_settings',
+      ].includes(this.resource)
+    ) {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/${this.resource}`;
+    }
+
     return super.url;
   }
 }
@@ -282,5 +297,25 @@ export const n8nPlaygroundLimitAPI = new N8nGapFeatureAPI('playground_limit');
 export const n8nReindexCooldownAPI = new N8nGapFeatureAPI('reindex_cooldown');
 export const n8nReindexScheduleAPI = new N8nGapFeatureAPI('reindex_schedule');
 export const n8nGapFeatureAPI = new N8nGapFeatureAPI('gap_feature');
+export const n8nAssistantSettingsAPI = new N8nGapFeatureAPI(
+  'assistant_settings'
+);
+export const n8nMessageSettingsAPI = new N8nGapFeatureAPI('message_settings');
+export const n8nBehaviorSettingsAPI = new N8nGapFeatureAPI(
+  'behavior_settings'
+);
+export const n8nBuiltinIntentSettingsAPI = new N8nGapFeatureAPI(
+  'builtin_intent_settings'
+);
+export const n8nOpenRouterSettingsAPI = new N8nGapFeatureAPI(
+  'openrouter_settings'
+);
+export const n8nSpokeAllowedHostsSettingsAPI = new N8nGapFeatureAPI(
+  'spoke_allowed_hosts'
+);
+export const n8nPackageLimitSettingsAPI = new N8nGapFeatureAPI(
+  'package_limit_settings'
+);
+export const n8nPiiSettingsAPI = new N8nGapFeatureAPI('pii_settings');
 export const n8nAiPrivacyAPI = new N8nAiPrivacyAPI('n8n_ai_privacy');
 export const n8nAiIntentRulesAPI = new N8nSettingsAPI('n8n_ai_intent_rules');

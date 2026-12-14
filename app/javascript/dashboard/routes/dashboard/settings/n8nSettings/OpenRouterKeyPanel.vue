@@ -4,92 +4,48 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Input from 'dashboard/components-next/input/Input.vue';
-import { n8nHubConfigsAPI } from 'dashboard/api/n8nSettings';
+import { n8nOpenRouterSettingsAPI } from 'dashboard/api/n8nSettings';
 
 const emit = defineEmits(['saved']);
 const { t } = useI18n();
 
-const KEY_NAME = 'openrouterApiKey';
-const URL_NAME = 'openrouterBaseUrl';
-
 const apiKey = ref('');
 const baseUrl = ref('');
-const rows = ref([]);
+const configured = ref(false);
 const isLoading = ref(false);
 const isSaving = ref(false);
 
-const findRow = name =>
-  rows.value.find(row => row.config_type === 'setting' && row.name === name) ||
-  null;
-
-const settingValue = row => {
-  const config = row?.value ?? row?.default_value;
-  return config && typeof config === 'object' ? (config.value ?? '') : '';
-};
+const apiError = error =>
+  error?.response?.data?.error ||
+  error?.response?.data?.message ||
+  t('N8N_SETTINGS.API.ERROR');
 
 const load = async () => {
   isLoading.value = true;
   try {
-    const response = await n8nHubConfigsAPI.get();
-    rows.value = response.data || [];
-    baseUrl.value = settingValue(findRow(URL_NAME));
+    const { data } = await n8nOpenRouterSettingsAPI.getSettings();
+    configured.value = !!data.api_key_configured;
+    baseUrl.value = data.base_url || '';
   } catch (error) {
-    useAlert(
-      error?.response?.data?.error ||
-        error?.response?.data?.message ||
-        t('N8N_SETTINGS.API.ERROR')
-    );
+    useAlert(apiError(error));
   } finally {
     isLoading.value = false;
-  }
-};
-
-const upsert = async (name, description, value) => {
-  const existing = findRow(name);
-  const config = { name, type: 'setting', value };
-  const body = {
-    name,
-    config_type: 'setting',
-    description,
-    value: config,
-    default_value: config,
-    is_active: true,
-  };
-
-  if (existing) {
-    await n8nHubConfigsAPI.update(existing.id, { n8n_hub_config: body });
-  } else {
-    await n8nHubConfigsAPI.create({ n8n_hub_config: body });
   }
 };
 
 const save = async () => {
   isSaving.value = true;
   try {
-    if (apiKey.value.trim()) {
-      await upsert(
-        KEY_NAME,
-        'Per-account OpenRouter API key (BYOK)',
-        apiKey.value.trim()
-      );
-    }
-    if (baseUrl.value.trim()) {
-      await upsert(
-        URL_NAME,
-        'Per-account OpenRouter base URL',
-        baseUrl.value.trim()
-      );
-    }
+    await n8nOpenRouterSettingsAPI.updateSettings({
+      api_key: apiKey.value.trim(),
+      base_url: baseUrl.value.trim(),
+    });
     apiKey.value = '';
     await load();
     useAlert(t('N8N_SETTINGS.OPENROUTER.SAVED'));
     emit('saved');
   } catch (error) {
-    useAlert(
-      error?.response?.data?.error ||
-        error?.response?.data?.message ||
-        t('N8N_SETTINGS.API.ERROR')
-    );
+    useAlert(apiError(error));
   } finally {
     isSaving.value = false;
   }
@@ -98,25 +54,14 @@ const save = async () => {
 const clear = async () => {
   isSaving.value = true;
   try {
-    const keyRow = findRow(KEY_NAME);
-    const urlRow = findRow(URL_NAME);
-    if (keyRow) {
-      await upsert(KEY_NAME, 'Per-account OpenRouter API key (BYOK)', '');
-    }
-    if (urlRow) {
-      await upsert(URL_NAME, 'Per-account OpenRouter base URL', '');
-    }
+    await n8nOpenRouterSettingsAPI.updateSettings({ clear: true });
     apiKey.value = '';
     baseUrl.value = '';
     await load();
     useAlert(t('N8N_SETTINGS.OPENROUTER.CLEARED'));
     emit('saved');
   } catch (error) {
-    useAlert(
-      error?.response?.data?.error ||
-        error?.response?.data?.message ||
-        t('N8N_SETTINGS.API.ERROR')
-    );
+    useAlert(apiError(error));
   } finally {
     isSaving.value = false;
   }
@@ -141,7 +86,7 @@ onMounted(load);
       </div>
       <span class="text-xs text-n-slate-11">
         {{
-          settingValue(findRow(KEY_NAME))
+          configured
             ? t('N8N_SETTINGS.OPENROUTER.CONFIGURED')
             : t('N8N_SETTINGS.OPENROUTER.SERVER_DEFAULT')
         }}
@@ -154,7 +99,7 @@ onMounted(load);
         type="password"
         :label="t('N8N_SETTINGS.OPENROUTER.API_KEY')"
         :placeholder="
-          findRow(KEY_NAME)
+          configured
             ? t('N8N_SETTINGS.OPENROUTER.PLACEHOLDER')
             : 'sk-or-v1-...'
         "
@@ -180,7 +125,7 @@ onMounted(load);
         size="sm"
         :label="t('N8N_SETTINGS.OPENROUTER.CLEAR')"
         :is-loading="isSaving"
-        :disabled="isSaving || (!findRow(KEY_NAME) && !findRow(URL_NAME))"
+        :disabled="isSaving || (!configured && !baseUrl.trim())"
         @click="clear"
       />
       <Button

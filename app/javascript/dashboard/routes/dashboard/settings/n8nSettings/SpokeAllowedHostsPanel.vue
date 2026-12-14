@@ -2,29 +2,16 @@
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
-import { n8nHubConfigsAPI } from 'dashboard/api/n8nSettings';
+import { n8nSpokeAllowedHostsSettingsAPI } from 'dashboard/api/n8nSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const emit = defineEmits(['saved']);
-const SETTING = 'spokeAllowedHosts';
 const { t } = useI18n();
 
-const rows = ref([]);
 const hostsText = ref('');
 const invalidMessage = ref('');
 const isLoading = ref(false);
 const isSaving = ref(false);
-
-const findRow = () =>
-  rows.value.find(row => row.name === SETTING && row.config_type === 'setting');
-
-const readHosts = row => {
-  const config = row?.value ?? row?.default_value;
-  const value = config?.value;
-  if (Array.isArray(value)) return value;
-  if (typeof value === 'string') return value.split(',');
-  return [];
-};
 
 const normalizeHost = value => {
   let host = String(value || '')
@@ -69,9 +56,8 @@ const hostCount = computed(() => parseHosts(hostsText.value).hosts.length);
 const load = async () => {
   isLoading.value = true;
   try {
-    const { data } = await n8nHubConfigsAPI.get();
-    rows.value = data || [];
-    hostsText.value = readHosts(findRow()).join('\n');
+    const { data } = await n8nSpokeAllowedHostsSettingsAPI.getSettings();
+    hostsText.value = (data.hosts || []).join('\n');
   } catch (error) {
     useAlert(
       error?.response?.data?.error ||
@@ -90,25 +76,11 @@ const save = async () => {
   if (invalid.length) return;
 
   isSaving.value = true;
-  const setting = { name: SETTING, type: 'setting', value: hosts };
-  const body = {
-    name: SETTING,
-    config_type: 'setting',
-    description:
-      'Trusted hostnames allowed by API spokes. Allowlisted hosts bypass the private-network SSRF check.',
-    value: setting,
-    default_value: setting,
-    is_active: true,
-  };
-
   try {
-    const row = findRow();
-    if (row) {
-      await n8nHubConfigsAPI.update(row.id, { n8n_hub_config: body });
-    } else {
-      await n8nHubConfigsAPI.create({ n8n_hub_config: body });
-    }
-    await load();
+    const { data } = await n8nSpokeAllowedHostsSettingsAPI.updateSettings({
+      hosts,
+    });
+    hostsText.value = (data.hosts || []).join('\n');
     emit('saved');
     useAlert(t('N8N_SETTINGS.SPOKE_ALLOWED_HOSTS.SAVED'));
   } catch (error) {
