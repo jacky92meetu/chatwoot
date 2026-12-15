@@ -16,6 +16,7 @@ import AiOnlyModePanel from './AiOnlyModePanel.vue';
 import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
 import PiiSettingsPanel from './PiiSettingsPanel.vue';
 import RateLimitSettingsPanel from './RateLimitSettingsPanel.vue';
+import DebugSettingsPanel from './DebugSettingsPanel.vue';
 </script>
 
 <template>
@@ -37,5 +38,6 @@ import RateLimitSettingsPanel from './RateLimitSettingsPanel.vue';
     <PlaygroundLimitPanel />
     <GapFeaturePanel />
     <AiOnlyModePanel />
+    <DebugSettingsPanel />
   </div>
 </template>

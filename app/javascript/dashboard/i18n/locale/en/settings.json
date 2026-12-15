@@ -704,6 +704,12 @@
       "ON_HINT": "On. The AI assistant answers every message and customers are never passed to a human agent, even if they ask for one or the AI cannot find an answer. Make sure your content is complete, because nobody will take over.",
       "SAVED": "AI-only setting saved."
     },
+    "DEBUG_SETTINGS": {
+      "TITLE": "Debug logging",
+      "OFF_HINT": "Off. AI model calls are logged without verbose request and response details.",
+      "ON_HINT": "On. AI model calls include verbose debug details for troubleshooting. May log customer message content; turn off after debugging.",
+      "SAVED": "Debug logging setting saved."
+    },
     "ASSISTANT_SETTINGS": {
       "TITLE": "AI assistant",
       "DESCRIPTION": "Set the AI assistant name shown on replies and the global instructions used by the router.",

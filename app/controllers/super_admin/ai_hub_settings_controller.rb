@@ -84,6 +84,14 @@ class SuperAdmin::AiHubSettingsController < SuperAdmin::ApplicationController
     render json: Ai::RateLimitSettings.update!(@account.id, params[:rate_limit] || {})
   end
 
+  def debug
+    render json: Ai::DebugSettings.payload(@account.id)
+  end
+
+  def update_debug
+    render json: Ai::DebugSettings.update!(@account.id, enabled: params[:is_debug])
+  end
+
   rescue_from Ai::AssistantSettings::InvalidError, Ai::MessageSettings::InvalidError,
               Ai::BehaviorSettings::InvalidError, Ai::BuiltinIntentSettings::InvalidError,
               Ai::SpokeAllowedHostsSettings::InvalidError, Ai::PackageLimitSettings::InvalidError,

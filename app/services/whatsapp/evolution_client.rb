@@ -96,6 +96,11 @@ class Whatsapp::EvolutionClient
     request(Net::HTTP::Get, path)
   end
 
+  def send_presence(instance_name, number, presence:, delay: 0)
+    path = "/chat/sendPresence/#{ERB::Util.url_encode(instance_name)}"
+    request(Net::HTTP::Post, path, { number: number, presence: presence, delay: delay })
+  end
+
   private
 
   def extract_phone_number(instance)

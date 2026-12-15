@@ -29,6 +29,7 @@ import {
   n8nPackageLimitSettingsAPI,
   n8nPiiSettingsAPI,
   n8nRateLimitSettingsAPI,
+  n8nDebugSettingsAPI,
 } from 'dashboard/api/n8nSettings';
 
 const props = defineProps({
@@ -58,9 +59,7 @@ n8nPlaygroundLimitAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nAssistantSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nMessageSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nBehaviorSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nBuiltinIntentSettingsAPI.setSuperAdminAccount(
-  props.componentData.accountId
-);
+n8nBuiltinIntentSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nOpenRouterSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nSpokeAllowedHostsSettingsAPI.setSuperAdminAccount(
   props.componentData.accountId
@@ -68,6 +67,7 @@ n8nSpokeAllowedHostsSettingsAPI.setSuperAdminAccount(
 n8nPackageLimitSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nPiiSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nRateLimitSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nDebugSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 
 onBeforeUnmount(() => {
   n8nHubConfigsAPI.setSuperAdminAccount(null);
@@ -96,6 +96,7 @@ onBeforeUnmount(() => {
   n8nPackageLimitSettingsAPI.setSuperAdminAccount(null);
   n8nPiiSettingsAPI.setSuperAdminAccount(null);
   n8nRateLimitSettingsAPI.setSuperAdminAccount(null);
+  n8nDebugSettingsAPI.setSuperAdminAccount(null);
 });
 </script>
 

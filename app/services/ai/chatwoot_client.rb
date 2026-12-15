@@ -25,6 +25,12 @@ class Ai::ChatwootClient
          { status: status })
   end
 
+  def toggle_typing_status(account_id, conversation_id, typing_status, is_private: false)
+    post_with_timeout("/api/v1/accounts/#{account_id}/conversations/#{conversation_id}/toggle_typing_status", @bot_token,
+                      { typing_status: typing_status, is_private: is_private },
+                      open_timeout: 2, read_timeout: 3)
+  end
+
   def set_custom_attributes(account_id, conversation_id, attributes)
     post("/api/v1/accounts/#{account_id}/conversations/#{conversation_id}/custom_attributes", @bot_token,
          { custom_attributes: attributes })
@@ -37,11 +43,15 @@ class Ai::ChatwootClient
   private
 
   def post(path, token, body)
+    post_with_timeout(path, token, body)
+  end
+
+  def post_with_timeout(path, token, body, open_timeout: 3, read_timeout: 30)
     uri = URI.parse("#{@base_url}#{path}")
     http = Net::HTTP.new(uri.host, uri.port)
     http.use_ssl = uri.scheme == 'https'
-    http.open_timeout = 3
-    http.read_timeout = 30
+    http.open_timeout = open_timeout
+    http.read_timeout = read_timeout
     request = Net::HTTP::Post.new(uri.request_uri, headers(token))
     request.body = body.to_json
     http.request(request)

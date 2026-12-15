@@ -225,16 +225,24 @@ module Ai
                    else
                      "\nThere are no API tools; set spoke to \"none\"."
                    end
+      system_content = "#{classifier_prefix}Classify the customer message and optionally select one API tool.\nIntents:\n#{@intent_list}#{tool_rules}\nReply with ONLY JSON: {\"intent\":\"<intent name>\",\"spoke\":\"<tool name or none>\"}"
       body = @intent_llm_body.merge(
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system',
-            content: "#{classifier_prefix}Classify the customer message and optionally select one API tool.\nIntents:\n#{@intent_list}#{tool_rules}\nReply with ONLY JSON: {\"intent\":\"<intent name>\",\"spoke\":\"<tool name or none>\"}" },
+          { role: 'system', content: system_content },
           { role: 'user', content: @question }
         ]
       )
       @intent_llm_body = body
+      log_intent_prompt_debug(global_instr, system_content) if settings['is_debug'] == true
       llm('intent').chat(body).dig('choices', 0, 'message', 'content').to_s
+    end
+
+    def log_intent_prompt_debug(global_instr, system_content)
+      Rails.logger.info(
+        "[Ai::HubRouter][debug] account=#{@account_id} conv=#{@conversation_id} " \
+        "intent_global_system_prompt=#{global_instr.inspect} intent_system_prompt=#{system_content.inspect}"
+      )
     end
 
     # Tools offered to the LLM: only the ranked candidates when spoke routing is on, otherwise every active tool.

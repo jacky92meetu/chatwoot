@@ -601,6 +601,20 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       expect(response.parsed_body['rate_limit']).to include('enabled' => true, 'requests_per_minute' => 60,
                                                             'max_concurrent' => 4)
     end
+
+    it 'reads and updates debug logging' do
+      N8nHubConfig.create!(account: account, config_type: 'setting', name: 'is_debug',
+                           default_value: { 'name' => 'is_debug', 'type' => 'setting', 'value' => false })
+
+      get "/super_admin/ai_packages/#{account.id}/debug_settings", as: :json
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include('is_debug' => false)
+
+      patch "/super_admin/ai_packages/#{account.id}/debug_settings", as: :json, params: { is_debug: true }
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body).to include('is_debug' => true)
+      expect(Ai::DebugSettings.enabled?(account.id)).to be(true)
+    end
   end
 
   describe 'rag image settings' do

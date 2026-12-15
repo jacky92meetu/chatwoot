@@ -247,6 +247,49 @@ RSpec.describe Ai::HubRouter do
     end
   end
 
+  describe '#ask_intent_llm debug logging' do
+    let(:llm_client) do
+      instance_double(Ai::OpenRouter, chat: { 'choices' => [{ 'message' => { 'content' => '{"intent":"general","spoke":"none"}' } }] })
+    end
+    let(:intent_router) do
+      described_class.new(account_id: 1, conversation_id: 2, inbox_id: 3, question: 'hello').tap do |instance|
+        instance.instance_variable_set(:@cfg, {
+                                         settings: { 'is_debug' => true },
+                                         instructions: { 'global_system_prompt' => 'Always answer politely.' },
+                                         spoke_configs: {}
+                                       })
+        instance.instance_variable_set(:@intent_llm_body, { models: ['vendor/model'] })
+        instance.instance_variable_set(:@intent_list, "- general: General questions\n")
+        allow(instance).to receive(:spoke_limits).and_return(Ai::SpokeLimits::DEFAULTS)
+        allow(instance).to receive(:llm).with('intent').and_return(llm_client)
+      end
+    end
+
+    before do
+      allow(Rails.logger).to receive(:info)
+    end
+
+    it 'logs the global instruction and final intent system prompt when debug is enabled' do
+      intent_router.send(:ask_intent_llm)
+
+      expect(Rails.logger).to have_received(:info).with(
+        a_string_including(
+          '[Ai::HubRouter][debug]',
+          'intent_global_system_prompt="Always answer politely."',
+          'intent_system_prompt="Always answer politely.\\n\\nClassify the customer message'
+        )
+      )
+    end
+
+    it 'does not log the intent prompts when debug is disabled' do
+      intent_router.instance_variable_set(:@cfg, intent_router.instance_variable_get(:@cfg).merge(settings: {}))
+
+      intent_router.send(:ask_intent_llm)
+
+      expect(Rails.logger).not_to have_received(:info)
+    end
+  end
+
   describe '#retrieve_context' do
     let(:account) { create(:account) }
     let(:site) { 'file://guide#page=1' }

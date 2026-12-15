@@ -92,6 +92,7 @@ class N8nSettingsAPI extends ApiClient {
         'package_limit_settings',
         'pii_settings',
         'rate_limit_settings',
+        'debug_settings',
       ].includes(this.resource)
     ) {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/${this.resource}`;
@@ -302,9 +303,7 @@ export const n8nAssistantSettingsAPI = new N8nGapFeatureAPI(
   'assistant_settings'
 );
 export const n8nMessageSettingsAPI = new N8nGapFeatureAPI('message_settings');
-export const n8nBehaviorSettingsAPI = new N8nGapFeatureAPI(
-  'behavior_settings'
-);
+export const n8nBehaviorSettingsAPI = new N8nGapFeatureAPI('behavior_settings');
 export const n8nBuiltinIntentSettingsAPI = new N8nGapFeatureAPI(
   'builtin_intent_settings'
 );
@@ -321,5 +320,6 @@ export const n8nPiiSettingsAPI = new N8nGapFeatureAPI('pii_settings');
 export const n8nRateLimitSettingsAPI = new N8nGapFeatureAPI(
   'rate_limit_settings'
 );
+export const n8nDebugSettingsAPI = new N8nGapFeatureAPI('debug_settings');
 export const n8nAiPrivacyAPI = new N8nAiPrivacyAPI('n8n_ai_privacy');
 export const n8nAiIntentRulesAPI = new N8nSettingsAPI('n8n_ai_intent_rules');
