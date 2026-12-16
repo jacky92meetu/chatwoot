@@ -54,7 +54,9 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
   def submitted_settings
     submitted = params.fetch(:settings, {}).to_unsafe_h
     Ai::PackageSettings.fields.to_h do |key, field|
-      value = Ai::PackageSettings.cast(field, submitted.fetch(key, @package.values[key]))
+      raw = submitted.fetch(key, @package.values[key])
+      raw = Ai::PackageSettings.from_display(field, raw) if submitted.key?(key)
+      value = Ai::PackageSettings.cast(field, raw)
       value = field.default if field.options && field.options.exclude?(value)
       value = @package.values[key] if field.type == :secret && value.blank?
       [key, value]

@@ -577,7 +577,7 @@
       "VIDEO_ENABLED": "Read video during re-indexing",
       "AUDIO_ENABLED": "Read audio during re-indexing",
       "MAX_PER_PAGE": "Max media per page",
-      "MAX_BYTES": "Max media bytes",
+      "MAX_BYTES": "Max media size (KB)",
       "PROMPT": "Media transcription prompt"
     },
     "RAG_IMAGE": {
@@ -587,8 +587,8 @@
       "MODE": "Mode",
       "INCLUDE_ALT": "Prefer alt text / captions",
       "MAX_IMAGES": "Max images / page",
-      "MAX_BYTES": "Max image bytes",
-      "MIN_BYTES": "Min image bytes",
+      "MAX_BYTES": "Max image size (KB)",
+      "MIN_BYTES": "Min image size (KB)",
       "PROMPT": "Vision prompt",
       "SAVE": "Save image settings",
       "SAVED": "Image settings saved."

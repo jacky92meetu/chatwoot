@@ -2,7 +2,7 @@
 # hub settings (and validating services) the per-account AI pages use.
 module Ai
   class PackageSettings
-    Field = Struct.new(:key, :group, :label, :type, :default, :reader, :writer, :unmanaged_blank, :options, keyword_init: true)
+    Field = Struct.new(:key, :group, :label, :type, :default, :reader, :writer, :unmanaged_blank, :options, :unit, keyword_init: true)
 
     LIMIT_SETTING = 'package_limit'.freeze
     PROVIDERS = Ai::ModelProviders::PROVIDERS
@@ -66,7 +66,23 @@ module Ai
 
       # Never shows an API key; only whether one is set.
       def display(field, value)
-        field.type == :secret ? ('(key set)' if value.present?) : value
+        return '(key set)' if field.type == :secret && value.present?
+        return "#{to_display(field, value)} #{field.unit}" if field.unit.present?
+
+        value
+      end
+
+      def to_display(field, value)
+        return value unless field.unit == 'KB'
+
+        kb = value.to_f / 1024
+        kb == kb.to_i ? kb.to_i : kb.round(3)
+      end
+
+      def from_display(field, value)
+        return value unless field.unit == 'KB'
+
+        (value.to_f * 1024).round
       end
 
       def cast(field, value)
@@ -175,8 +191,8 @@ module Ai
           image_field('image_mode', 'Image: mode', :select, 'vision', 'mode', options: Ai::RagImageSettings::MODES),
           image_field('image_include_alt_text', 'Image: prefer alt text / captions', :bool, true, 'include_alt_text'),
           image_field('image_max_images_per_page', 'Image: max images per page', :int, 5, 'max_images_per_page'),
-          image_field('image_max_image_bytes', 'Image: max image bytes', :int, 5_242_880, 'max_image_bytes'),
-          image_field('image_min_image_bytes', 'Image: min image bytes', :int, 2_048, 'min_image_bytes'),
+          image_field('image_max_image_bytes', 'Image: max image size (KB)', :int, 5_242_880, 'max_image_bytes', unit: 'KB'),
+          image_field('image_min_image_bytes', 'Image: min image size (KB)', :int, 2_048, 'min_image_bytes', unit: 'KB'),
           image_field('image_prompt', 'Image: vision prompt', :string, Ai::RagImageSettings::DEFAULT_PROMPT, 'prompt')
         ]
       end
@@ -192,9 +208,9 @@ module Ai
           field('media_max_media_per_page', RAG_GROUP, 'Media: max per page', :int, 3,
                 reader: ->(id) { Ai::RagMediaSettings.settings_for(id)['max_media_per_page'] },
                 writer: ->(id, v) { Ai::RagMediaSettings.update!(id, 'max_media_per_page' => v) }),
-          field('media_max_media_bytes', RAG_GROUP, 'Media: max bytes', :int, 26_214_400,
+          field('media_max_media_bytes', RAG_GROUP, 'Media: max size (KB)', :int, 26_214_400,
                 reader: ->(id) { Ai::RagMediaSettings.settings_for(id)['max_media_bytes'] },
-                writer: ->(id, v) { Ai::RagMediaSettings.update!(id, 'max_media_bytes' => v) }),
+                writer: ->(id, v) { Ai::RagMediaSettings.update!(id, 'max_media_bytes' => v) }, unit: 'KB'),
           field('media_prompt', RAG_GROUP, 'Media: transcription prompt', :string, Ai::RagMediaSettings::DEFAULT_PROMPT,
                 reader: ->(id) { Ai::RagMediaSettings.settings_for(id)['prompt'] },
                 writer: ->(id, v) { Ai::RagMediaSettings.update!(id, 'prompt' => v) })
@@ -203,12 +219,12 @@ module Ai
 
       def rag_upload_fields
         [
-          field('rag_upload.max_file_bytes', RAG_GROUP, 'Upload: max local file bytes', :int, 10.megabytes,
+          field('rag_upload.max_file_bytes', RAG_GROUP, 'Upload: max local file size (KB)', :int, 10.megabytes,
                 reader: ->(id) { Ai::RagUploadSettings.settings_for(id)['max_file_bytes'] },
-                writer: ->(id, v) { Ai::RagUploadSettings.update!(id, 'max_file_bytes' => v) }),
-          field('rag_upload.max_text_bytes', RAG_GROUP, 'Upload: max extracted text bytes', :int, 2.megabytes,
+                writer: ->(id, v) { Ai::RagUploadSettings.update!(id, 'max_file_bytes' => v) }, unit: 'KB'),
+          field('rag_upload.max_text_bytes', RAG_GROUP, 'Upload: max extracted text size (KB)', :int, 2.megabytes,
                 reader: ->(id) { Ai::RagUploadSettings.settings_for(id)['max_text_bytes'] },
-                writer: ->(id, v) { Ai::RagUploadSettings.update!(id, 'max_text_bytes' => v) })
+                writer: ->(id, v) { Ai::RagUploadSettings.update!(id, 'max_text_bytes' => v) }, unit: 'KB')
         ]
       end
 

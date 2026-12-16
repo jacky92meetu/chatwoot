@@ -16,11 +16,15 @@ import { AI_USAGE_CHANGED } from './usageEvents';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const { t } = useI18n();
+const KILOBYTE = 1024;
 const MEGABYTE = 1048576;
 
 const image = ref({});
 const modes = ref([]);
 const media = ref({});
+const maxImageKb = ref(0);
+const minImageKb = ref(0);
+const maxMediaKb = ref(0);
 const uploadLimits = ref({});
 const fileMb = ref(10);
 const textMb = ref(2);
@@ -38,6 +42,19 @@ const dailySeconds = computed(() => daily.value.seconds_until_available || 0);
 
 const apiError = error =>
   error?.response?.data?.error || t('N8N_SETTINGS.API.ERROR');
+const bytesToKb = bytes => Number(bytes || 0) / KILOBYTE;
+const kbToBytes = kb => Math.round(Number(kb || 0) * KILOBYTE);
+
+const applyImage = data => {
+  image.value = data;
+  maxImageKb.value = bytesToKb(data.max_image_bytes);
+  minImageKb.value = bytesToKb(data.min_image_bytes);
+};
+
+const applyMedia = data => {
+  media.value = data;
+  maxMediaKb.value = bytesToKb(data.max_media_bytes);
+};
 
 const applyUpload = data => {
   const localUpload = data.local_upload || {};
@@ -72,9 +89,9 @@ const load = async ({ usageOnly = false } = {}) => {
       n8nReindexScheduleAPI.getSettings(),
       n8nReindexCooldownAPI.getSettings(),
     ]);
-    image.value = imageResponse.data.image;
+    applyImage(imageResponse.data.image);
     modes.value = imageResponse.data.modes;
-    media.value = mediaResponse.data.media;
+    applyMedia(mediaResponse.data.media);
     applyUpload(uploadResponse.data);
     applySchedule(scheduleResponse.data);
     minutes.value = cooldownResponse.data.reindex_cooldown_minutes;
@@ -95,9 +112,13 @@ const saveImage = async () => {
   isSavingImage.value = true;
   try {
     const { data } = await n8nRagImageSettingsAPI.updateSettings({
-      image: image.value,
+      image: {
+        ...image.value,
+        max_image_bytes: kbToBytes(maxImageKb.value),
+        min_image_bytes: kbToBytes(minImageKb.value),
+      },
     });
-    image.value = data.image;
+    applyImage(data.image);
     modes.value = data.modes;
     useAlert(t('N8N_SETTINGS.RAG_SETTINGS.IMAGE_SAVED'));
   } catch (error) {
@@ -111,9 +132,12 @@ const saveMedia = async () => {
   isSavingImage.value = true;
   try {
     const { data } = await n8nRagMediaSettingsAPI.updateSettings({
-      media: media.value,
+      media: {
+        ...media.value,
+        max_media_bytes: kbToBytes(maxMediaKb.value),
+      },
     });
-    media.value = data.media;
+    applyMedia(data.media);
     useAlert(t('N8N_SETTINGS.RAG_SETTINGS.MEDIA_SAVED'));
   } catch (error) {
     useAlert(apiError(error));
@@ -234,18 +258,20 @@ onMounted(() => {
         <label class="text-xs text-n-slate-11">
           {{ t('N8N_SETTINGS.RAG_IMAGE.MAX_BYTES') }}
           <input
-            v-model.number="image.max_image_bytes"
+            v-model.number="maxImageKb"
             type="number"
-            min="1"
+            min="0.001"
+            step="any"
             class="!mb-0 w-40"
           />
         </label>
         <label class="text-xs text-n-slate-11">
           {{ t('N8N_SETTINGS.RAG_IMAGE.MIN_BYTES') }}
           <input
-            v-model.number="image.min_image_bytes"
+            v-model.number="minImageKb"
             type="number"
             min="0"
+            step="any"
             class="!mb-0 w-28"
           />
         </label>
@@ -297,9 +323,10 @@ onMounted(() => {
         <label class="text-xs text-n-slate-11">
           {{ t('N8N_SETTINGS.RAG_MEDIA.MAX_BYTES') }}
           <input
-            v-model.number="media.max_media_bytes"
+            v-model.number="maxMediaKb"
             type="number"
-            min="1024"
+            min="1"
+            step="any"
             class="!mb-0 w-40"
           />
         </label>

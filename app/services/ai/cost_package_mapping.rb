@@ -52,7 +52,7 @@ module Ai
       def submitted(pkg_params, fields, package)
         pkg_params.to_h.stringify_keys.slice(*(fields.keys - calculator_keys)).to_h do |key, raw|
           field = fields[key]
-          value = Ai::PackageSettings.cast(field, raw)
+          value = Ai::PackageSettings.cast(field, Ai::PackageSettings.from_display(field, raw))
           value = package.values[key] if field.type == :secret && value.blank?
           [key, field.options && field.options.exclude?(value) ? field.default : value]
         end

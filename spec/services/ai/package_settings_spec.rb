@@ -74,6 +74,15 @@ RSpec.describe Ai::PackageSettings do
     expect(described_class.read(account.id, 'keyword_rules')).to eq(100)
   end
 
+  it 'displays byte settings in KB and converts submitted KB back to bytes' do
+    field = described_class.fields['rag_upload.max_file_bytes']
+
+    expect(field.unit).to eq('KB')
+    expect(described_class.to_display(field, 10.megabytes)).to eq(10_240)
+    expect(described_class.from_display(field, 10_240)).to eq(10.megabytes)
+    expect(described_class.display(field, 10.megabytes)).to eq('10240 KB')
+  end
+
   it 'exposes the account limit fields' do
     expect(described_class.fields.keys).to include(
       'account_agents_limit', 'account_inboxes_limit'
