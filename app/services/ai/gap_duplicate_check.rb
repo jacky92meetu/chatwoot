@@ -2,14 +2,14 @@
 # so the admin can confirm before creating a duplicate. Read-only.
 module Ai
   class GapDuplicateCheck
-    # `fields` may hold :question, :url, :name and :keyword; `kind` is faq, spoke or keyword.
+    # `fields` may hold :question, :url, :name, :keyword and :keywords; `kind` is faq, spoke or keyword.
     def initialize(query, kind:, **fields)
       @account_id = query.account_id
       @kind = kind.to_s
       @question = (fields[:question].presence || query.question).to_s.squish
       @url = fields[:url].to_s.strip
       @name = fields[:name].to_s.strip.downcase
-      @keyword = fields[:keyword].to_s.strip.downcase
+      @keywords = normalize_keywords(fields[:keywords], fields[:keyword])
     end
 
     def call
@@ -54,12 +54,18 @@ module Ai
     def keyword_matches
       N8nAiIntentRule.where(account_id: @account_id).filter_map do |rule|
         hit = if @kind == 'keyword'
-                rule.keywords.include?(@keyword) ? @keyword : nil
+                @keywords.find { |keyword| rule.keywords.include?(keyword) }
               else
                 rule.keywords.find { |word| matches_question?(word) }
               end
         match('keyword', rule.name, "Keyword \"#{hit}\" already matches.") if hit
       end
+    end
+
+    def normalize_keywords(primary, legacy)
+      Array(primary).concat(Array(legacy))
+                    .flat_map { |value| value.to_s.split("\n") }
+                    .map { |value| value.strip.downcase }.compact_blank.uniq
     end
 
     def matches_question?(word)

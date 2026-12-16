@@ -18,7 +18,7 @@ class Ai::GapAnalysisJob < ApplicationJob
     ensure_credits!(query, amount)
     query.update!(fix_status: 'analyzing')
     analysis = reused_analysis(query) || Ai::GapAnalyzer.new(query).call
-    usable = analysis['faq_answer'].to_s.strip.present? || analysis['spoke_draft'].present?
+    usable = analysis['faq_answer'].to_s.strip.present? || analysis['spoke_draft'].present? || analysis['keyword_rule_draft'].present?
     charged = usable ? charge!(query, amount) : 0
     kept = query.ai_analysis.to_h.slice('faq_tests', 'draft_tests', 'spoke_tests', 'faq_answers')
     query.update!(ai_analysis: analysis.merge(kept), fix_status: 'ready', analysed_at: Time.current,
@@ -38,7 +38,7 @@ class Ai::GapAnalysisJob < ApplicationJob
 
     sibling = N8nAiUnansweredQuery.where(account_id: query.account_id, question_normalized: query.question_normalized, fix_status: 'ready')
                                   .where.not(id: query.id).order(analysed_at: :desc).detect do |row|
-      row.ai_analysis.to_h['faq_answer'].present? || row.ai_analysis.to_h['spoke_draft'].present?
+      row.ai_analysis.to_h['faq_answer'].present? || row.ai_analysis.to_h['spoke_draft'].present? || row.ai_analysis.to_h['keyword_rule_draft'].present?
     end
     return unless sibling
 

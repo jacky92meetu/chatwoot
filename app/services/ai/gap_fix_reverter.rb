@@ -5,7 +5,7 @@ module Ai
     class Error < StandardError; end
 
     APPROVED_KEYS = %w[approved_question approved_answer approved_url approved_source_id approved_source_created
-                       approved_spoke approved_keyword approved_rule verification].freeze
+                       approved_spoke approved_keywords approved_keyword approved_rule verification].freeze
 
     def initialize(query)
       @query = query
@@ -29,7 +29,7 @@ module Ai
     def undo!
       if @analysis['approved_spoke'].present?
         N8nSpokeConfig.where(account_id: @account_id, name: @analysis['approved_spoke']).destroy_all
-      elsif @analysis['approved_keyword'].present?
+      elsif @analysis['approved_keywords'].present? || @analysis['approved_keyword'].present?
         remove_keyword
       elsif @analysis['approved_url'].present?
         remove_url_source
@@ -42,7 +42,8 @@ module Ai
       rule = N8nAiIntentRule.find_by(account_id: @account_id, name: @analysis['approved_rule'])
       return unless rule
 
-      keywords = rule.keywords - [@analysis['approved_keyword']]
+      removed = Array(@analysis['approved_keywords'].presence || @analysis['approved_keyword']).map(&:to_s)
+      keywords = rule.keywords - removed
       keywords.empty? ? rule.destroy! : rule.update!(keywords: keywords)
     end
 

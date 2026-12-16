@@ -14,6 +14,7 @@ import {
 } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
+import { useMapGetter } from 'dashboard/composables/store';
 import { useCountdown } from 'dashboard/composables/useCountdown';
 import {
   readPageSize,
@@ -37,6 +38,8 @@ import SettingsLayout from '../SettingsLayout.vue';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 
 const { t, te } = useI18n();
+const currentUser = useMapGetter('getCurrentUser');
+const isSuperAdmin = computed(() => currentUser.value?.type === 'SuperAdmin');
 
 const records = ref([]);
 const {
@@ -100,12 +103,6 @@ const loadTestState = record => {
 };
 
 const limitReached = tests => tests.limit > 0 && tests.used >= tests.limit;
-
-const hasFindingsColumn = computed(
-  () =>
-    !isManualReview.value ||
-    (showAnalyse(reviewRecord.value) && feature.value.gap_fix_enabled)
-);
 
 const isSpokeReview = computed(
   () => !isManualReview.value && !!reviewRecord.value?.ai_analysis?.spoke_draft
@@ -279,6 +276,7 @@ const fetchRecords = async ({ silent = false } = {}) => {
     );
   } finally {
     isLoading.value = false;
+    schedulePoll();
   }
 };
 
@@ -332,15 +330,11 @@ const deleteRecord = async () => {
 const schedulePoll = () => {
   clearTimeout(pollTimer);
   if (!records.value.some(isFixBusy)) return;
-  pollTimer = setTimeout(async () => {
-    await fetchRecords({ silent: true });
-    schedulePoll();
-  }, 5000);
+  pollTimer = setTimeout(() => fetchRecords({ silent: true }), 5000);
 };
 
 const refresh = async () => {
   await fetchRecords();
-  schedulePoll();
 };
 
 const changeFilter = () => {
@@ -483,6 +477,11 @@ const applySuggestion = record => {
       ai_output_instruction: analysis.spoke_draft.ai_output_instruction || '',
     };
   }
+  if (analysis.keyword_rule_draft) {
+    showRuleForm.value = true;
+    fillRuleForm(analysis.keyword_rule_draft);
+    loadIntentRules();
+  }
 };
 
 watch(
@@ -518,6 +517,13 @@ const openReview = record => {
       ai_output_instruction: draft.ai_output_instruction || '',
     };
   }
+  if (record.ai_analysis?.keyword_rule_draft) {
+    showRuleForm.value = true;
+    fillRuleForm(record.ai_analysis.keyword_rule_draft);
+    loadIntentRules();
+  } else {
+    showRuleForm.value = false;
+  }
 };
 
 const openManualFix = record => {
@@ -527,6 +533,7 @@ const openManualFix = record => {
   reviewAnswer.value = '';
   reviewUrl.value = '';
   dataUrl.value = '';
+  showRuleForm.value = false;
   loadTestState(record);
 };
 
@@ -544,27 +551,90 @@ const showManualFix = record =>
 const closeReview = () => {
   reviewRecord.value = null;
   showRuleForm.value = false;
+  isManualReview.value = false;
 };
 
 const showRuleForm = ref(false);
 const intentRules = ref([]);
 const ruleId = ref('');
-const ruleKeyword = ref('');
+const ruleName = ref('');
+const ruleKeywords = ref([]);
+const newRuleKeyword = ref('');
+const ruleDescription = ref('');
 const ruleReply = ref('');
 const isSavingRule = ref(false);
+const ruleKeywordList = computed(() => ruleKeywords.value);
+const keywordRuleDraft = computed(
+  () => liveRecord.value?.ai_analysis?.keyword_rule_draft || null
+);
+const evidenceSources = computed(() => {
+  const diagnostics = liveRecord.value?.ai_analysis?.diagnostics || {};
+  return [...(diagnostics.vector || []), ...(diagnostics.keyword || [])]
+    .map(row => row.source)
+    .filter(Boolean)
+    .filter((source, index, all) => all.indexOf(source) === index)
+    .slice(0, 6);
+});
 
-const openRuleForm = async () => {
-  showRuleForm.value = !showRuleForm.value;
-  if (!showRuleForm.value) return;
-  ruleKeyword.value = (reviewQuestion.value || '').trim().toLowerCase();
-  ruleReply.value = '';
-  ruleId.value = '';
+const diagnosticsJson = computed(() =>
+  JSON.stringify(liveRecord.value?.ai_analysis?.diagnostics || {}, null, 2)
+);
+
+const loadIntentRules = async () => {
   try {
     const { data } = await n8nAiIntentRulesAPI.get();
     intentRules.value = data;
   } catch (error) {
     intentRules.value = [];
   }
+};
+
+const normalizeRuleKeywords = values => {
+  const list = Array.isArray(values)
+    ? values
+    : String(values || '').split(/[\n,]/);
+  return list
+    .map(keyword => keyword.trim().toLowerCase())
+    .filter(Boolean)
+    .filter((keyword, index, all) => all.indexOf(keyword) === index);
+};
+
+const fillRuleForm = draft => {
+  const keywords = draft?.keywords?.length
+    ? draft.keywords
+    : [(reviewQuestion.value || '').trim().toLowerCase()].filter(Boolean);
+  ruleId.value = draft?.target_rule_id ? String(draft.target_rule_id) : '';
+  ruleName.value = draft?.name || '';
+  ruleKeywords.value = normalizeRuleKeywords(keywords);
+  newRuleKeyword.value = '';
+  ruleDescription.value = draft?.description || '';
+  ruleReply.value = draft?.reply || '';
+};
+
+const openRuleForm = async () => {
+  showRuleForm.value = true;
+  fillRuleForm(keywordRuleDraft.value);
+  await loadIntentRules();
+};
+
+const addRuleKeyword = () => {
+  ruleKeywords.value = normalizeRuleKeywords([
+    ...ruleKeywords.value,
+    ...normalizeRuleKeywords(newRuleKeyword.value),
+  ]);
+  newRuleKeyword.value = '';
+};
+
+const removeRuleKeyword = index => {
+  ruleKeywords.value = ruleKeywords.value.filter((_, i) => i !== index);
+};
+
+const startManualFix = () => {
+  isManualReview.value = true;
+  reviewQuestion.value = reviewRecord.value?.question || reviewQuestion.value;
+  reviewAnswer.value = '';
+  reviewUrl.value = '';
+  showRuleForm.value = false;
 };
 
 // Asks the admin to confirm when the knowledge base, spokes or keyword rules already cover this fix.
@@ -588,17 +658,20 @@ const confirmNoDuplicates = async params => {
 };
 
 const saveRule = async () => {
+  const keywords = ruleKeywordList.value;
   if (
     !(await confirmNoDuplicates({
       kind: 'keyword',
-      keyword: ruleKeyword.value,
+      keywords: keywords.join('\n'),
     }))
   )
     return;
   isSavingRule.value = true;
   try {
     await n8nAiUnansweredQueriesAPI.addIntentKeyword(reviewRecord.value.id, {
-      keyword: ruleKeyword.value,
+      keywords,
+      name: ruleId.value ? '' : ruleName.value.trim(),
+      description: ruleId.value ? '' : ruleDescription.value.trim(),
       rule_id: ruleId.value,
       reply: ruleReply.value,
     });
@@ -1118,176 +1191,268 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
     :show="!!reviewRecord"
     contained
     :on-close="closeReview"
-    size="!w-[60rem] !max-w-[95vw]"
+    size="!w-[64rem] !max-w-[95vw]"
   >
     <div
       v-if="reviewRecord"
-      class="flex flex-col gap-3 p-6 max-h-[90vh] overflow-y-auto"
+      class="flex flex-col gap-5 p-6 max-h-[90vh] overflow-y-auto"
     >
-      <h3 class="mb-0 text-lg font-medium text-n-slate-12">
-        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FIX_TITLE') }}
-      </h3>
-      <p class="mb-0 text-sm text-n-slate-11">
-        <span class="font-medium">{{ reviewRecord.question }}</span>
-      </p>
-      <div
-        class="grid grid-cols-1 gap-4"
-        :class="{ 'lg:grid-cols-2': hasFindingsColumn }"
+      <header class="flex items-start justify-between gap-4">
+        <div>
+          <h3 class="mb-0 text-lg font-medium text-n-slate-12">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FIX_TITLE') }}
+          </h3>
+          <p class="mt-1 mb-0 text-sm text-n-slate-11">
+            {{ reviewRecord.question }}
+          </p>
+        </div>
+        <span
+          v-if="liveRecord?.fix_status"
+          class="inline-flex px-2 py-0.5 text-xs font-medium rounded-md whitespace-nowrap"
+          :class="fixStatusClass(liveRecord.fix_status)"
+        >
+          {{ fixStatusLabel(liveRecord.fix_status) }}
+        </span>
+      </header>
+
+      <section
+        v-if="showAnalyse(reviewRecord) && feature.gap_fix_enabled"
+        class="flex flex-col gap-3 p-4 rounded-xl outline outline-1 outline-n-weak bg-n-alpha-black2"
       >
-        <section v-if="hasFindingsColumn" class="flex flex-col gap-3">
-          <h4 class="mb-0 text-sm font-medium text-n-slate-12">
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SECTION_FOUND') }}
-          </h4>
-          <div
-            v-if="showAnalyse(reviewRecord) && feature.gap_fix_enabled"
-            class="flex flex-col gap-2 p-3 rounded-lg bg-n-alpha-black2"
-          >
-            <div class="flex flex-wrap items-center gap-2">
-              <Button
-                icon="i-lucide-sparkles"
-                faded
-                sm
-                :label="
-                  approveCharge > 0
-                    ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE_CHARGED', {
-                        count: approveCharge,
-                      })
-                    : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE')
-                "
-                :is-loading="isAnalysing"
-                :disabled="isAnalysing"
-                @click="analyse"
-              />
-              <span class="text-xs text-n-slate-11">
-                {{
-                  isAnalysing
-                    ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSING')
-                    : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE_HINT')
-                }}
-              </span>
-            </div>
-            <details class="text-xs text-n-slate-11">
-              <summary class="cursor-pointer">
-                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DATA_URL_TOGGLE') }}
-              </summary>
-              <label class="text-xs text-n-slate-11">
-                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DATA_URL') }}
-                <input
-                  v-model="dataUrl"
-                  type="url"
-                  placeholder="https://example.com/data.json"
-                />
-              </label>
-              <p class="mb-0 text-xs text-n-slate-11">
-                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DATA_URL_HELP') }}
-              </p>
-            </details>
-          </div>
-          <div
-            v-if="!isManualReview"
-            class="p-3 text-xs rounded-lg bg-n-alpha-black2 text-n-slate-11"
-          >
-            <p class="mb-1 font-medium">
-              {{ verdictLabel(reviewRecord.ai_analysis?.verdict) }}
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p class="mb-0 text-sm font-medium text-n-slate-12">
+              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.AI_TITLE') }}
             </p>
-            <p v-if="reviewRecord.ai_analysis?.summary" class="mb-1">
-              {{ reviewRecord.ai_analysis.summary }}
-            </p>
-            <p v-if="reviewRecord.ai_analysis?.admin_notes" class="mb-1">
-              {{ reviewRecord.ai_analysis.admin_notes }}
-            </p>
-            <p
-              v-if="reviewRecord.ai_analysis?.disabled_spokes?.length"
-              class="mb-1 font-medium text-n-ruby-11"
-            >
-              {{
-                t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE_DISABLED', {
-                  names: reviewRecord.ai_analysis.disabled_spokes.join(', '),
-                })
-              }}
+            <p class="mt-1 mb-0 text-xs text-n-slate-11">
+              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.AI_SUBTITLE') }}
             </p>
           </div>
-        </section>
-        <section class="flex flex-col gap-3">
+          <Button
+            icon="i-lucide-sparkles"
+            :label="
+              approveCharge > 0
+                ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE_CHARGED', {
+                    count: approveCharge,
+                  })
+                : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE')
+            "
+            :is-loading="isAnalysing"
+            :disabled="isAnalysing"
+            @click="analyse"
+          />
+        </div>
+        <p v-if="isAnalysing" class="mb-0 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.AI_PROGRESS') }}
+        </p>
+        <details class="text-xs text-n-slate-11">
+          <summary class="cursor-pointer">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DATA_URL_TOGGLE') }}
+          </summary>
+          <label class="mt-2 text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DATA_URL') }}
+            <input
+              v-model="dataUrl"
+              type="url"
+              placeholder="https://example.com/data.json"
+            />
+          </label>
+          <p class="mt-1 mb-0 text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DATA_URL_HELP') }}
+          </p>
+        </details>
+      </section>
+
+      <section
+        v-if="
+          !isManualReview &&
+          liveRecord?.ai_analysis &&
+          !liveRecord.ai_analysis.error
+        "
+        class="flex flex-col gap-1 p-4 rounded-xl outline outline-1 outline-n-weak"
+      >
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-xs font-medium text-n-slate-12">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.AI_CARD_TITLE') }}
+          </span>
+          <span class="text-xs text-n-slate-11">
+            {{ verdictLabel(liveRecord.ai_analysis.verdict) }}
+          </span>
+        </div>
+        <p
+          v-if="liveRecord.ai_analysis.summary"
+          class="mb-0 text-sm text-n-slate-12"
+        >
+          {{ liveRecord.ai_analysis.summary }}
+        </p>
+        <p
+          v-if="liveRecord.ai_analysis.admin_notes"
+          class="mb-0 text-xs text-n-slate-11"
+        >
+          <span class="font-medium text-n-slate-12">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.WHAT_TO_DO') }}
+          </span>
+          {{ liveRecord.ai_analysis.admin_notes }}
+        </p>
+        <p
+          v-if="liveRecord.ai_analysis.disabled_spokes?.length"
+          class="mb-0 text-xs font-medium text-n-ruby-11"
+        >
+          {{
+            t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE_DISABLED', {
+              names: liveRecord.ai_analysis.disabled_spokes.join(', '),
+            })
+          }}
+        </p>
+      </section>
+      <p
+        v-if="liveRecord?.ai_analysis?.error"
+        class="mb-0 text-xs text-n-ruby-11"
+      >
+        {{ liveRecord.ai_analysis.error }}
+      </p>
+      <p
+        v-if="
+          !isManualReview &&
+          !isSpokeReview &&
+          liveRecord?.fix_status === 'ready' &&
+          !reviewAnswer.trim() &&
+          !reviewUrl.trim() &&
+          !keywordRuleDraft
+        "
+        class="mb-0 text-xs text-n-amber-11"
+      >
+        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.NO_SUGGESTION') }}
+      </p>
+
+      <section
+        v-if="isSpokeReview"
+        class="flex flex-col gap-3 p-4 rounded-xl outline outline-1 outline-n-weak"
+      >
+        <div>
           <h4 class="mb-0 text-sm font-medium text-n-slate-12">
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SECTION_ANSWER') }}
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE_CARD_TITLE') }}
           </h4>
-          <template v-if="isSpokeReview">
-            <p class="mb-0 text-xs text-n-slate-11">
-              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.INTRO') }}
-            </p>
-            <label class="text-xs text-n-slate-11">
-              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.NAME') }}
-              <input v-model="spokeForm.name" type="text" />
-            </label>
-            <label class="text-xs text-n-slate-11">
-              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DESCRIPTION') }}
-              <textarea v-model="spokeForm.description" rows="3" />
-            </label>
-            <label class="text-xs text-n-slate-11">
-              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.URL') }}
-              <input v-model="spokeForm.url" type="text" />
-            </label>
-            <p
-              v-if="reviewRecord.ai_analysis.spoke_draft.payload_warning"
-              class="mb-0 text-xs text-n-amber-11"
-            >
-              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.SIZE_WARNING') }}
-            </p>
-            <label class="text-xs text-n-slate-11">
-              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.OUTPUT') }}
-              <textarea v-model="spokeForm.ai_output_instruction" rows="5" />
-            </label>
-            <div class="flex items-center gap-2">
-              <Button
-                faded
-                slate
-                sm
-                :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.TEST')"
-                :is-loading="isTestingSpoke"
-                :disabled="limitReached(spokeTests)"
-                @click="testSpoke"
-              />
-              <span
-                v-if="spokeTests.limit > 0"
-                class="text-xs"
-                :class="
-                  limitReached(spokeTests)
-                    ? 'text-n-amber-11'
-                    : 'text-n-slate-11'
-                "
-              >
-                {{
-                  limitReached(spokeTests)
-                    ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_LIMIT_REACHED', {
-                        limit: spokeTests.limit,
-                      })
-                    : t(
-                        'N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_COUNTER',
-                        spokeTests
-                      )
-                }}
-              </span>
-              <span class="text-xs text-n-slate-11">
-                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.TEST_NOTICE') }}
-              </span>
-            </div>
-            <pre
-              v-if="spokeTest"
-              class="p-3 mb-0 text-xs whitespace-pre-wrap rounded-lg bg-n-alpha-black2 text-n-slate-12"
-              >{{ spokeTest.reply }}</pre
-            >
-          </template>
-          <label v-if="!isSpokeReview" class="text-xs text-n-slate-11">
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_QUESTION') }}
-            <input v-model="reviewQuestion" type="text" />
-          </label>
-          <label v-if="!isSpokeReview" class="text-xs text-n-slate-11">
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_ANSWER') }}
-            <textarea v-model="reviewAnswer" rows="6" />
-          </label>
-          <label v-if="!isSpokeReview" class="text-xs text-n-slate-11">
+          <p class="mt-1 mb-0 text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.INTRO') }}
+          </p>
+        </div>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.NAME') }}
+          <input v-model="spokeForm.name" type="text" />
+        </label>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.DESCRIPTION') }}
+          <textarea v-model="spokeForm.description" rows="3" />
+        </label>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.URL') }}
+          <input v-model="spokeForm.url" type="text" />
+        </label>
+        <p
+          v-if="reviewRecord.ai_analysis.spoke_draft.payload_warning"
+          class="mb-0 text-xs text-n-amber-11"
+        >
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.SIZE_WARNING') }}
+        </p>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.OUTPUT') }}
+          <textarea v-model="spokeForm.ai_output_instruction" rows="5" />
+        </label>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
+            faded
+            slate
+            sm
+            :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.TEST')"
+            :is-loading="isTestingSpoke"
+            :disabled="limitReached(spokeTests)"
+            @click="testSpoke"
+          />
+          <span
+            v-if="spokeTests.limit > 0"
+            class="text-xs"
+            :class="
+              limitReached(spokeTests) ? 'text-n-amber-11' : 'text-n-slate-11'
+            "
+          >
+            {{
+              limitReached(spokeTests)
+                ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_LIMIT_REACHED', {
+                    limit: spokeTests.limit,
+                  })
+                : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_COUNTER', spokeTests)
+            }}
+          </span>
+          <span class="text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.TEST_NOTICE') }}
+          </span>
+        </div>
+        <pre
+          v-if="spokeTest"
+          class="p-3 mb-0 text-xs whitespace-pre-wrap rounded-lg bg-n-alpha-black2 text-n-slate-12"
+          >{{ spokeTest.reply }}</pre
+        >
+        <div class="flex justify-end">
+          <Button
+            :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.APPROVE')"
+            :is-loading="isReviewBusy"
+            :disabled="!spokeForm.name.trim() || !spokeForm.url.trim()"
+            @click="approveSpoke"
+          />
+        </div>
+      </section>
+
+      <section
+        v-if="
+          !isSpokeReview &&
+          (isManualReview ||
+            reviewAnswer.trim() ||
+            reviewUrl.trim() ||
+            !keywordRuleDraft)
+        "
+        class="flex flex-col gap-3 p-4 rounded-xl outline outline-1 outline-n-weak"
+      >
+        <div>
+          <h4 class="mb-0 text-sm font-medium text-n-slate-12">
+            {{
+              isManualReview
+                ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MANUAL_CARD_TITLE')
+                : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANSWER_CARD_TITLE')
+            }}
+          </h4>
+          <p class="mt-1 mb-0 text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANSWER_CARD_HINT') }}
+          </p>
+        </div>
+        <div
+          v-if="!isManualReview && evidenceSources.length"
+          class="flex flex-wrap items-center gap-1 text-xs text-n-slate-11"
+        >
+          <span class="font-medium text-n-slate-12">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SOURCES_FOUND') }}
+          </span>
+          <span
+            v-for="source in evidenceSources"
+            :key="source"
+            class="px-2 py-0.5 rounded-md bg-n-alpha-black2 [overflow-wrap:anywhere]"
+          >
+            {{ source }}
+          </span>
+        </div>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_QUESTION') }}
+          <input v-model="reviewQuestion" type="text" />
+        </label>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_ANSWER') }}
+          <textarea v-model="reviewAnswer" rows="6" />
+        </label>
+        <details class="text-xs text-n-slate-11">
+          <summary class="cursor-pointer">
             {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.URL_LABEL') }}
+          </summary>
+          <label class="mt-2 text-xs text-n-slate-11">
             <input
               v-model="reviewUrl"
               type="url"
@@ -1296,179 +1461,286 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
               "
             />
           </label>
-          <div v-if="!isSpokeReview" class="flex flex-wrap items-center gap-2">
+          <p class="mt-1 mb-0 text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.URL_NOTICE') }}
+          </p>
+        </details>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
+            faded
+            slate
+            sm
+            :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_DRAFT')"
+            :is-loading="isTestingDraft"
+            :disabled="
+              !reviewQuestion.trim() ||
+              (!reviewAnswer.trim() && !reviewUrl.trim() && !dataUrl.trim()) ||
+              limitReached(draftTests)
+            "
+            @click="testDraft"
+          />
+          <span
+            v-if="draftTests.limit > 0"
+            class="text-xs"
+            :class="
+              limitReached(draftTests) ? 'text-n-amber-11' : 'text-n-slate-11'
+            "
+          >
+            {{
+              limitReached(draftTests)
+                ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_LIMIT_REACHED', {
+                    limit: draftTests.limit,
+                  })
+                : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_COUNTER', draftTests)
+            }}
+          </span>
+          <span class="text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_DRAFT_HINT') }}
+          </span>
+        </div>
+        <div v-if="draftTest" class="flex flex-col gap-1">
+          <p v-if="!draftTest.uses_draft" class="mb-0 text-xs text-n-amber-11">
+            {{
+              t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DRAFT_NOT_USED', {
+                route: draftTest.intent || draftTest.route,
+              })
+            }}
+          </p>
+          <pre
+            class="p-3 mb-0 text-xs whitespace-pre-wrap rounded-lg bg-n-alpha-black2 text-n-slate-12"
+            >{{ draftTest.reply }}</pre
+          >
+        </div>
+        <p
+          v-if="!isManualReview && !reviewAnswer.trim() && !reviewUrl.trim()"
+          class="mb-0 text-xs text-n-amber-11"
+        >
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.NO_DRAFT') }}
+        </p>
+        <p class="mb-0 text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FREE_NOTICE') }}
+        </p>
+        <div class="flex justify-end">
+          <Button
+            :label="
+              isManualReview
+                ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MANUAL_SAVE')
+                : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVE')
+            "
+            :is-loading="isReviewBusy"
+            :disabled="
+              isAnalysing || (!reviewAnswer.trim() && !reviewUrl.trim())
+            "
+            @click="approveFix"
+          />
+        </div>
+      </section>
+
+      <section
+        v-if="showRuleForm"
+        class="flex flex-col gap-3 p-4 rounded-xl outline outline-1 outline-n-weak"
+      >
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <h4 class="mb-0 text-sm font-medium text-n-slate-12">
+              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.KEYWORD_CARD_TITLE') }}
+            </h4>
+            <p class="mt-1 mb-0 text-xs text-n-slate-11">
+              {{
+                keywordRuleDraft
+                  ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.KEYWORD_CARD_SUGGESTED')
+                  : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.KEYWORD_CARD_HINT')
+              }}
+            </p>
+          </div>
+          <Button
+            faded
+            slate
+            sm
+            :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.CANCEL')"
+            @click="showRuleForm = false"
+          />
+        </div>
+        <label class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.TARGET') }}
+          <select v-model="ruleId">
+            <option value="">
+              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.NEW') }}
+            </option>
+            <option
+              v-for="rule in intentRules"
+              :key="rule.id"
+              :value="String(rule.id)"
+            >
+              {{ rule.name }}
+            </option>
+          </select>
+        </label>
+        <label v-if="!ruleId" class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.NAME') }}
+          <input
+            v-model="ruleName"
+            type="text"
+            :placeholder="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.NAME_HINT')"
+          />
+        </label>
+        <div class="flex flex-col gap-1">
+          <span class="text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.KEYWORDS') }}
+          </span>
+          <div
+            class="flex flex-wrap items-center gap-2 p-2 rounded-lg outline outline-1 outline-n-weak"
+          >
+            <span
+              v-for="(keyword, index) in ruleKeywords"
+              :key="keyword"
+              class="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-md bg-n-alpha-black2 text-n-slate-12"
+            >
+              {{ keyword }}
+              <button
+                type="button"
+                class="text-n-slate-11 hover:text-n-ruby-11"
+                :aria-label="
+                  t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REMOVE_KEYWORD')
+                "
+                @click="removeRuleKeyword(index)"
+              >
+                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REMOVE_SYMBOL') }}
+              </button>
+            </span>
+            <input
+              v-model="newRuleKeyword"
+              type="text"
+              class="flex-1 min-w-[12rem] !mb-0 !border-0 !p-0 !shadow-none !bg-transparent"
+              :placeholder="
+                t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.KEYWORD_PLACEHOLDER')
+              "
+              @keydown.enter.prevent="addRuleKeyword"
+            />
             <Button
               faded
               slate
               sm
-              :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_DRAFT')"
-              :is-loading="isTestingDraft"
-              :disabled="
-                !reviewQuestion.trim() ||
-                (!reviewAnswer.trim() &&
-                  !reviewUrl.trim() &&
-                  !dataUrl.trim()) ||
-                limitReached(draftTests)
-              "
-              @click="testDraft"
+              :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.ADD_KEYWORD')"
+              @click="addRuleKeyword"
             />
-            <span
-              v-if="draftTests.limit > 0"
-              class="text-xs"
-              :class="
-                limitReached(draftTests) ? 'text-n-amber-11' : 'text-n-slate-11'
-              "
-            >
-              {{
-                limitReached(draftTests)
-                  ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_LIMIT_REACHED', {
-                      limit: draftTests.limit,
-                    })
-                  : t(
-                      'N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_COUNTER',
-                      draftTests
-                    )
-              }}
-            </span>
-            <span class="text-xs text-n-slate-11">
-              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_DRAFT_HINT') }}
-            </span>
           </div>
-          <div v-if="!isSpokeReview && draftTest" class="flex flex-col gap-1">
-            <p
-              v-if="!draftTest.uses_draft"
-              class="mb-0 text-xs text-n-amber-11"
-            >
-              {{
-                t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DRAFT_NOT_USED', {
-                  route: draftTest.intent || draftTest.route,
-                })
-              }}
-            </p>
-            <pre
-              class="p-3 mb-0 text-xs whitespace-pre-wrap rounded-lg bg-n-alpha-black2 text-n-slate-12"
-              >{{ draftTest.reply }}</pre
-            >
-          </div>
-          <p
-            v-if="!isSpokeReview && reviewUrl.trim()"
-            class="mb-0 text-xs text-n-slate-11"
-          >
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.URL_NOTICE') }}
-          </p>
-          <p
-            v-if="
-              !isManualReview &&
-              !isSpokeReview &&
-              !reviewAnswer.trim() &&
-              !reviewUrl.trim()
+          <span v-if="!ruleKeywords.length" class="text-xs text-n-amber-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.KEYWORD_EMPTY') }}
+          </span>
+        </div>
+        <label v-if="!ruleId" class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.DESCRIPTION') }}
+          <textarea
+            v-model="ruleDescription"
+            rows="2"
+            :placeholder="
+              t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.DESCRIPTION_PLACEHOLDER')
             "
-            class="mb-0 text-xs text-n-amber-11"
-          >
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.NO_DRAFT') }}
-          </p>
-          <p v-if="!isSpokeReview" class="mb-0 text-xs text-n-slate-11">
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FREE_NOTICE') }}
-          </p>
-        </section>
-        <details
-          v-if="!isSpokeReview"
-          class="text-xs text-n-slate-11"
-          :class="{ 'lg:col-span-2': hasFindingsColumn }"
-        >
-          <summary class="cursor-pointer">
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.OTHER_WAYS') }}
-          </summary>
-          <div
-            class="flex flex-col gap-2 p-3 mt-2 rounded-lg outline outline-1 outline-n-weak"
-          >
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs text-n-slate-11">
-                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.HINT') }}
-              </span>
-              <Button
-                slate
-                faded
-                sm
-                :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.OPEN')"
-                @click="openRuleForm"
-              />
-            </div>
-            <template v-if="showRuleForm">
-              <label class="text-xs text-n-slate-11">
-                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.TARGET') }}
-                <select v-model="ruleId">
-                  <option value="">
-                    {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.NEW') }}
-                  </option>
-                  <option
-                    v-for="rule in intentRules"
-                    :key="rule.id"
-                    :value="rule.id"
-                  >
-                    {{ rule.name }}
-                  </option>
-                </select>
-              </label>
-              <label class="text-xs text-n-slate-11">
-                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.KEYWORD') }}
-                <input v-model="ruleKeyword" type="text" maxlength="100" />
-              </label>
-              <label v-if="!ruleId" class="text-xs text-n-slate-11">
-                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY') }}
-                <textarea v-model="ruleReply" rows="3" />
-              </label>
-              <p class="mb-0 text-xs text-n-amber-11">
-                {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.WARNING') }}
-              </p>
-              <div class="flex justify-end">
-                <Button
-                  sm
-                  :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.SAVE')"
-                  :is-loading="isSavingRule"
-                  :disabled="
-                    !ruleKeyword.trim() || (!ruleId && !ruleReply.trim())
-                  "
-                  @click="saveRule"
-                />
-              </div>
-            </template>
-            <router-link
-              :to="{ name: 'n8n_spoke_configs' }"
-              class="text-xs text-n-brand"
-            >
-              {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.SPOKE_LINK') }}
-            </router-link>
+          />
+        </label>
+        <label v-if="!ruleId" class="text-xs text-n-slate-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_OPTIONAL') }}
+          <textarea
+            v-model="ruleReply"
+            rows="3"
+            :placeholder="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_HINT')"
+          />
+        </label>
+        <p class="mb-0 text-xs text-n-amber-11">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.WARNING') }}
+        </p>
+        <div class="flex justify-end gap-2">
+          <Button
+            faded
+            slate
+            :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.CANCEL')"
+            @click="showRuleForm = false"
+          />
+          <Button
+            :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.SAVE')"
+            :is-loading="isSavingRule"
+            :disabled="!ruleKeywords.length"
+            @click="saveRule"
+          />
+        </div>
+      </section>
+
+      <section
+        v-if="!isSpokeReview"
+        class="flex flex-col gap-2 p-4 rounded-xl border border-dashed border-n-weak"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs text-n-slate-11">
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MORE_WAYS') }}
+          </span>
+          <div class="flex flex-wrap gap-2">
+            <Button
+              v-if="!showRuleForm"
+              faded
+              slate
+              sm
+              icon="i-lucide-tags"
+              :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.OPEN')"
+              @click="openRuleForm()"
+            />
+            <Button
+              v-if="!isManualReview"
+              faded
+              slate
+              sm
+              icon="i-lucide-pencil-line"
+              :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.WRITE_MANUAL')"
+              @click="startManualFix"
+            />
           </div>
-        </details>
-      </div>
-      <div class="flex justify-end gap-2">
+        </div>
+        <router-link
+          :to="{ name: 'n8n_spoke_configs' }"
+          class="text-xs text-n-brand"
+        >
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.SPOKE_LINK') }}
+        </router-link>
+      </section>
+
+      <details
+        v-if="
+          isSuperAdmin &&
+          !isManualReview &&
+          liveRecord?.ai_analysis?.diagnostics
+        "
+        class="text-xs text-n-slate-11"
+      >
+        <summary class="cursor-pointer">
+          {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ADVANCED_DETAILS') }}
+        </summary>
+        <pre
+          class="p-3 mt-2 mb-0 overflow-x-auto text-xs whitespace-pre-wrap rounded-lg bg-n-alpha-black2 text-n-slate-12"
+          >{{ diagnosticsJson }}</pre
+        >
+      </details>
+
+      <footer class="flex justify-end gap-2 pt-1">
         <Button
-          v-if="!isManualReview && !reviewRecord.fix_auto"
+          faded
+          slate
+          :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.CANCEL')"
+          :disabled="isReviewBusy"
+          @click="closeReview"
+        />
+        <Button
+          v-if="
+            !isManualReview &&
+            liveRecord?.fix_status === 'ready' &&
+            !reviewRecord.fix_auto
+          "
           faded
           slate
           :label="t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REJECT')"
           :disabled="isReviewBusy"
           @click="rejectFix"
         />
-        <Button
-          :label="
-            isManualReview
-              ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.MANUAL_SAVE')
-              : isSpokeReview
-                ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SPOKE.APPROVE')
-                : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVE')
-          "
-          :is-loading="isReviewBusy"
-          :disabled="
-            isAnalysing ||
-            (isSpokeReview
-              ? !spokeForm.name.trim() || !spokeForm.url.trim()
-              : !reviewAnswer.trim() && !reviewUrl.trim())
-          "
-          @click="isSpokeReview ? approveSpoke() : approveFix()"
-        />
-      </div>
+      </footer>
     </div>
   </woot-modal>
 

@@ -115,6 +115,18 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
 
       expect(response.parsed_body['duplicates']).to be_empty
     end
+
+    it 'matches any of the selected keywords' do
+      N8nAiIntentRule.create!(account_id: account.id, name: 'hours_rule', keywords: ['opening hours'])
+      N8nAiIntentRule.create!(account_id: account.id, name: 'closing_rule', keywords: ['closing time'])
+
+      get path, params: { kind: 'keyword', keywords: "opening hours\nclosing time" }, headers: admin.create_new_auth_token
+
+      expect(response.parsed_body['duplicates'].pluck('detail')).to contain_exactly(
+        'Keyword "opening hours" already matches.',
+        'Keyword "closing time" already matches.'
+      )
+    end
   end
 
   describe 'POST add_intent_keyword' do
@@ -131,18 +143,43 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
       expect(record.reload.fix_status).to eq('approved')
     end
 
-    it 'appends the keyword to an existing rule' do
-      rule = N8nAiIntentRule.create!(account: account, name: 'hours', keywords: ['open'])
+    it 'creates a rule with multiple keywords and a description' do
+      post path, params: {
+        keywords: ['Opening Hours', 'open hours'],
+        description: 'Questions about opening hours',
+        reply: 'We open 9-5.'
+      }, headers: admin.create_new_auth_token, as: :json
 
-      post path, params: { keyword: 'closing', rule_id: rule.id }, headers: admin.create_new_auth_token
-
-      expect(rule.reload.keywords).to eq(%w[open closing])
+      expect(response).to have_http_status(:ok)
+      rule = N8nAiIntentRule.where(account_id: account.id).find { |r| r.keywords.include?('opening hours') }
+      expect(rule).to have_attributes(
+        keywords: ['opening hours', 'open hours'],
+        description: 'Questions about opening hours',
+        reply: 'We open 9-5.'
+      )
+      expect(record.reload.ai_analysis).to include(
+        'approved_keywords' => ['opening hours', 'open hours'],
+        'approved_keyword' => 'opening hours',
+        'approved_rule' => rule.name
+      )
     end
 
-    it 'requires a reply for a new rule' do
-      post path, params: { keyword: 'x' }, headers: admin.create_new_auth_token
+    it 'appends multiple keywords to an existing rule' do
+      rule = N8nAiIntentRule.create!(account: account, name: 'hours', keywords: ['open'])
 
-      expect(response).to have_http_status(:unprocessable_entity)
+      post path, params: { keywords: %w[closing starts], rule_id: rule.id },
+                 headers: admin.create_new_auth_token, as: :json
+
+      expect(rule.reload.keywords).to eq(%w[open closing starts])
+    end
+
+    it 'allows a new rule without a fixed reply and uses the provided name' do
+      post path, params: { keyword: 'baby sugar glider', name: 'sugar_glider_baby' },
+                 headers: admin.create_new_auth_token
+
+      expect(response).to have_http_status(:ok)
+      rule = N8nAiIntentRule.find_by!(account_id: account.id, name: 'sugar_glider_baby')
+      expect(rule).to have_attributes(keywords: ['baby sugar glider'], reply: nil)
     end
   end
 

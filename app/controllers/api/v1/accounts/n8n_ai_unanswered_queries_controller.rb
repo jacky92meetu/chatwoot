@@ -63,12 +63,15 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
 
   def duplicates
     found = Ai::GapDuplicateCheck.new(@query, kind: params[:kind], question: params[:question], url: params[:url],
-                                              name: params[:name], keyword: params[:keyword]).call
+                                              name: params[:name], keyword: params[:keyword],
+                                              keywords: params[:keywords]).call
     render json: { duplicates: found }
   end
 
   def add_intent_keyword
-    Ai::GapIntentFixer.new(@query, user: Current.user, keyword: params[:keyword], rule_id: params[:rule_id], reply: params[:reply]).call
+    Ai::GapIntentFixer.new(@query, user: Current.user, keywords: params[:keywords].presence || params[:keyword],
+                                   description: params[:description], rule_id: params[:rule_id],
+                                   reply: params[:reply], name: params[:name]).call
     render json: serialize([@query.reload]).first
   rescue Ai::GapIntentFixer::Error => e
     render json: { error: e.message }, status: :unprocessable_entity

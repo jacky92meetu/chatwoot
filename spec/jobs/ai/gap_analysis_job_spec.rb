@@ -29,6 +29,16 @@ RSpec.describe Ai::GapAnalysisJob do
     expect(record.reload.ai_analysis).to include('faq_answer' => 'RON is points.', 'cost_usd' => 0.0, 'reused_from' => be_present)
   end
 
+  it 'reuses a ready keyword-rule suggestion for the same question without an LLM call' do
+    N8nAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?', reason: 'no_context',
+                                 fix_status: 'ready', ai_analysis: { 'keyword_rule_draft' => { 'keywords' => ['ron'] }, 'cost_usd' => 0.01 })
+
+    described_class.perform_now(record.id)
+
+    expect(Ai::GapAnalyzer).not_to have_received(:new)
+    expect(record.reload.ai_analysis).to include('keyword_rule_draft' => { 'keywords' => ['ron'] }, 'reused_from' => be_present)
+  end
+
   it 'marks the gap failed instead of raising' do
     allow(analyzer).to receive(:call).and_raise('boom')
 
@@ -74,6 +84,17 @@ RSpec.describe Ai::GapAnalysisJob do
 
       expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(10)
       expect(record.reload.fix_credits_charged).to eq(0)
+    end
+
+    it 'charges when the analysis suggests a keyword rule' do
+      allow(analyzer).to receive(:call).and_return(
+        answer.merge('faq_answer' => '', 'keyword_rule_draft' => { 'keywords' => ['joey'] })
+      )
+
+      described_class.perform_now(record.id)
+
+      expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(8)
+      expect(record.reload.fix_credits_charged).to eq(2)
     end
 
     it 'does not charge when the analysis fails' do

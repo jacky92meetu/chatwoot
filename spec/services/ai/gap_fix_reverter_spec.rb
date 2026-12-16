@@ -22,6 +22,16 @@ RSpec.describe Ai::GapFixReverter do
     expect(record.ai_analysis).not_to include('approved_keyword')
   end
 
+  it 'removes all approved keywords from a rule' do
+    rule = N8nAiIntentRule.create!(account_id: account.id, name: 'hours_rule', keywords: %w[open closing holiday], reply: 'x')
+    approve('approved_keywords' => %w[open closing], 'approved_keyword' => 'open', 'approved_rule' => 'hours_rule')
+
+    described_class.new(record).call
+
+    expect(rule.reload.keywords).to eq(['holiday'])
+    expect(record.reload.ai_analysis).not_to include('approved_keywords', 'approved_keyword')
+  end
+
   it 'keeps the consumed analysis, test and credit counts' do
     N8nAiGapAnalysisRun.create!(account_id: account.id, query_id: record.id)
     approve('approved_keyword' => 'ron', 'approved_rule' => 'ron_rule', 'faq_tests' => 2, 'draft_tests' => 1, 'spoke_tests' => 3)

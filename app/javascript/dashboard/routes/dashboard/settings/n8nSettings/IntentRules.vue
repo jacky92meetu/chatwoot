@@ -323,13 +323,13 @@ onMounted(fetchRecords);
                 v-tooltip.top="t('N8N_SETTINGS.TOGGLE_HINT')"
                 type="button"
                 :disabled="togglingId === record.id"
-                @click="toggleActive(record)"
                 class="inline-flex cursor-pointer hover:opacity-80 disabled:opacity-50 px-2 py-0.5 text-xs font-medium rounded-md"
                 :class="
                   record.is_active
                     ? 'bg-n-teal-3 text-n-teal-11'
                     : 'bg-n-slate-3 text-n-slate-11'
                 "
+                @click.stop="toggleActive(record)"
               >
                 {{
                   record.is_active
