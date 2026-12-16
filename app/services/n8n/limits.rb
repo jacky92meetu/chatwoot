@@ -1,6 +1,6 @@
 module N8n
   # Central per-account limits stored in the `package_limit` hub setting.
-  # 0, blank, or missing values mean unlimited.
+  # 0 or blank values mean unlimited; missing keys fall back to DEFAULTS.
   class Limits
     class LimitError < StandardError; end
 
@@ -10,12 +10,18 @@ module N8n
       'spoke_imports' => 'OpenAPI/Swagger imports',
       'rag_sources' => 'Knowledge base sources',
       'rag_pages' => 'Indexed pages',
+      'keyword_rules' => 'AI keyword rules',
       'ai_replies_month' => 'AI replies / month'
     }.freeze
+    DEFAULTS = { 'keyword_rules' => 100 }.freeze
+
+    def self.default_for(key)
+      DEFAULTS.fetch(key.to_s, 0)
+    end
 
     def self.limit_for(account_id, key)
       raw = setting_values(account_id)
-      value = raw[key.to_s]
+      value = raw.key?(key.to_s) ? raw[key.to_s] : default_for(key)
       number = value.to_i
       number.positive? ? number : nil
     end
@@ -30,6 +36,7 @@ module N8n
       when 'spoke_imports' then N8nSpokeImport.where(account_id: account_id).count
       when 'rag_sources' then N8nRagSource.where(account_id: account_id).count
       when 'rag_pages' then rag_pages_used(account_id)
+      when 'keyword_rules' then N8nAiIntentRule.where(account_id: account_id).count
       when 'ai_replies_month' then N8n::AiQuota.cycle_used_for(account_id)
       else 0
       end
@@ -69,7 +76,8 @@ module N8n
     end
 
     def self.present?(account_id)
-      KEYS.keys.any? { |key| limit_for(account_id, key) }
+      stored = setting_values(account_id)
+      KEYS.keys.any? { |key| stored.key?(key) && limit_for(account_id, key) }
     end
 
     def self.check!(account_id, key, adding: 1)

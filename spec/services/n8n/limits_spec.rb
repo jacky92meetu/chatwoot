@@ -49,6 +49,31 @@ RSpec.describe N8n::Limits do
     expect(keys).to include('ai_replies_month')
   end
 
+  it 'defaults the keyword rule limit to 100 and respects an explicit unlimited value' do
+    expect(described_class.limit_for(account.id, 'keyword_rules')).to eq(100)
+    expect(described_class.default_for('keyword_rules')).to eq(100)
+
+    allow(described_class).to receive(:setting_values).and_return('keyword_rules' => 0)
+
+    expect(described_class.limit_for(account.id, 'keyword_rules')).to be_nil
+  end
+
+  it 'stores an explicit zero keyword rule limit as unlimited' do
+    Ai::PackageLimitSettings.update!(account.id, 'keyword_rules' => 0)
+
+    expect(described_class.limit_for(account.id, 'keyword_rules')).to be_nil
+  end
+
+  it 'counts inactive keyword rules as usage and blocks creating past the limit' do
+    N8nAiIntentRule.where(account_id: account.id).delete_all
+    allow(described_class).to receive(:setting_values).and_return('keyword_rules' => 1)
+    N8nAiIntentRule.create!(account: account, name: 'inactive_rule', keywords: ['x'], is_active: false)
+
+    expect(described_class.usage_for(account.id, 'keyword_rules')).to eq(1)
+    expect { described_class.check!(account.id, 'keyword_rules') }
+      .to raise_error(described_class::LimitError, /AI keyword rules limit reached \(1\)/)
+  end
+
   it 'counts inactive API spokes and OpenAPI imports as usage' do
     before_count = described_class.usage(account.id)['spokes']
     allow(N8n::SpokeUrlGuard).to receive(:allowed?).and_return(true)

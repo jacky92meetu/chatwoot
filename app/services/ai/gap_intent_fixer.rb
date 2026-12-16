@@ -63,8 +63,11 @@ module Ai
     end
 
     def create_rule!
+      N8n::Limits.check!(@account_id, 'keyword_rules')
       N8nAiIntentRule.create!(account_id: @account_id, name: unique_name, reply: @reply, keywords: @keywords,
                               description: @description.presence || "Created from a knowledge gap: #{@query.question}".first(500))
+    rescue N8n::Limits::LimitError => e
+      raise Error, e.message
     rescue ActiveRecord::RecordInvalid => e
       raise Error, e.record.errors.full_messages.to_sentence
     end

@@ -20,8 +20,10 @@ class N8nAiPackage < ApplicationRecord
   self.table_name = 'n8n_ai_packages'
 
   DEFAULT_LIMITS = {
-    'starter' => { 'spokes' => 3, 'spoke_imports' => 3, 'rag_sources' => 5, 'rag_pages' => 200, 'ai_replies_month' => 1000 },
-    'pro' => { 'spokes' => 10, 'spoke_imports' => 10, 'rag_sources' => 20, 'rag_pages' => 1000, 'ai_replies_month' => 5000 }
+    'starter' => { 'spokes' => 3, 'spoke_imports' => 3, 'rag_sources' => 5, 'rag_pages' => 200, 'keyword_rules' => 100,
+                   'ai_replies_month' => 1000 },
+    'pro' => { 'spokes' => 10, 'spoke_imports' => 10, 'rag_sources' => 20, 'rag_pages' => 1000, 'keyword_rules' => 100,
+               'ai_replies_month' => 5000 }
   }.freeze
 
   validates :name, presence: true, length: { maximum: 80 }

@@ -28,6 +28,17 @@ RSpec.describe 'AI intent rules and privacy APIs', type: :request do
       expect(response).to have_http_status(:no_content)
     end
 
+    it 'blocks creating a new rule when the keyword rule limit is reached' do
+      Ai::PackageLimitSettings.update!(account.id, 'keyword_rules' => 1)
+      N8nAiIntentRule.create!(account: account, name: 'existing_rule', keywords: ['existing'])
+
+      post rules_url, params: { n8n_ai_intent_rule: { name: 'another_rule', keywords: ['another'] } },
+                      headers: admin.create_new_auth_token, as: :json
+
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body['error']).to match(/AI keyword rules limit reached \(1\)/)
+    end
+
     it 'bulk deactivates selected rules' do
       first = N8nAiIntentRule.create!(account: account, name: 'bulk_one', keywords: ['one'])
       second = N8nAiIntentRule.create!(account: account, name: 'bulk_two', keywords: ['two'])

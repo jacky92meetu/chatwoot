@@ -97,8 +97,8 @@ module Ai
       def limit_fields
         labels = N8n::Limits::KEYS.merge('rag_reindex_tokens_per_credit' => 'RAG re-index tokens per credit (credit mode; 0 = default)')
         labels.map do |key, label|
-          field(key, 'Package limits (0 = unlimited)', label, :int, 0,
-                reader: ->(id) { N8n::Limits.setting_values(id)[key].to_i },
+          field(key, 'Package limits (0 = unlimited)', label, :int, N8n::Limits.default_for(key),
+                reader: ->(id) { N8n::Limits.limit_for(id, key).to_i },
                 writer: ->(id, v) { write_limit(id, key, v) })
         end
       end

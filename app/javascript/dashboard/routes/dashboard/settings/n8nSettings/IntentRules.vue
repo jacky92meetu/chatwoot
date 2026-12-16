@@ -1,7 +1,7 @@
 /* eslint-disable no-use-before-define */
 <script setup>
 /* eslint-disable no-use-before-define */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onActivated, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import Button from 'dashboard/components-next/button/Button.vue';
@@ -235,6 +235,15 @@ const deleteRecord = async () => {
 };
 
 onMounted(fetchRecords);
+let hasActivatedOnce = false;
+// The settings wrapper keeps pages alive, so reload on re-entry to pick up rules created elsewhere.
+onActivated(() => {
+  if (!hasActivatedOnce) {
+    hasActivatedOnce = true;
+    return;
+  }
+  fetchRecords({ silent: true });
+});
 </script>
 
 <template>

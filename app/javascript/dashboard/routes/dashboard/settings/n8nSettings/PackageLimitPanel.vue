@@ -18,8 +18,11 @@ const LIMIT_KEYS = [
   'spoke_imports',
   'rag_sources',
   'rag_pages',
+  'keyword_rules',
   'rag_reindex_tokens_per_credit',
 ];
+const DEFAULT_LIMITS = { keyword_rules: 100 };
+const ZERO_ALLOWED_KEYS = ['rag_reindex_tokens_per_credit', 'keyword_rules'];
 const form = reactive({ ai_quota_mode: 'cycle', credit_expiry_days: '' });
 const values = ref({});
 const quota = ref({});
@@ -43,6 +46,12 @@ const formatTokens = value =>
   value === '' ? '' : Number(value).toLocaleString();
 const settingValues = () =>
   values.value && typeof values.value === 'object' ? values.value : {};
+const placeholderFor = key => {
+  if (key === 'rag_reindex_tokens_per_credit')
+    return String(defaultTokensPerCredit.value);
+  if (DEFAULT_LIMITS[key] != null) return String(DEFAULT_LIMITS[key]);
+  return t('N8N_SETTINGS.LIMITS.PLACEHOLDER_ZERO');
+};
 
 const loadQuota = async () => {
   try {
@@ -60,12 +69,12 @@ const load = async () => {
     values.value = data?.values || {};
     const current = settingValues();
     LIMIT_KEYS.forEach(key => {
-      const keepZero =
-        key === 'rag_reindex_tokens_per_credit' && current[key] === 0;
-      form[key] =
-        (current[key] === 0 && !keepZero) || current[key] == null
-          ? ''
-          : current[key];
+      const keepZero = ZERO_ALLOWED_KEYS.includes(key) && current[key] === 0;
+      if (current[key] == null) {
+        form[key] = DEFAULT_LIMITS[key] ?? '';
+      } else {
+        form[key] = current[key] === 0 && !keepZero ? '' : current[key];
+      }
     });
     form.ai_replies_month =
       Number(current.ai_replies_month) > 0 ? current.ai_replies_month : '';
@@ -83,27 +92,26 @@ const load = async () => {
 };
 
 const buildValues = () => {
-  const values = { ...settingValues() };
+  const payload = { ...settingValues() };
   LIMIT_KEYS.forEach(key => {
     const number = Number(form[key]);
     const isZeroAllowed =
-      key === 'rag_reindex_tokens_per_credit' &&
-      form[key] !== '' &&
-      number === 0;
+      ZERO_ALLOWED_KEYS.includes(key) && form[key] !== '' && number === 0;
     if (Number.isFinite(number) && (number > 0 || isZeroAllowed))
-      values[key] = number;
-    else delete values[key];
+      payload[key] = number;
+    else delete payload[key];
   });
-  values.ai_quota_mode = form.ai_quota_mode;
+  payload.ai_quota_mode = form.ai_quota_mode;
   const replies = Number(form.ai_replies_month);
   if (Number.isFinite(replies) && replies > 0)
-    values.ai_replies_month = replies;
-  else delete values.ai_replies_month;
-  delete values.rag_reindex_attempts;
+    payload.ai_replies_month = replies;
+  else delete payload.ai_replies_month;
+  delete payload.rag_reindex_attempts;
   const expiry = Number(form.credit_expiry_days);
-  if (Number.isFinite(expiry) && expiry > 0) values.credit_expiry_days = expiry;
-  else delete values.credit_expiry_days;
-  return values;
+  if (Number.isFinite(expiry) && expiry > 0)
+    payload.credit_expiry_days = expiry;
+  else delete payload.credit_expiry_days;
+  return payload;
 };
 
 const save = async () => {
@@ -245,11 +253,7 @@ onMounted(() => {
           :min="0"
           step="1"
           class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-          :placeholder="
-            key === 'rag_reindex_tokens_per_credit'
-              ? String(defaultTokensPerCredit)
-              : t('N8N_SETTINGS.LIMITS.PLACEHOLDER_ZERO')
-          "
+          :placeholder="placeholderFor(key)"
         />
       </label>
     </div>

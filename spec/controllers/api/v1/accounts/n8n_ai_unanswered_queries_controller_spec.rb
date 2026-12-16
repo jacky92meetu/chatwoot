@@ -164,6 +164,19 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
       )
     end
 
+    it 'blocks creating a new rule when the keyword rule limit is reached but still allows appending' do
+      Ai::PackageLimitSettings.update!(account.id, 'keyword_rules' => 1)
+      rule = N8nAiIntentRule.create!(account: account, name: 'existing_rule', keywords: ['existing'])
+
+      post path, params: { keyword: 'another' }, headers: admin.create_new_auth_token
+      expect(response).to have_http_status(:unprocessable_entity)
+      expect(response.parsed_body['error']).to match(/AI keyword rules limit reached \(1\)/)
+
+      post path, params: { keywords: %w[added], rule_id: rule.id }, headers: admin.create_new_auth_token, as: :json
+      expect(response).to have_http_status(:ok)
+      expect(rule.reload.keywords).to include('added')
+    end
+
     it 'appends multiple keywords to an existing rule' do
       rule = N8nAiIntentRule.create!(account: account, name: 'hours', keywords: ['open'])
 

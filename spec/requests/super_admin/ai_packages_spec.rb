@@ -571,9 +571,10 @@ RSpec.describe 'Super Admin AI packages', type: :request do
                                                           'showAiDisclaimer' => true)
 
       patch "/super_admin/ai_packages/#{account.id}/package_limit_settings", as: :json,
-                                                                             params: { values: { spokes: 5, ai_quota_mode: 'credit' } }
+                                                                             params: { values: { spokes: 5, keyword_rules: 100,
+                                                                                                 ai_quota_mode: 'credit' } }
       expect(response).to have_http_status(:ok)
-      expect(response.parsed_body['values']).to include('spokes' => 5, 'ai_quota_mode' => 'credit')
+      expect(response.parsed_body['values']).to include('spokes' => 5, 'keyword_rules' => 100, 'ai_quota_mode' => 'credit')
 
       patch "/super_admin/ai_packages/#{account.id}/openrouter_settings", as: :json,
                                                                           params: { api_key: 'sk-test', base_url: 'https://openrouter.example/v1' }

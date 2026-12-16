@@ -2,8 +2,9 @@
 module Ai
   class PackageLimitSettings
     NAME = N8n::Limits::SETTING_NAME
-    NUMERIC_KEYS = %w[spokes spoke_imports rag_sources rag_pages ai_replies_month
+    NUMERIC_KEYS = %w[spokes spoke_imports rag_sources rag_pages keyword_rules ai_replies_month
                       rag_reindex_tokens_per_credit credit_expiry_days].freeze
+    ZERO_ALLOWED_KEYS = %w[rag_reindex_tokens_per_credit keyword_rules].freeze
 
     class InvalidError < StandardError; end
 
@@ -24,7 +25,7 @@ module Ai
           number = raw.to_s.strip.match?(/\A\d+\z/) ? raw.to_i : -1
           raise InvalidError, "#{key} must be a whole number." if number.negative?
 
-          keep_zero = key == 'rag_reindex_tokens_per_credit' && raw.to_s.strip.match?(/\A\d+\z/)
+          keep_zero = ZERO_ALLOWED_KEYS.include?(key) && raw.to_s.strip.match?(/\A\d+\z/)
           if number.positive? || keep_zero
             merged[key] = number
           else

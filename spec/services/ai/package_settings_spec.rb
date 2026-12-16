@@ -69,6 +69,11 @@ RSpec.describe Ai::PackageSettings do
     expect(described_class.fields['ai_replies_month'].group).to eq('Package limits (0 = unlimited)')
   end
 
+  it 'exposes the AI keyword rules limit with a default of 100' do
+    expect(described_class.fields['keyword_rules']).to have_attributes(group: 'Package limits (0 = unlimited)', default: 100)
+    expect(described_class.read(account.id, 'keyword_rules')).to eq(100)
+  end
+
   it 'exposes the account limit fields' do
     expect(described_class.fields.keys).to include(
       'account_agents_limit', 'account_inboxes_limit'

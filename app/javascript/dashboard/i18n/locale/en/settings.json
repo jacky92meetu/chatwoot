@@ -1182,6 +1182,7 @@
         "spoke_imports": "OpenAPI/Swagger import URLs",
         "rag_sources": "Knowledge base sources",
         "rag_pages": "Indexed pages",
+        "keyword_rules": "AI keyword rules",
         "rag_reindex_tokens_per_credit": "Indexing tokens per AI credit",
         "ai_replies_month": "AI replies / month"
       },
