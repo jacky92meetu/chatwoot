@@ -8,7 +8,8 @@ module Ai
       'input_tokens' => 3000, 'output_tokens' => 300, 'input_price' => 0.15, 'output_price' => 0.6,
       'cache_hit_pct' => 0.0, 'embedding_cost' => 0.00001,
       'rag_tokens' => 200_000, 'rag_reindexes' => 2, 'rag_tokens_per_credit' => 50_000, 'rag_price' => 0.02,
-      'gap_fixes' => 1, 'gap_credits' => 1, 'gap_cost' => 0.002, 'gap_deep_pct' => 0,
+      'gap_fixes' => 1, 'gap_credits' => 1, 'gap_suggest_credits' => 0,
+      'gap_faq_test_credits' => 0, 'gap_faq_tests' => 1, 'gap_draft_test_credits' => 0, 'gap_draft_tests' => 1, 'gap_cost' => 0.002, 'gap_deep_pct' => 0,
       'playground_daily' => 10, 'playground_credits' => 0, 'playground_cost' => 0.003,
       'spoke_daily' => 10, 'spoke_credits' => 0, 'spoke_cost' => 0.0005, 'spoke_input_tokens' => 1500, 'spoke_output_tokens' => 600,
       'intent_input_tokens' => 500, 'intent_output_tokens' => 20,
@@ -87,7 +88,7 @@ module Ai
 
     def credits_per_run(cap_key)
       case cap_key
-      when 'gap_fixes' then i('gap_credits')
+      when 'gap_fixes' then gap_credits_per_fix
       when 'rag_reindexes' then i('rag_tokens') / [i('rag_tokens_per_credit'), 1].max
       when 'playground_daily' then i('playground_credits')
       when 'spoke_daily' then i('spoke_credits')
@@ -203,6 +204,12 @@ module Ai
       per_run.positive? ? (i('package_size').floor / per_run).floor : 0
     end
 
+    # Approve charge plus the suggest-with-AI charge and the FAQ / draft tests run for each fix.
+    def gap_credits_per_fix
+      i('gap_credits') + i('gap_suggest_credits') + (i('gap_faq_test_credits') * i('gap_faq_tests')) +
+        (i('gap_draft_test_credits') * i('gap_draft_tests'))
+    end
+
     def rag_runs_month
       runs_month('rag_reindexes')
     end
@@ -234,7 +241,7 @@ module Ai
     end
 
     def gap_credits
-      (gap_fixes_month * i('gap_credits')).ceil
+      (gap_fixes_month * gap_credits_per_fix).ceil
     end
 
     def gap_cost

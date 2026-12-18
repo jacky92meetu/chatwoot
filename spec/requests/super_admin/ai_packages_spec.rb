@@ -83,6 +83,13 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       expect(calc.result['cycle']['gap_cost']).to be_within(1e-9).of(2.0)
     end
 
+    it 'adds the suggest and test charges to the credits charged per knowledge gap fix' do
+      calc = Ai::CostCalculator.new({ 'package_size' => '1000', 'days' => '10', 'gap_fixes' => '2', 'gap_credits' => '1', 'gap_suggest_credits' => '1',
+                                      'gap_faq_test_credits' => '1', 'gap_faq_tests' => '3', 'gap_draft_test_credits' => '2', 'gap_draft_tests' => '1' })
+
+      expect(calc.result['credit']['gap_credits']).to eq(20 * (1 + 1 + 3 + 2))
+    end
+
     it 'lets real usage override the submitted per-run costs, by average or peak, and keeps other typed values' do
       row = instance_double(Ai::UsageCostReport::Row, account_id: 1, account_name: 'Acme', replies: 0, playground_runs: 4, playground_cost: 0.002,
                                                        peak_run_cost: 0.001, spoke_runs: 0)

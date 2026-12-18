@@ -35,7 +35,9 @@
        ['vision_output_tokens', 'Vision output tokens / image']
      ]],
      ['Knowledge gap AI fix', [
-       ['gap_fixes', 'Knowledge gap analyses / day (cap; × days in month; 0 = max credits ÷ credits / run)'], ['gap_credits', 'Credits charged / fix'],
+       ['gap_fixes', 'Knowledge gap analyses / day (cap; × days in month; 0 = max credits ÷ credits / run)'], ['gap_credits', 'Credits charged / fix (approve)'], ['gap_suggest_credits', 'Credits charged / AI suggest'],
+       ['gap_faq_test_credits', 'Credits charged / FAQ test'], ['gap_faq_tests', 'FAQ tests / fix'],
+       ['gap_draft_test_credits', 'Credits charged / draft test'], ['gap_draft_tests', 'Draft tests / fix'],
        ['gap_deep_pct', 'Fixes that also run deep research (%)'], ['gap_cost', 'Provider LLM cost / fix (USD)']
      ]],
      ['Playground and spoke generate', [
@@ -138,10 +140,10 @@
               <option value="<%= pkg.id %>" <%= 'selected' if params[:package_id].to_i == pkg.id %>><%= pkg.name %></option>
             <% end %>
           </select>
-          <button type="submit" name="load" value="1" class="button" formmethod="get" title="Replace the values above with the chosen package">Load</button>
+          <button type="submit" name="load" value="1" class="button" formmethod="get" title="Replace the values above with the chosen package">Load from package</button>
           <button type="submit" class="button" formmethod="post" formaction="<%= save_cost_to_package_super_admin_ai_packages_path %>"
                   onclick="return confirm('Overwrite the chosen package with the values above (limits, models, price and settings)? Accounts are not synced.')"
-                  title="Push the values above into the package. Sync accounts from AI Packages.">Save</button>
+                  title="Push the values above into the package. Sync accounts from AI Packages.">Save to package</button>
         </div>
       </div>
       <div class="p-3 border rounded-lg border-slate-200">

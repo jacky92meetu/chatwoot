@@ -8,6 +8,9 @@ module Ai
       'spoke_daily' => 'spoke_describe_max_per_day',
       'playground_credits' => 'action_charge.playground',
       'spoke_credits' => 'action_charge.spoke_describe',
+      'gap_suggest_credits' => 'action_charge.gap_suggest',
+      'gap_faq_test_credits' => 'action_charge.gap_faq_test',
+      'gap_draft_test_credits' => 'action_charge.gap_draft_test',
       'rag_reindexes' => 'reindex_max_runs_per_day',
       'gap_fixes' => 'gap_max_analyses_per_day',
       'gap_credits' => 'gap.approveChargeCredits'
