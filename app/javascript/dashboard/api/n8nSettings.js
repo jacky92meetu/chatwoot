@@ -26,6 +26,9 @@ class N8nSettingsAPI extends ApiClient {
     if (this.resource === 'ai_quota') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_quota`;
     }
+    if (this.resource === 'ai_usage') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_usage`;
+    }
     if (this.resource === 'ai_credits') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_credits`;
     }
@@ -79,6 +82,10 @@ class N8nSettingsAPI extends ApiClient {
 
     if (this.resource === 'gap_feature') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/gap_feature`;
+    }
+
+    if (this.resource === 'ai_action_charges') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_action_charges`;
     }
 
     if (
@@ -299,6 +306,8 @@ export const n8nPlaygroundLimitAPI = new N8nGapFeatureAPI('playground_limit');
 export const n8nReindexCooldownAPI = new N8nGapFeatureAPI('reindex_cooldown');
 export const n8nReindexScheduleAPI = new N8nGapFeatureAPI('reindex_schedule');
 export const n8nGapFeatureAPI = new N8nGapFeatureAPI('gap_feature');
+export const n8nActionChargesAPI = new N8nGapFeatureAPI('ai_action_charges');
+export const n8nAiUsageAPI = new N8nGapFeatureAPI('ai_usage');
 export const n8nAssistantSettingsAPI = new N8nGapFeatureAPI(
   'assistant_settings'
 );

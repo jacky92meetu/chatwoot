@@ -17,10 +17,13 @@ import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
 import PiiSettingsPanel from './PiiSettingsPanel.vue';
 import RateLimitSettingsPanel from './RateLimitSettingsPanel.vue';
 import DebugSettingsPanel from './DebugSettingsPanel.vue';
+import AiActionChargesPanel from './AiActionChargesPanel.vue';
+import AiUsagePanel from './AiUsagePanel.vue';
 </script>
 
 <template>
   <div>
+    <AiUsagePanel />
     <AssistantSettingsPanel />
     <MessageSettingsPanel />
     <BuiltinIntentsPanel />
@@ -38,6 +41,7 @@ import DebugSettingsPanel from './DebugSettingsPanel.vue';
     <PlaygroundLimitPanel />
     <GapFeaturePanel />
     <AiOnlyModePanel />
+    <AiActionChargesPanel />
     <DebugSettingsPanel />
   </div>
 </template>

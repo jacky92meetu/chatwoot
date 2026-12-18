@@ -1,5 +1,8 @@
 class Api::V1::Accounts::N8nAiPlaygroundController < Api::V1::Accounts::BaseController
   before_action :check_admin_authorization?
+  rescue_from Ai::ActionCharges::InsufficientCreditsError do |error|
+    render json: { error: error.message }, status: :unprocessable_entity
+  end
 
   def create
     message = params[:message].to_s.strip

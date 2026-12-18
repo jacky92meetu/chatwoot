@@ -1,0 +1,224 @@
+# Compact AI usage / credit breakdown for admin settings panels.
+# Uses the current quota period (cycle accounts) or the current calendar month (credit accounts).
+class Ai::UsageSummary
+  ACTION_KEYS = %w[spoke_describe gap_suggest gap_approve gap_faq_test gap_draft_test playground].freeze
+
+  def self.for(account_id, include_cost: false)
+    new(account_id, include_cost: include_cost).payload
+  end
+
+  def initialize(account_id, include_cost: false)
+    @account_id = account_id
+    @include_cost = include_cost
+    @quota = N8n::AiQuota.status(account_id)
+  end
+
+  def payload
+    summary = {
+      mode: @quota[:mode],
+      period_start: period_start.iso8601,
+      period_end: period_end.iso8601,
+      credits_charged: total_credits,
+      credit_balance: @quota[:remaining],
+      credits_limit: @quota[:limit],
+      credits_remaining: @quota[:remaining],
+      credits_unlimited: @quota[:unlimited] == true,
+      action_credits: action_credits,
+      action_counts: action_counts,
+      action_credits_total: action_credits.values.sum,
+      gap_fix_credits: gap_fix_credits,
+      rag_credits: rag_credits,
+      reply_credits: reply_credits,
+      features: features
+    }
+    # Provider cost is only ever exposed to SuperAdmin usage panels.
+    summary[:costs] = costs if @include_cost
+    summary
+  end
+
+  private
+
+  def period_range
+    period_start...period_end
+  end
+
+  def action_counts
+    @action_counts ||= N8nAiActionCharge.where(account_id: @account_id, created_at: period_range)
+                                       .group(:action).count.transform_keys(&:to_s)
+  end
+
+  def features
+    @features ||= {
+      replies: feature_row(replies_count, reply_credits, cost: reply_cost),
+      rag: feature_row(rag_tokens, rag_credits, cost: rag_cost, tokens: rag_tokens),
+      gap_analysis: feature_row(gap_analysis_count, action_credits['gap_suggest'].to_i, cost: gap_analysis_cost),
+      gap_approve: feature_row(gap_approve_count, gap_approve_credits),
+      gap_tests: feature_row(gap_test_count, gap_test_credits, cost: gap_test_cost),
+      playground: feature_row(playground_runs, action_credits['playground'].to_i, cost: playground_cost),
+      spoke_describe: feature_row(spoke_run_count, action_credits['spoke_describe'].to_i, cost: spoke_cost),
+      vision: feature_row(vision_count, 0, cost: vision_cost)
+    }
+  end
+
+  def feature_row(count, credits, cost: nil, tokens: nil)
+    row = { count: count.to_i, credits: credits.to_i }
+    row[:tokens] = tokens.to_i if tokens
+    row[:cost_usd] = cost.to_f.round(8) if @include_cost && !cost.nil?
+    row
+  end
+
+  def gap_approve_credits
+    logged = action_credits['gap_approve'].to_i
+    logged.positive? ? logged : gap_fix_credits
+  end
+
+  def gap_test_credits
+    action_credits['gap_faq_test'].to_i + action_credits['gap_draft_test'].to_i
+  end
+
+  def gap_test_count
+    action_counts['gap_faq_test'].to_i + action_counts['gap_draft_test'].to_i
+  end
+
+  def replies_count
+    raw_count(<<~SQL.squish)
+      SELECT count(*) FROM n8n_chat_history
+      WHERE account_id = :account_id AND role = 'assistant'
+        AND created_at >= :since AND created_at < :until
+    SQL
+  end
+
+  def rag_tokens
+    N8nRagReindexUsage.where(account_id: @account_id, created_at: period_range).sum(:input_tokens).to_i
+  end
+
+  def gap_analysis_count
+    N8nAiUnansweredQuery.where(account_id: @account_id, analysed_at: period_range).count
+  end
+
+  def gap_approve_count
+    N8nAiUnansweredQuery.where(account_id: @account_id, fix_approved_at: period_range).count
+  end
+
+  def vision_count
+    llm_scope.where(role: 'vision').count
+  end
+
+  def raw_count(sql)
+    binds = { account_id: @account_id, since: period_start, until: period_end }
+    ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql([sql, binds])).to_i
+  end
+
+  def period_start
+    @period_start ||= if @quota[:period_start].present?
+                        Time.zone.parse(@quota[:period_start])
+                      else
+                        Time.current.beginning_of_month
+                      end
+  end
+
+  def period_end
+    @period_end ||= if @quota[:period_end].present?
+                      Time.zone.parse(@quota[:period_end])
+                    else
+                      period_start.end_of_month
+                    end
+  end
+
+  def action_credits
+    @action_credits ||= N8nAiActionCharge.where(account_id: @account_id, created_at: period_range)
+                                         .group(:action).sum(:credits)
+                                         .transform_keys(&:to_s)
+                                         .slice(*ACTION_KEYS)
+  end
+
+  def gap_fix_credits
+    @gap_fix_credits ||= N8nAiUnansweredQuery.where(account_id: @account_id, analysed_at: period_range)
+                                             .sum(:fix_credits_charged).to_i
+  end
+
+  def rag_credits
+    return @rag_credits if defined?(@rag_credits)
+
+    @rag_credits = if @quota[:mode] == N8n::AiQuota::MODE_CREDIT
+                     N8nAiCreditTransaction.where(account_id: @account_id, reason: 'rag_reindex',
+                                                  created_at: period_range).sum(:delta).abs
+                   else
+                     N8n::RagReindexQuota.status(@account_id)[:credits_used].to_i
+                   end
+  end
+
+  def total_credits
+    @total_credits ||= if @quota[:mode] == N8n::AiQuota::MODE_CREDIT
+                         N8nAiCreditTransaction.where(account_id: @account_id,
+                                                      reason: %w[usage rag_reindex knowledge_gap_fix ai_action_charge],
+                                                      created_at: period_range).sum(:delta).abs
+                       else
+                         @quota[:used].to_i
+                       end
+  end
+
+  def reply_credits
+    known_actions = action_credits.values.sum
+    extra_gap = [gap_fix_credits - action_credits['gap_approve'].to_i, 0].max
+    [total_credits - known_actions - extra_gap - rag_credits, 0].max
+  end
+
+  def costs
+    @costs ||= {
+      reply: reply_cost,
+      rag: rag_cost,
+      gap_analysis: gap_analysis_cost,
+      gap_tests: gap_test_cost,
+      vision: vision_cost,
+      playground: playground_cost,
+      playground_runs: playground_runs,
+      spoke_describe: spoke_cost,
+      spoke_runs: spoke_run_count
+    }
+  end
+
+  def llm_scope
+    N8nAiLlmUsage.where(account_id: @account_id, created_at: period_range)
+  end
+
+  def reply_cost
+    llm_scope.where("COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision')")
+             .where("COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'gap_faq_test', 'gap_draft_test')")
+             .sum(:cost_usd).to_f
+  end
+
+  def rag_cost
+    N8nRagReindexUsage.where(account_id: @account_id, created_at: period_range)
+                      .sum(:provider_cost_usd).to_f
+  end
+
+  def gap_analysis_cost
+    N8nAiUnansweredQuery.where(account_id: @account_id, analysed_at: period_range)
+                        .sum(:analysis_cost_usd).to_f
+  end
+
+  def gap_test_cost
+    llm_scope.where(source: %w[gap_faq_test gap_draft_test]).sum(:cost_usd).to_f
+  end
+
+  def vision_cost
+    llm_scope.where(role: 'vision').sum(:cost_usd).to_f
+  end
+
+  def playground_cost
+    N8nAiPlaygroundRun.where(account_id: @account_id, created_at: period_range).sum(:cost_usd).to_f
+  end
+
+  def playground_runs
+    N8nAiPlaygroundRun.where(account_id: @account_id, created_at: period_range).count
+  end
+
+  def spoke_cost
+    llm_scope.where(source: 'spoke_describe').sum(:cost_usd).to_f
+  end
+
+  def spoke_run_count
+    llm_scope.where(source: 'spoke_describe').count
+  end
+end

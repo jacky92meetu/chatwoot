@@ -5,8 +5,10 @@ module Ai
     HISTORY_LIMIT = 20
 
     def initialize(account:, message:, history: [], pending_spoke: nil, pending_handoff: false, log_gaps: true,
-                   skip_intent: false, extra_context: nil, limited: true, customer_phone: nil, session_id: nil)
+                   skip_intent: false, extra_context: nil, limited: true, customer_phone: nil, session_id: nil,
+                   source: nil)
       @account = account
+      @source = source.to_s.presence
       @message = message.to_s.strip
       @history = history
       @session_id = session_id.to_s.presence
@@ -20,15 +22,26 @@ module Ai
     end
 
     def call
-      return run unless @limited
+      return run_with_optional_source unless @limited
 
       Ai::PlaygroundLimit.check!(@account.id)
+      Ai::ActionCharges.ensure_credits!(@account.id, 'playground')
       (payload, tracker) = Ai::LlmCallTracker.track('playground') { run }
       record_run(tracker)
+      Ai::ActionCharges.charge!(@account.id, 'playground')
       payload
     end
 
     private
+
+    # Non-limited callers (knowledge gap FAQ/draft tests) still tag their LLM calls so the cost
+    # report can separate them from live replies without counting them as playground runs.
+    def run_with_optional_source
+      return run unless @source
+
+      result, = Ai::LlmCallTracker.track(@source) { run }
+      result
+    end
 
     # Only replies that really called the LLM count towards the daily limit and the cost report.
     def record_run(tracker)

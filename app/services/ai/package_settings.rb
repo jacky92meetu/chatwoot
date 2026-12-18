@@ -103,7 +103,7 @@ module Ai
 
       def build_fields
         limit_fields + account_limit_fields + daily_fields + image_fields + media_fields + rag_upload_fields + reindex_fields +
-          spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + toggle_fields
+          spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + action_charge_fields + toggle_fields
       end
 
       def field(key, group, label, type, default, reader:, writer:, **extra)
@@ -330,13 +330,22 @@ module Ai
         Ai::ModelProviders.update!(account_id, engine: changes)
       end
 
+      def action_charge_fields
+        group = 'AI action credit charges (0 = free)'
+        Ai::ActionCharges::DEFAULTS.keys.map do |action|
+          field("action_charge.#{action}", group, Ai::ActionCharges::LABELS.fetch(action), :int, 0,
+                reader: ->(id) { Ai::ActionCharges.amount_for(id, action) },
+                writer: ->(id, v) { Ai::ActionCharges.update!(id, action => v) })
+        end
+      end
+
       def gap_fields
         group = 'Knowledge gap AI'
         bools = { 'fullVerify' => 'Full verify', 'deepResearch' => 'Deep research',
                   'draftTestSkipIntent' => 'Draft tests skip intent' }
         ints = { 'maxAnalysesPerQuestion' => ['Max analyses per question (0 = unlimited)', 0],
                  'maxFaqTests' => ['Max FAQ tests', 3], 'maxSpokeTests' => ['Max spoke tests', 5],
-                 'approveChargeCredits' => ['Credits charged on approve', 0] }
+                 'approveChargeCredits' => ['Credits charged on approve (0 = free)', 0] }
         bools.map { |key, label| gap_setting(key, group, label, :bool, false) } +
           ints.map { |key, (label, default)| gap_setting(key, group, label, :int, default) }
       end

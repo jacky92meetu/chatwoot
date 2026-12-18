@@ -7,6 +7,7 @@ import ReportHeader from './components/ReportHeader.vue';
 import ReportFilters from './components/ReportFilters.vue';
 import BarChart from 'shared/components/charts/BarChart.vue';
 import Spinner from 'dashboard/components-next/spinner/Spinner.vue';
+import { DATE_RANGE_TYPES } from 'dashboard/components/ui/DatePicker/helpers/DatePickerHelper';
 import { GROUP_BY_FILTER } from './constants';
 
 const { t } = useI18n();
@@ -105,15 +106,10 @@ const summaryCards = computed(() => {
       key: 'charged',
       label: t('AI_USAGE_REPORTS.CARDS.CYCLE_CHARGED'),
       value: t('AI_USAGE_REPORTS.CARDS.CYCLE_CHARGED_VALUE', {
-        total: formatNumber(summary.value.cycle_used),
-        replies: formatNumber(
-          Math.max(
-            (summary.value.cycle_used || 0) -
-              (summary.value.gap_fix_credits_used || 0),
-            0
-          )
-        ),
+        total: formatNumber(summary.value.range_credits_used),
+        reply_credits: formatNumber(summary.value.reply_credits_used),
         gap: formatNumber(summary.value.gap_fix_credits_used),
+        actions: formatNumber(summary.value.action_credits_used),
       }),
     });
     cards.push({
@@ -149,6 +145,73 @@ const summaryCards = computed(() => {
   return cards;
 });
 
+const breakdownRows = computed(() => {
+  const data = summary.value;
+  const credits = value => formatNumber(value || 0);
+  return [
+    {
+      key: 'replies',
+      label: t('AI_USAGE_REPORTS.BREAKDOWN.FEATURES.REPLIES'),
+      usage: t('AI_USAGE_REPORTS.BREAKDOWN.METRICS.RESPONSES', {
+        count: formatNumber(data.ai_replies),
+      }),
+      credits: credits(data.reply_credits_used),
+    },
+    {
+      key: 'rag',
+      label: t('AI_USAGE_REPORTS.BREAKDOWN.FEATURES.RAG'),
+      usage: t('AI_USAGE_REPORTS.BREAKDOWN.METRICS.TOKENS', {
+        count: formatNumber(data.rag_reindex_tokens_used),
+      }),
+      credits: credits(data.rag_reindex_credits_used),
+    },
+    {
+      key: 'gap_analysis',
+      label: t('AI_USAGE_REPORTS.BREAKDOWN.FEATURES.GAP_ANALYSIS'),
+      usage: t('AI_USAGE_REPORTS.BREAKDOWN.METRICS.SUGGESTIONS', {
+        count: formatNumber(data.gap_analysis_count),
+      }),
+      credits: credits(data.gap_suggest_credits_used),
+    },
+    {
+      key: 'gap_approve',
+      label: t('AI_USAGE_REPORTS.BREAKDOWN.FEATURES.GAP_APPROVE'),
+      usage: t('AI_USAGE_REPORTS.BREAKDOWN.METRICS.APPROVALS', {
+        count: formatNumber(data.gap_approve_count),
+      }),
+      credits: credits(data.gap_fix_credits_used),
+    },
+    {
+      key: 'gap_tests',
+      label: t('AI_USAGE_REPORTS.BREAKDOWN.FEATURES.GAP_TESTS'),
+      usage: t('AI_USAGE_REPORTS.BREAKDOWN.METRICS.TESTS', {
+        count: formatNumber(data.gap_test_count),
+      }),
+      credits: credits(data.gap_test_credits_used),
+    },
+    {
+      key: 'playground',
+      label: t('AI_USAGE_REPORTS.BREAKDOWN.FEATURES.PLAYGROUND'),
+      usage: t('AI_USAGE_REPORTS.BREAKDOWN.METRICS.RUNS', {
+        count: formatNumber(data.playground_runs),
+      }),
+      credits: credits(data.playground_credits_used),
+    },
+    {
+      key: 'spoke_describe',
+      label: t('AI_USAGE_REPORTS.BREAKDOWN.FEATURES.SPOKE_DESCRIBE'),
+      usage: t('AI_USAGE_REPORTS.BREAKDOWN.METRICS.RUNS', {
+        count: formatNumber(data.spoke_runs),
+      }),
+      credits: credits(data.spoke_describe_credits_used),
+    },
+  ];
+});
+
+const totalCreditsUsed = computed(() =>
+  formatNumber(summary.value.range_credits_used ?? summary.value.credits_used)
+);
+
 const chartData = computed(() => {
   const chartSeries = [
     {
@@ -159,27 +222,21 @@ const chartData = computed(() => {
     },
   ];
 
-  if (isCreditMode.value) {
+  const creditSeries = [
+    ['rag_reindex_credits_used', 'RAG', 'teal'],
+    ['gap_suggest_credits_used', 'GAP_ANALYSIS', 'iris'],
+    ['gap_fix_credits_used', 'GAP_APPROVE', 'violet'],
+    ['gap_test_credits_used', 'GAP_TESTS', 'ruby'],
+    ['playground_credits_used', 'PLAYGROUND', 'slate'],
+    ['spoke_describe_credits_used', 'SPOKE_DESCRIBE', 'gray'],
+  ];
+  creditSeries.forEach(([id, feature, color]) => {
     chartSeries.push({
-      id: 'credits_used',
-      label: t('AI_USAGE_REPORTS.CHART.CREDITS_USED'),
-      color: 'rgb(var(--amber-9))',
-      data: series.value.map(item => item.credits_used),
+      id,
+      label: t(`AI_USAGE_REPORTS.BREAKDOWN.FEATURES.${feature}`),
+      color: `rgb(var(--${color}-9))`,
+      data: series.value.map(item => item[id] || 0),
     });
-  }
-
-  chartSeries.push({
-    id: 'gap_fix_credits_used',
-    label: t('AI_USAGE_REPORTS.CHART.GAP_FIX_CREDITS'),
-    color: 'rgb(var(--iris-9))',
-    data: series.value.map(item => item.gap_fix_credits_used || 0),
-  });
-
-  chartSeries.push({
-    id: 'rag_reindex_tokens',
-    label: t('AI_USAGE_REPORTS.CHART.RAG_REINDEX_TOKENS'),
-    color: 'rgb(var(--teal-9))',
-    data: series.value.map(item => item.rag_reindex_tokens || 0),
   });
 
   return {
@@ -188,12 +245,31 @@ const chartData = computed(() => {
   };
 });
 
+// Tokens are orders of magnitude larger than reply/credit counts, so they get their own axis.
+const ragChartData = computed(() => ({
+  categories: series.value.map(item => item.date),
+  series: [
+    {
+      id: 'rag_reindex_tokens',
+      label: t('AI_USAGE_REPORTS.CHART.RAG_REINDEX_TOKENS'),
+      color: 'rgb(var(--teal-9))',
+      data: series.value.map(item => item.rag_reindex_tokens || 0),
+    },
+  ],
+}));
+
+const hasRagChartData = computed(() =>
+  series.value.some(item => item.rag_reindex_tokens > 0)
+);
+
 const hasChartData = computed(() =>
   series.value.some(
     item =>
       item.replies > 0 ||
       item.rag_reindex_tokens > 0 ||
+      item.rag_reindex_credits_used > 0 ||
       item.gap_fix_credits_used > 0 ||
+      item.action_credits_used > 0 ||
       (isCreditMode.value &&
         (item.credits_used > 0 ||
           item.credits_granted > 0 ||
@@ -239,6 +315,7 @@ const onFilterChange = ({
     <ReportFilters
       :show-entity-filter="false"
       :show-business-hours="false"
+      :default-range-type="DATE_RANGE_TYPES.MONTH_TO_DATE"
       show-group-by
       @filter-change="onFilterChange"
     />
@@ -261,6 +338,49 @@ const onFilterChange = ({
         </div>
       </div>
 
+      <div class="p-4 border rounded-xl border-n-weak bg-n-solid-1">
+        <p class="mb-3 text-sm font-medium text-n-slate-12">
+          {{ t('AI_USAGE_REPORTS.BREAKDOWN.TITLE') }}
+        </p>
+        <div class="overflow-x-auto">
+          <table class="w-full text-sm text-left">
+            <thead class="text-xs text-n-slate-11">
+              <tr>
+                <th class="pb-2 font-medium">
+                  {{ t('AI_USAGE_REPORTS.BREAKDOWN.FEATURE') }}
+                </th>
+                <th class="pb-2 font-medium">
+                  {{ t('AI_USAGE_REPORTS.BREAKDOWN.USAGE') }}
+                </th>
+                <th class="pb-2 font-medium text-right">
+                  {{ t('AI_USAGE_REPORTS.BREAKDOWN.CREDITS') }}
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="row in breakdownRows"
+                :key="row.key"
+                class="border-t border-n-weak"
+              >
+                <td class="py-2">{{ row.label }}</td>
+                <td class="py-2 text-n-slate-11">{{ row.usage }}</td>
+                <td class="py-2 text-right">{{ row.credits }}</td>
+              </tr>
+              <tr class="font-medium border-t border-n-weak text-n-slate-12">
+                <td class="py-2" colspan="2">
+                  {{ t('AI_USAGE_REPORTS.BREAKDOWN.TOTAL') }}
+                </td>
+                <td class="py-2 text-right">{{ totalCreditsUsed }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-2 mb-0 text-xs text-n-slate-11">
+          {{ t('AI_USAGE_REPORTS.BREAKDOWN.HINT') }}
+        </p>
+      </div>
+
       <div
         v-if="hasChartData"
         class="p-4 border rounded-xl border-n-weak bg-n-solid-1"
@@ -277,7 +397,21 @@ const onFilterChange = ({
         </div>
         <BarChart
           :data="chartData"
+          stacked
           :aria-label="t('AI_USAGE_REPORTS.CHART.ARIA')"
+        />
+      </div>
+
+      <div
+        v-if="hasRagChartData"
+        class="p-4 border rounded-xl border-n-weak bg-n-solid-1"
+      >
+        <p class="mb-3 text-sm font-medium text-n-slate-12">
+          {{ t('AI_USAGE_REPORTS.CHART.RAG_REINDEX_TOKENS') }}
+        </p>
+        <BarChart
+          :data="ragChartData"
+          :aria-label="t('AI_USAGE_REPORTS.CHART.RAG_REINDEX_TOKENS')"
         />
       </div>
 

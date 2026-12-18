@@ -37,6 +37,7 @@ class Api::V1::Accounts::N8nSpokeConfigsController < Api::V1::Accounts::N8nSetti
   # Whether the "Generate with AI" button is available, and how many generations are left today.
   def describe_status
     render json: Ai::SpokeDescribeFeature.payload(Current.account.id)
+                                         .merge(usage: Ai::UsageSummary.for(Current.account.id))
   end
 
   # Drafts the description/instructions from the response of a successful verify (sent by the form).

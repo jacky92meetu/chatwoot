@@ -37,6 +37,23 @@ RSpec.describe Ai::UsageCostReport do
     expect(report.rows.first.account_id).to eq(account.id)
   end
 
+  it 'separates gap test cost from reply cost and reports action credits' do
+    usage(account, 'chat', 0.005, source: 'gap_faq_test')
+    usage(account, 'chat', 0.007, source: 'spoke_describe')
+    N8nAiActionCharge.create!(account_id: account.id, action: 'playground', credits: 3, mode: 'cycle', created_at: month)
+    N8nAiActionCharge.create!(account_id: account.id, action: 'spoke_describe', credits: 2, mode: 'cycle', created_at: month)
+    N8nAiActionCharge.create!(account_id: account.id, action: 'gap_faq_test', credits: 1, mode: 'cycle', created_at: month)
+
+    row = report.rows.find { |r| r.account_id == account.id }
+
+    expect(row.reply_cost).to be_within(1e-9).of(0.003)
+    expect(row.gap_test_cost).to be_within(1e-9).of(0.005)
+    expect(row.playground_credits).to eq(3)
+    expect(row.spoke_credits).to eq(2)
+    expect(row.gap_test_credits).to eq(1)
+    expect(row.action_credits_total).to eq(6)
+  end
+
   it 'falls back to the current month for an invalid month' do
     expect(described_class.new(month: 'nope').month_start).to eq(Time.current.beginning_of_month)
   end

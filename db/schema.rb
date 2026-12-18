@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_31_001000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_31_001200) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1278,6 +1278,18 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001000) do
     t.index ["source_id"], name: "index_messages_on_source_id"
   end
 
+  create_table "n8n_ai_action_charges", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "action", null: false
+    t.integer "credits", default: 0, null: false
+    t.string "mode", default: "cycle", null: false
+    t.string "reference_type"
+    t.bigint "reference_id"
+    t.datetime "created_at", null: false
+    t.index ["account_id", "action", "created_at"], name: "index_n8n_ai_action_charges_on_account_action_created"
+    t.index ["account_id", "created_at"], name: "index_n8n_ai_action_charges_on_account_created"
+  end
+
   create_table "n8n_ai_cost_scenarios", force: :cascade do |t|
     t.string "name", null: false
     t.jsonb "inputs", default: {}, null: false
@@ -1440,6 +1452,17 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001000) do
     t.index ["account_id", "reason"], name: "index_n8n_ai_unanswered_on_account_reason"
     t.index ["account_id", "source_message_id"], name: "index_n8n_ai_unanswered_on_source_message", unique: true, where: "(source_message_id IS NOT NULL)"
     t.index ["account_id", "status", "created_at"], name: "index_n8n_ai_unanswered_on_account_status"
+  end
+
+  create_table "n8n_ai_usage_charges", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "reason", null: false
+    t.integer "credits", default: 0, null: false
+    t.string "reference_type"
+    t.bigint "reference_id"
+    t.datetime "created_at", null: false
+    t.index ["account_id", "created_at"], name: "index_n8n_ai_usage_charges_on_account_created"
+    t.index ["account_id", "reference_type", "reference_id"], name: "index_n8n_ai_usage_charges_on_reference", unique: true, where: "(reference_id IS NOT NULL)"
   end
 
   create_table "n8n_ai_usage_periods", force: :cascade do |t|

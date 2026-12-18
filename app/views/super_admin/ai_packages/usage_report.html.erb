@@ -33,44 +33,48 @@
   <% end %>
 
   <% totals = @report.totals %>
-  <div class="grid grid-cols-2 gap-3 pb-6 md:grid-cols-8">
+  <div class="grid grid-cols-2 gap-3 pb-6 md:grid-cols-10">
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Total cost</div><div class="text-2xl"><%= usd.call(totals.total_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Reply LLM</div><div class="text-2xl"><%= usd.call(totals.reply_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">RAG index</div><div class="text-2xl"><%= usd.call(totals.rag_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Gap analysis</div><div class="text-2xl"><%= usd.call(totals.gap_cost) %></div></div>
+    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Gap tests</div><div class="text-2xl"><%= usd.call(totals.gap_test_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Vision image</div><div class="text-2xl"><%= usd.call(totals.vision_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">AI playground</div><div class="text-2xl"><%= usd.call(totals.playground_cost) %></div></div>
     <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Spoke AI generate</div><div class="text-2xl"><%= usd.call(totals.spoke_cost) %></div></div>
-    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">AI replies</div><div class="text-2xl"><%= totals.replies %></div></div>
+    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Action credits</div><div class="text-2xl"><%= totals.action_credits_total %></div></div>
+    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">AI responses</div><div class="text-2xl"><%= totals.replies %></div></div>
   </div>
 
   <div class="overflow-x-auto">
     <table class="w-full text-sm">
       <thead>
         <tr class="text-left">
-          <th>Account</th><th class="text-right">Replies</th><th class="text-right">Credits</th>
+          <th>Account</th><th class="text-right">Replies</th><th class="text-right">Credits</th><th class="text-right">Action credits</th>
           <th class="text-right">LLM calls</th><th class="text-right">Tokens in / out</th>
           <% roles.each do |role| %><th class="text-right"><%= role %></th><% end %>
-          <th class="text-right">Reply cost</th><th class="text-right">RAG</th><th class="text-right">Gap</th><th class="text-right">Vision</th><th class="text-right">Playground</th><th class="text-right">Spoke AI</th>
+          <th class="text-right">Reply cost</th><th class="text-right">RAG</th><th class="text-right">Gap</th><th class="text-right">Gap tests</th><th class="text-right">Vision</th><th class="text-right">Playground</th><th class="text-right">Spoke AI</th>
           <th class="text-right">Total cost</th><th class="text-right">Cost / reply</th>
           <th class="text-right">Package Total Cost<br><span class="text-xs font-normal">min / avg / max</span></th>
           <% if @price %><th class="text-right">Revenue (full package)</th><th class="text-right">Margin (full package)<br><span class="text-xs font-normal">min / avg / max</span></th><% end %>
         </tr>
       </thead>
       <tbody>
-        <% colspan = 14 + roles.size + (@price ? 2 : 0) %>
+        <% colspan = 16 + roles.size + (@price ? 2 : 0) %>
         <% (@report.rows + [totals]).each do |r| %>
           <tr class="<%= r.account_id.nil? ? 'font-bold border-t border-slate-300' : 'cursor-pointer hover:bg-slate-50' %>"
               <% if r.account_id %>data-usage-row="<%= r.account_id %>" title="Click for cost breakdown"<% end %>>
             <td><%= r.account_id ? link_to("#{r.account_name} (##{r.account_id})", ai_hub_super_admin_ai_package_path(r.account_id), onclick: 'event.stopPropagation()') : r.account_name %></td>
             <td class="text-right"><%= r.replies %></td>
             <td class="text-right"><%= r.credits %></td>
+            <td class="text-right"><%= r.action_credits_total %></td>
             <td class="text-right"><%= r.llm_calls %></td>
             <td class="text-right"><%= number_with_delimiter(r.input_tokens) %> / <%= number_with_delimiter(r.output_tokens) %></td>
             <% roles.each do |role| %><td class="text-right"><%= usd.call(r.roles[role]) %></td><% end %>
             <td class="text-right"><%= usd.call(r.reply_cost) %></td>
             <td class="text-right"><%= usd.call(r.rag_cost) %></td>
             <td class="text-right"><%= usd.call(r.gap_cost) %></td>
+            <td class="text-right"><%= usd.call(r.gap_test_cost) %></td>
             <td class="text-right"><%= usd.call(r.vision_cost) %></td>
             <td class="text-right"><%= usd.call(r.playground_cost) %></td>
             <td class="text-right"><%= usd.call(r.spoke_cost) %></td>
@@ -96,9 +100,10 @@
                     <div>Reply LLM: <%= usd.call(r.reply_cost) %></div>
                     <div>RAG index: <%= usd.call(r.rag_cost) %></div>
                     <div>Gap analysis: <%= usd.call(r.gap_cost) %></div>
+                    <div>Gap tests: <%= usd.call(r.gap_test_cost) %></div>
                     <div>Vision image: <%= usd.call(r.vision_cost) %></div>
-                    <div>AI playground: <%= usd.call(r.playground_cost) %> (<%= r.playground_runs %> replies)</div>
-                    <div>Spoke AI generate: <%= usd.call(r.spoke_cost) %> (<%= r.spoke_runs %> runs<%= r.spoke_models.any? ? ", model: #{r.spoke_models.join(', ')}" : '' %>)</div>
+                    <div>AI playground: <%= usd.call(r.playground_cost) %> (<%= r.playground_runs %> replies, <%= r.playground_credits %> credits)</div>
+                    <div>Spoke AI generate: <%= usd.call(r.spoke_cost) %> (<%= r.spoke_runs %> runs<%= r.spoke_models.any? ? ", model: #{r.spoke_models.join(', ')}" : '' %>, <%= r.spoke_credits %> credits)</div>
                     <% routing = Ai::SpokeRouting.for(r.account_id) %>
                     <div>Spoke routing: <%= routing['enabled'] ? (routing['rerank'] ? 'pre-filter + reranker' : 'pre-filter') : 'off' %></div>
                     <div>Total: <%= usd.call(r.total_cost) %></div>
@@ -106,6 +111,7 @@
                   <div><b>Usage</b>
                     <div>Replies: <%= r.replies %></div>
                     <div>Credits: <%= r.credits %></div>
+                    <div>Action credits: <%= r.action_credits_total %> (gap suggest <%= r.gap_suggest_credits %>, approve <%= r.gap_approve_credits %>, tests <%= r.gap_test_credits %>, spoke <%= r.spoke_credits %>, playground <%= r.playground_credits %>)</div>
                     <div>LLM calls: <%= r.llm_calls %></div>
                     <div>Tokens: <%= number_with_delimiter(r.input_tokens) %> in / <%= number_with_delimiter(r.output_tokens) %> out</div>
                   </div>
@@ -117,6 +123,7 @@
                       <div>Reply LLM: <%= usd.call(r.reply_cost * scale) %></div>
                       <div>RAG re-index: <%= usd.call(r.rag_cost * scale) %></div>
                       <div>Knowledge gap AI fix: <%= usd.call(r.gap_cost * scale) %></div>
+                      <div>Knowledge gap tests: <%= usd.call(r.gap_test_cost * scale) %></div>
                       <div>AI playground<%= r.playground_limit.to_i.positive? ? " (#{r.playground_limit}/day limit)" : ' (no limit, actual)' %>: <%= usd.call(r.playground_package_cost) %></div>
                       <div>Spoke AI generate<%= r.spoke_limit.to_i.positive? ? " (#{r.spoke_limit}/day limit)" : ' (no limit, actual)' %>: <%= usd.call(r.spoke_package_cost) %></div>
                     <% end %>
@@ -132,8 +139,8 @@
     </table>
   </div>
   <p class="pt-3 text-xs text-slate-500">
-    Package Total Cost is shown as min / avg / max: package size x the cheapest / average / most expensive cost per credit on a single day this month (reply LLM + RAG re-index + knowledge gap AI fix, divided by credits used that day, so every feature that consumes credits is included) + AI playground cost. Playground replies use no credits, so they are added separately: the daily playground limit x days in the month x the cheapest / average / most expensive playground reply this month (with no limit set, only the actual cost this month). Package size is the credit balance left plus credits used this month (credit accounts) or the monthly reply limit (cycle accounts); it shows "Unlimited" when there is no limit and "—" when there is no usage to average. Revenue = the price per package you enter (one package per account); Margin = Revenue - Package Total Cost (both assume the whole package is consumed). Click a row to see its cost breakdown.
-    <br>Credits: ledger usage for credit accounts, monthly cycle counter for cycle accounts. Reply cost is only available for calls made after usage recording was enabled; earlier months show "—".
+    Package Total Cost is shown as min / avg / max: package size x the cheapest / average / most expensive cost per credit on a single day this month (reply LLM + RAG re-index + knowledge gap analysis and tests + vision, divided by credits used that day, so every feature that consumes credits is included). AI playground and spoke AI generate are included in the credit rate when their action charge is configured; otherwise they are added separately using the daily limit x days in the month x the cheapest / average / most expensive run this month (with no limit set, only the actual cost this month). Package size is the credit balance left plus credits used this month (credit accounts) or the monthly AI credit limit (cycle accounts); it shows "Unlimited" when there is no limit and "—" when there is no usage to average. Revenue = the price per package you enter (one package per account); Margin = Revenue - Package Total Cost (both assume the whole package is consumed). Click a row to see its cost breakdown.
+    <br>Credits: ledger usage for credit accounts, monthly cycle counter for cycle accounts. Action credits are per-click charges logged for both modes, including playground, spoke AI generate, gap suggest, gap approve and gap tests. Reply cost is only available for calls made after usage recording was enabled; earlier months show "—".
   </p>
 </section>
 

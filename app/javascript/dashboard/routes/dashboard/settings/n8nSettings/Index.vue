@@ -214,20 +214,24 @@ const fetchUploadLimits = async () => {
 };
 
 const fetchRecords = async ({ silent = false } = {}) => {
-  if (isHubConfigs.value) {
+  const key = resourceKey.value;
+  const config = RESOURCE_CONFIGS[key];
+  if (key === 'hubConfigs') {
     records.value = [];
     isLoading.value = false;
     return;
   }
   if (!silent) isLoading.value = true;
   try {
-    const response = await resourceConfig.value.api.get();
+    const response = await config.api.get();
+    if (resourceKey.value !== key) return;
     records.value = response.data;
-    if (isSpokeConfigs.value) quotaPanel.value?.refresh();
+    if (key === 'spokeConfigs') quotaPanel.value?.refresh();
   } catch (error) {
+    if (resourceKey.value !== key) return;
     useAlert(apiErrorMessage(error));
   } finally {
-    isLoading.value = false;
+    if (resourceKey.value === key) isLoading.value = false;
   }
 };
 
@@ -359,13 +363,11 @@ const saveRecord = async values => {
     const { data } = selectedRecord.value
       ? await config.api.update(selectedRecord.value.id, payload)
       : await config.api.create(payload);
-    useAlert(
-      data?.upload
-        ? t('N8N_SETTINGS.RAG_UPLOAD.QUEUED')
-        : selectedRecord.value
-          ? t('N8N_SETTINGS.API.UPDATE_SUCCESS')
-          : t('N8N_SETTINGS.API.CREATE_SUCCESS')
-    );
+    let messageKey = 'N8N_SETTINGS.API.CREATE_SUCCESS';
+    if (data?.upload) messageKey = 'N8N_SETTINGS.RAG_UPLOAD.QUEUED';
+    else if (selectedRecord.value)
+      messageKey = 'N8N_SETTINGS.API.UPDATE_SUCCESS';
+    useAlert(t(messageKey));
     closeForm();
     await fetchRecords({ silent: true });
     if (isRag.value) uploadPanel.value?.refresh();
@@ -486,7 +488,10 @@ const booleanLabel = (record, column) => {
   return record[column.key] ? 'N8N_SETTINGS.ACTIVE' : 'N8N_SETTINGS.INACTIVE';
 };
 
-watch(resourceKey, fetchUploadLimits);
+watch(resourceKey, () => {
+  fetchRecords();
+  fetchUploadLimits();
+});
 
 onMounted(() => {
   fetchRecords();
@@ -553,17 +558,27 @@ onMounted(() => {
             @click="openCreateForm"
           />
         </template>
+        <template #after-description>
+          <QuotaPanel
+            v-if="isSpokeConfigs"
+            ref="quotaPanel"
+            :keys="['spokes', 'spoke_imports']"
+            show-describe
+          />
+          <QuotaPanel
+            v-if="isRag"
+            :keys="['rag_sources', 'rag_pages']"
+            :show-ai-usage="false"
+            show-rag-usage
+          />
+          <PiiGuardPanel v-if="isGlobalVars" />
+          <AiOnlyModePanel v-if="isGlobalVars" />
+        </template>
       </BaseSettingsHeader>
     </template>
 
     <template #preBody>
       <SpokeAllowedHostsPanel v-if="isHubConfigs" @saved="fetchRecords" />
-      <QuotaPanel
-        v-if="isSpokeConfigs"
-        ref="quotaPanel"
-        :keys="['spokes', 'spoke_imports']"
-        show-describe
-      />
 
       <div
         v-if="isHubConfigs"
@@ -684,12 +699,6 @@ onMounted(() => {
         </label>
       </div>
 
-      <QuotaPanel
-        v-if="isRag"
-        :keys="['rag_sources', 'rag_pages', 'ai_replies_month']"
-      />
-      <PiiGuardPanel v-if="isGlobalVars" />
-      <AiOnlyModePanel v-if="isGlobalVars" />
       <SpokeVerifyPanel
         v-if="isSpokeConfigs"
         :pending-count="pendingSpokeCount"

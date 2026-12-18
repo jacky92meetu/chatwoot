@@ -88,6 +88,10 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     render json: quota.merge(rag_reindex_quota: N8n::RagReindexQuota.status(account.id))
   end
 
+  def ai_usage
+    render json: Ai::UsageSummary.for(Account.find(params[:id]).id, include_cost: true)
+  end
+
   def ai_cache
     render json: Ai::CacheSettings.new(Account.find(params[:id]).id).payload
   end
@@ -116,22 +120,28 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   end
 
   def playground_limit
-    render json: Ai::PlaygroundLimit.payload(Account.find(params[:id]).id)
+    account_id = Account.find(params[:id]).id
+    render json: Ai::PlaygroundLimit.payload(account_id).merge(usage: Ai::UsageSummary.for(account_id, include_cost: true))
   end
 
   def update_playground_limit
-    render json: Ai::PlaygroundLimit.update!(Account.find(params[:id]).id, params[:playground_max_replies_per_day])
+    account_id = Account.find(params[:id]).id
+    payload = Ai::PlaygroundLimit.update!(account_id, params[:playground_max_replies_per_day])
+    render json: payload.merge(usage: Ai::UsageSummary.for(account_id, include_cost: true))
   rescue Ai::PlaygroundLimit::InvalidError => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
   def spoke_describe
-    render json: Ai::SpokeDescribeFeature.payload(Account.find(params[:id]).id)
+    account_id = Account.find(params[:id]).id
+    render json: Ai::SpokeDescribeFeature.payload(account_id).merge(usage: Ai::UsageSummary.for(account_id, include_cost: true))
   end
 
   def update_spoke_describe
-    render json: Ai::SpokeDescribeFeature.update!(Account.find(params[:id]).id, enabled: params[:spoke_ai_describe_enabled],
-                                                                                max_per_day: params[:spoke_ai_describe_max_per_day])
+    account_id = Account.find(params[:id]).id
+    payload = Ai::SpokeDescribeFeature.update!(account_id, enabled: params[:spoke_ai_describe_enabled],
+                                                           max_per_day: params[:spoke_ai_describe_max_per_day])
+    render json: payload.merge(usage: Ai::UsageSummary.for(account_id, include_cost: true))
   rescue Ai::SpokeDescribeFeature::InvalidError => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
@@ -230,15 +240,31 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
 
   def gap_feature
     account_id = Account.find(params[:id]).id
-    render json: Ai::GapFeature.payload(account_id).merge(gap_spend(account_id))
+    payload = Ai::GapFeature.payload(account_id).merge(gap_spend(account_id))
+    render json: payload.merge(usage: Ai::UsageSummary.for(account_id, include_cost: true))
+  end
+
+  def ai_action_charges
+    account_id = Account.find(params[:id]).id
+    render json: Ai::ActionCharges.payload(account_id).merge(usage: Ai::UsageSummary.for(account_id, include_cost: true))
+  end
+
+  def update_ai_action_charges
+    account_id = Account.find(params[:id]).id
+    payload = Ai::ActionCharges.update!(account_id, params[:charges] || params)
+    render json: payload.merge(usage: Ai::UsageSummary.for(account_id, include_cost: true))
+  rescue Ai::ActionCharges::InvalidError => e
+    render json: { error: e.message }, status: :unprocessable_entity
   end
 
   def update_gap_feature
-    render json: Ai::GapFeature.update!(Account.find(params[:id]).id,
-                                        fix_enabled: params[:gap_fix_enabled],
-                                        auto_fix_enabled: params[:gap_auto_fix_enabled],
-                                        approve_charge_credits: params[:approve_charge_credits],
-                                        settings: params.fetch(:settings, {}).permit(*Ai::GapFeature::ADMIN_SETTING_KEYS))
+    account_id = Account.find(params[:id]).id
+    payload = Ai::GapFeature.update!(account_id,
+                                     fix_enabled: params[:gap_fix_enabled],
+                                     auto_fix_enabled: params[:gap_auto_fix_enabled],
+                                     approve_charge_credits: params[:approve_charge_credits],
+                                     settings: params.fetch(:settings, {}).permit(*Ai::GapFeature::ADMIN_SETTING_KEYS))
+    render json: payload.merge(usage: Ai::UsageSummary.for(account_id, include_cost: true))
   rescue Ai::GapFeature::InvalidError => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
@@ -401,12 +427,13 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def usage_report_csv
     require 'csv'
     CSV.generate do |csv|
-      csv << ['Account ID', 'Account', 'Replies', 'Credits charged', 'LLM calls', 'Input tokens', 'Output tokens',
-              'Reply LLM cost USD', 'RAG index cost USD', 'Gap analysis cost USD', 'Vision image cost USD', 'AI playground cost USD', 'Spoke AI generate cost USD', 'Total cost USD',
+      csv << ['Account ID', 'Account', 'Replies', 'Credits charged', 'Action credits', 'Gap suggest credits', 'Gap approve credits', 'Gap test credits', 'Spoke AI credits', 'Playground credits', 'LLM calls', 'Input tokens', 'Output tokens',
+              'Reply LLM cost USD', 'RAG index cost USD', 'Gap analysis cost USD', 'Gap tests cost USD', 'Vision image cost USD', 'AI playground cost USD', 'Spoke AI generate cost USD', 'Total cost USD',
               'Package credits', 'Package total cost min USD', 'Package total cost avg USD', 'Package total cost max USD']
       (@report.rows + [@report.totals]).each do |r|
-        csv << [r.account_id, r.account_name, r.replies, r.credits, r.llm_calls, r.input_tokens, r.output_tokens,
-                r.reply_cost.round(6), r.rag_cost.round(6), r.gap_cost.round(6), r.vision_cost.round(6), r.playground_cost.to_f.round(6),
+        csv << [r.account_id, r.account_name, r.replies, r.credits, r.action_credits_total, r.gap_suggest_credits, r.gap_approve_credits,
+                r.gap_test_credits, r.spoke_credits, r.playground_credits, r.llm_calls, r.input_tokens, r.output_tokens,
+                r.reply_cost.round(6), r.rag_cost.round(6), r.gap_cost.round(6), r.gap_test_cost.round(6), r.vision_cost.round(6), r.playground_cost.to_f.round(6),
                 r.spoke_cost.to_f.round(6), r.total_cost.round(6),
                 r.package_unlimited ? 'unlimited' : r.package_credits,
                 *%i[min avg max].map { |sc| r.package_total_cost(sc)&.round(6) }]

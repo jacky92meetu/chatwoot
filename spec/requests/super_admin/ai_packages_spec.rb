@@ -187,6 +187,18 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(row.max_cost_per_credit).to be > row.cost_per_credit
   end
 
+  it 'returns the AI usage summary as JSON for one account' do
+    sign_in(super_admin, scope: :super_admin)
+    N8nAiActionCharge.create!(account_id: account.id, action: 'spoke_describe', credits: 2, mode: 'cycle', created_at: Time.current)
+
+    get "/super_admin/ai_packages/#{account.id}/ai_usage"
+
+    expect(response).to have_http_status(:success)
+    expect(response.parsed_body['action_credits']).to include('spoke_describe' => 2)
+    expect(response.parsed_body['costs']).to be_present
+    expect(response.parsed_body['costs']).to include('spoke_describe')
+  end
+
   it 'returns the package monitor as JSON' do
     sign_in(super_admin, scope: :super_admin)
 
@@ -510,6 +522,30 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       sign_in(super_admin, scope: :super_admin)
 
       patch "/super_admin/ai_packages/#{account.id}/model_providers", as: :json, params: { roles: { chat: { provider: 'nope' } } }
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+  end
+
+  describe 'AI action charges' do
+    before { sign_in(super_admin, scope: :super_admin) }
+
+    it 'reads and updates per-action credit charges' do
+      url = "/super_admin/ai_packages/#{account.id}/ai_action_charges"
+
+      get url
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['charges']).to include('spoke_describe' => 0, 'gap_suggest' => 0)
+
+      patch url, params: { charges: { spoke_describe: 2, gap_suggest: 3 } }, as: :json
+      expect(response).to have_http_status(:ok)
+      expect(response.parsed_body['charges']).to include('spoke_describe' => 2, 'gap_suggest' => 3)
+      expect(Ai::ActionCharges.amount_for(account.id, 'spoke_describe')).to eq(2)
+    end
+
+    it 'rejects invalid action charges' do
+      patch "/super_admin/ai_packages/#{account.id}/ai_action_charges",
+            params: { charges: { gap_suggest: -1 } }, as: :json
 
       expect(response).to have_http_status(:unprocessable_entity)
     end

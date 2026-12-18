@@ -15,6 +15,8 @@ import SettingsLayout from '../SettingsLayout.vue';
 import ListPaginationFooter from './ListPaginationFooter.vue';
 import { useListPagination } from 'dashboard/composables/useListPagination';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
+import QuotaPanel from './QuotaPanel.vue';
+import { notifyAiUsageChanged } from './usageEvents';
 import BulkActionBar from './BulkActionBar.vue';
 import { useAiSettingsUpdates } from './useAiSettingsUpdates';
 import { useBulkSelection } from './useBulkSelection';
@@ -126,8 +128,10 @@ const runBulk = async action => {
       bulk_action: action,
       ids: selectedIds.value,
     });
-    if (action === 'delete') removeRecords(data.ids || selectedIds.value);
-    else
+    if (action === 'delete') {
+      removeRecords(data.ids || selectedIds.value);
+      notifyAiUsageChanged();
+    } else
       patchMany(data.ids || selectedIds.value, {
         is_active: action === 'activate',
       });
@@ -204,6 +208,7 @@ const save = async () => {
     }
     useAlert(t('N8N_SETTINGS.API.UPDATE_SUCCESS'));
     closeForm();
+    notifyAiUsageChanged();
     await fetchRecords({ silent: true });
   } catch (error) {
     useAlert(apiError(error));
@@ -227,6 +232,7 @@ const deleteRecord = async () => {
     const removedId = recordToDelete.value.id;
     await n8nAiIntentRulesAPI.delete(removedId);
     removeRecords([removedId]);
+    notifyAiUsageChanged();
     useAlert(t('N8N_SETTINGS.API.DELETE_SUCCESS'));
     closeDelete();
   } catch (error) {
@@ -260,6 +266,9 @@ onActivated(() => {
         :description="t('N8N_SETTINGS.INTENTS.DESCRIPTION')"
         :search-placeholder="t('N8N_SETTINGS.SEARCH')"
       >
+        <template #after-description>
+          <QuotaPanel :keys="['keyword_rules']" :show-ai-usage="false" />
+        </template>
         <template #count>
           <span class="text-body-main text-n-slate-11">
             {{ t('N8N_SETTINGS.COUNT', { count: records.length }) }}

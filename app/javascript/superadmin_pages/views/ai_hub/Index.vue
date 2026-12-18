@@ -9,6 +9,8 @@ import {
   n8nAiCacheAPI,
   n8nAiHandoffAPI,
   n8nGapFeatureAPI,
+  n8nActionChargesAPI,
+  n8nAiUsageAPI,
   n8nReindexCooldownAPI,
   n8nSpokeLimitsAPI,
   n8nSpokeRoutingAPI,
@@ -45,6 +47,8 @@ aiCreditsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nAiCacheAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nAiHandoffAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nGapFeatureAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nActionChargesAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nAiUsageAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nReindexCooldownAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nSpokeLimitsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nSpokeRoutingAPI.setSuperAdminAccount(props.componentData.accountId);
@@ -76,6 +80,8 @@ onBeforeUnmount(() => {
   n8nAiCacheAPI.setSuperAdminAccount(null);
   n8nAiHandoffAPI.setSuperAdminAccount(null);
   n8nGapFeatureAPI.setSuperAdminAccount(null);
+  n8nActionChargesAPI.setSuperAdminAccount(null);
+  n8nAiUsageAPI.setSuperAdminAccount(null);
   n8nReindexCooldownAPI.setSuperAdminAccount(null);
   n8nSpokeLimitsAPI.setSuperAdminAccount(null);
   n8nSpokeRoutingAPI.setSuperAdminAccount(null);

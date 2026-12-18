@@ -51,22 +51,114 @@ class V2::Reports::AiUsageBuilder
       rag_reindex_pending_pages: rag_status[:pending_pages].to_i,
       rag_reindex_pending_chunks: rag_status[:pending_chunks].to_i,
       rag_tokens_per_credit: rag_status[:tokens_per_credit],
-      gap_fix_credits_used: series.sum { |row| row[:gap_fix_credits_used].to_i }
+      gap_fix_credits_used: series.sum { |row| row[:gap_fix_credits_used].to_i },
+      gap_approve_credits_used: series.sum { |row| row[:gap_approve_credits_used].to_i },
+      reply_credits_used: reply_credits_used,
+      range_credits_used: range_credits_used,
+      action_credits_used: series.sum { |row| row[:action_credits_used].to_i },
+      spoke_describe_credits_used: series.sum { |row| row[:spoke_describe_credits_used].to_i },
+      gap_suggest_credits_used: series.sum { |row| row[:gap_suggest_credits_used].to_i },
+      gap_test_credits_used: series.sum { |row| row[:gap_test_credits_used].to_i },
+      playground_credits_used: series.sum { |row| row[:playground_credits_used].to_i },
+      gap_analysis_count: gap_analysis_count,
+      gap_approve_count: gap_approve_count,
+      gap_suggest_count: gap_analysis_count,
+      gap_test_count: action_counts['gap_faq_test'].to_i + action_counts['gap_draft_test'].to_i,
+      playground_runs: playground_runs,
+      spoke_runs: spoke_runs
     }
+  end
+
+  def reply_credits_used
+    if current_status[:mode] == N8n::AiQuota::MODE_CREDIT
+      series.sum { |row| row[:reply_credits_used].to_i }
+    elsif current_cycle_covered?
+      [current_status[:used].to_i - rag_reindex_credits_used - gap_fix_credits_used - action_credits_used, 0].max
+    else
+      # Historical / partial cycle ranges have no daily cycle counter; stored assistant replies stand in.
+      series.sum { |row| row[:replies].to_i }
+    end
+  end
+
+  def range_credits_used
+    if current_status[:mode] == N8n::AiQuota::MODE_CREDIT
+      series.sum { |row| row[:credits_used].to_i }
+    else
+      reply_credits_used + rag_reindex_credits_used + gap_fix_credits_used + action_credits_used
+    end
+  end
+
+  def rag_reindex_credits_used
+    series.sum { |row| row[:rag_reindex_credits_used].to_i }
+  end
+
+  def gap_fix_credits_used
+    series.sum { |row| row[:gap_fix_credits_used].to_i }
+  end
+
+  def action_credits_used
+    series.sum { |row| row[:action_credits_used].to_i }
+  end
+
+  def current_cycle_covered?
+    period_start = current_status[:period_start]
+    period_end = current_status[:period_end]
+    return false if period_start.blank? || period_end.blank?
+
+    start_date = Time.zone.parse(period_start).to_date
+    end_date = Time.zone.parse(period_end).to_date - 1.day
+    since_time.to_date <= start_date && until_time.to_date >= end_date
+  rescue ArgumentError
+    false
+  end
+
+  def action_counts
+    @action_counts ||= N8nAiActionCharge.where(account_id: account.id, created_at: since_time...until_time)
+                                       .group(:action).count.transform_keys(&:to_s)
+  end
+
+  def gap_analysis_count
+    connection.select_value(sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time)).to_i
+      SELECT count(*) FROM n8n_ai_unanswered_queries
+      WHERE account_id = :account_id AND analysed_at >= :since AND analysed_at < :until
+    SQL
+  end
+
+  def gap_approve_count
+    connection.select_value(sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time)).to_i
+      SELECT count(*) FROM n8n_ai_unanswered_queries
+      WHERE account_id = :account_id AND fix_approved_at >= :since AND fix_approved_at < :until
+    SQL
+  end
+
+  def playground_runs
+    N8nAiPlaygroundRun.where(account_id: account.id, created_at: since_time...until_time).count
+  end
+
+  def spoke_runs
+    N8nAiLlmUsage.where(account_id: account.id, source: 'spoke_describe', created_at: since_time...until_time).count
   end
 
   def series
     @series ||= begin
-      buckets = (reply_rows.keys | credit_rows.keys | rag_token_rows.keys | gap_rows.keys).sort
+      buckets = (reply_rows.keys | credit_rows.keys | rag_token_rows.keys | gap_rows.keys | action_rows.keys).sort
       buckets.map do |bucket|
+        actions = action_rows.fetch(bucket, {})
         {
           date: bucket,
           replies: reply_rows.fetch(bucket, 0),
           credits_used: credit_rows.dig(bucket, :used).to_i,
           credits_granted: credit_rows.dig(bucket, :granted).to_i,
           credits_expired: credit_rows.dig(bucket, :expired).to_i,
-          rag_reindex_credits_used: credit_rows.dig(bucket, :rag_used).to_i,
+          reply_credits_used: current_status[:mode] == N8n::AiQuota::MODE_CREDIT ? credit_rows.dig(bucket, :reply_used).to_i : reply_rows.fetch(bucket, 0),
+          rag_reindex_credits_used: current_status[:mode] == N8n::AiQuota::MODE_CREDIT ? credit_rows.dig(bucket, :rag_used).to_i : rag_credit_rows.fetch(bucket, 0),
           gap_fix_credits_used: gap_rows.fetch(bucket, 0),
+          gap_approve_credits_used: actions['gap_approve'].to_i,
+          action_credits_used: actions.except('gap_approve').values.sum(&:to_i),
+          spoke_describe_credits_used: actions['spoke_describe'].to_i,
+          gap_suggest_credits_used: actions['gap_suggest'].to_i,
+          gap_test_credits_used: actions['gap_faq_test'].to_i + actions['gap_draft_test'].to_i,
+          playground_credits_used: actions['playground'].to_i,
           rag_reindex_tokens: rag_token_rows.fetch(bucket, 0)
         }
       end
@@ -99,7 +191,8 @@ class V2::Reports::AiUsageBuilder
     @credit_rows = connection.select_all(
       sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time, offset_minutes: timezone_offset_minutes)
         SELECT to_char(date_trunc('#{group_by}', created_at + make_interval(mins => :offset_minutes)), 'YYYY-MM-DD') AS bucket,
-               COALESCE(SUM(CASE WHEN reason IN ('usage', 'rag_reindex', 'knowledge_gap_fix') THEN -delta ELSE 0 END), 0) AS used,
+               COALESCE(SUM(CASE WHEN reason IN ('usage', 'rag_reindex', 'knowledge_gap_fix', 'ai_action_charge') THEN -delta ELSE 0 END), 0) AS used,
+               COALESCE(SUM(CASE WHEN reason = 'usage' THEN -delta ELSE 0 END), 0) AS reply_used,
                COALESCE(SUM(CASE WHEN reason = 'rag_reindex' THEN -delta ELSE 0 END), 0) AS rag_used,
                COALESCE(SUM(CASE WHEN reason = 'grant' THEN delta ELSE 0 END), 0) AS granted,
                COALESCE(SUM(CASE WHEN reason = 'expiry' THEN -delta ELSE 0 END), 0) AS expired
@@ -113,6 +206,7 @@ class V2::Reports::AiUsageBuilder
     ).each_with_object({}) do |row, result|
       result[row['bucket']] = {
         used: row['used'].to_i,
+        reply_used: row['reply_used'].to_i,
         rag_used: row['rag_used'].to_i,
         granted: row['granted'].to_i,
         expired: row['expired'].to_i
@@ -139,6 +233,26 @@ class V2::Reports::AiUsageBuilder
         SQL
       )
     ) { |row| [row['bucket'], row['credits'].to_i] }
+  end
+
+  # Per-click charges are logged separately from the ledger so cycle-mode accounts also get the breakdown.
+  def action_rows
+    return @action_rows if defined?(@action_rows)
+
+    @action_rows = connection.select_all(
+      sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time, offset_minutes: timezone_offset_minutes)
+        SELECT to_char(date_trunc('#{group_by}', created_at + make_interval(mins => :offset_minutes)), 'YYYY-MM-DD') AS bucket,
+               action, COALESCE(SUM(credits), 0) AS credits
+        FROM n8n_ai_action_charges
+        WHERE account_id = :account_id
+          AND created_at >= :since
+          AND created_at < :until
+        GROUP BY 1, 2
+        ORDER BY 1
+      SQL
+    ).each_with_object({}) do |row, result|
+      (result[row['bucket']] ||= {})[row['action'].to_s] = row['credits'].to_i
+    end
   end
 
   def periods
@@ -202,6 +316,25 @@ class V2::Reports::AiUsageBuilder
         SQL
       )
     ) { |row| [row['bucket'], row['tokens'].to_i] }
+  end
+
+  def rag_credit_rows
+    return @rag_credit_rows if defined?(@rag_credit_rows)
+
+    @rag_credit_rows = rows_to_hash(
+      connection.select_all(
+        sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time, offset_minutes: timezone_offset_minutes)
+          SELECT to_char(date_trunc('#{group_by}', created_at + make_interval(mins => :offset_minutes)), 'YYYY-MM-DD') AS bucket,
+                 COALESCE(SUM(credits_charged), 0) AS credits
+          FROM n8n_rag_reindex_usages
+          WHERE account_id = :account_id
+            AND created_at >= :since
+            AND created_at < :until
+          GROUP BY 1
+          ORDER BY 1
+        SQL
+      )
+    ) { |row| [row['bucket'], row['credits'].to_i] }
   end
 
   def rag_status

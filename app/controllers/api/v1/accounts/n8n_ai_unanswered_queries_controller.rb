@@ -1,5 +1,8 @@
 class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::BaseController
   before_action :check_admin_authorization?
+  rescue_from Ai::ActionCharges::InsufficientCreditsError do |error|
+    render json: { error: error.message }, status: :unprocessable_entity
+  end
   before_action :fetch_query, only: [:update, :destroy, :analyze, :approve, :manual_fix, :reject, :approve_spoke, :test_spoke, :test_faq, :test_draft, :add_intent_keyword, :duplicates, :revert]
   before_action :ensure_fix_enabled, only: [:analyze, :manual_fix, :approve_spoke, :test_spoke, :test_faq, :test_draft, :add_intent_keyword]
 
@@ -204,7 +207,9 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
         return nil
       end
 
+      Ai::ActionCharges.ensure_credits!(Current.account.id, 'gap_faq_test')
       result = run_faq_test(question)
+      Ai::ActionCharges.charge!(Current.account.id, 'gap_faq_test')
       Rails.cache.write(key, result, expires_in: 10.minutes)
       entry = result.slice(:reply, :source, :usable).stringify_keys.merge('question' => question, 'at' => Time.current.iso8601)
       @query.update!(ai_analysis: analysis.merge('faq_tests' => analysis['faq_tests'].to_i + 1, 'faq_answers' => (analysis['faq_answers'].to_a + [entry]).last(10)))
@@ -214,7 +219,8 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
 
   # A FAQ question is always a knowledge-base question, so the intent LLM call is skipped.
   def run_faq_test(question)
-    result = Ai::HubPlayground.new(account: Current.account, message: question, log_gaps: false, skip_intent: true, limited: false).call
+    result = Ai::HubPlayground.new(account: Current.account, message: question, log_gaps: false, skip_intent: true,
+                                   limited: false, source: 'gap_faq_test').call
     sources = Array(result.dig(:trace, :rag_sources))
     { reply: result[:reply], source: result[:source], rag_sources: sources,
       usable: result[:reply].present? && !result[:handoff] && sources.present? }
@@ -229,7 +235,9 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
       return render json: { error: "Test limit reached (#{limit}).", tests: { used: used, limit: limit } }, status: :unprocessable_entity
     end
 
+    Ai::ActionCharges.ensure_credits!(Current.account.id, 'gap_draft_test')
     result = run_draft_test(question, text, url, skip_intent: settings['draftTestSkipIntent'] == true)
+    Ai::ActionCharges.charge!(Current.account.id, 'gap_draft_test')
     @query.update!(ai_analysis: analysis.merge('draft_tests' => analysis['draft_tests'].to_i + 1))
     render json: result.merge(tests: { used: used + 1, limit: limit })
   end
@@ -238,7 +246,7 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     draft = "Q: #{question}\nA: #{text}"
     draft += "\nSource: #{url}" if url.present?
     result = Ai::HubPlayground.new(account: Current.account, message: question, log_gaps: false, skip_intent: skip_intent,
-                                   extra_context: draft, limited: false).call
+                                   extra_context: draft, limited: false, source: 'gap_draft_test').call
     # The draft is only read on the knowledge base route; intents and API tools answer without it.
     uses_draft = result[:route] == 'rag' && result[:source] == 'n8n-rag'
     { reply: result[:reply], source: result[:source], handoff: result[:handoff], route: result[:route], intent: result[:intent],
@@ -285,7 +293,8 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
     engine = N8nHubConfig.find_by(account_id: Current.account.id, config_type: 'rag_engine', is_active: true)
     engine_config = engine && (engine.value.presence || engine.default_value)
     { settings: Ai::GapSettings.for(Current.account.id), default_model: engine_config.to_h['chatModel'].to_s,
-      feature: Ai::GapFeature.payload(Current.account.id) }
+      feature: Ai::GapFeature.payload(Current.account.id),
+      action_charges: Ai::ActionCharges.charges_for(Current.account.id) }
   end
 
   def test_limits

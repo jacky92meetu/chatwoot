@@ -65,36 +65,25 @@ RSpec.describe Ai::GapAnalysisJob do
                            default_value: { 'value' => { 'ai_quota_mode' => 'credit' } })
       allow(N8n::AiQuota).to receive(:broadcast)
       N8n::AiQuota.add_credits!(account.id, amount: 10)
-      Ai::GapSettings.update!(account.id, 'approveChargeCredits' => 2)
+      Ai::ActionCharges.update!(account.id, 'gap_suggest' => 2)
     end
 
-    it 'charges when the analysis suggests an answer' do
+    it 'charges per analysis click when the configured action charge is set' do
       allow(analyzer).to receive(:call).and_return(answer)
 
       described_class.perform_now(record.id)
 
       expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(8)
-      expect(record.reload.fix_credits_charged).to eq(2)
+      expect(record.reload.fix_credits_charged).to eq(0)
     end
 
-    it 'does not charge when the answer is empty' do
+    it 'charges per click even when the analysis suggests no answer' do
       allow(analyzer).to receive(:call).and_return(answer.merge('faq_answer' => ''))
 
       described_class.perform_now(record.id)
 
-      expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(10)
-      expect(record.reload.fix_credits_charged).to eq(0)
-    end
-
-    it 'charges when the analysis suggests a keyword rule' do
-      allow(analyzer).to receive(:call).and_return(
-        answer.merge('faq_answer' => '', 'keyword_rule_draft' => { 'keywords' => ['joey'] })
-      )
-
-      described_class.perform_now(record.id)
-
       expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(8)
-      expect(record.reload.fix_credits_charged).to eq(2)
+      expect(record.reload.fix_credits_charged).to eq(0)
     end
 
     it 'does not charge when the analysis fails' do
@@ -107,7 +96,7 @@ RSpec.describe Ai::GapAnalysisJob do
     end
 
     it 'skips the AI call when credits are insufficient' do
-      Ai::GapSettings.update!(account.id, 'approveChargeCredits' => 50)
+      Ai::ActionCharges.update!(account.id, 'gap_suggest' => 50)
 
       described_class.perform_now(record.id)
 

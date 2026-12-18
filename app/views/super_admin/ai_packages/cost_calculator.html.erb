@@ -50,7 +50,7 @@
 <% days = inputs['days'].to_i %>
 <% qty = ->(per_day, unit) { "#{number_with_delimiter(per_day.to_i)}/day × #{days} days = #{number_with_delimiter(per_day.to_i * days)} #{unit}" } %>
 <% rows = [
-     ['AI replies (credit mode: pool minus RAG and gap credits)', 'replies', :count], ['Reply LLM cost', 'reply_cost', :money],
+     ['AI credits (credit mode: pool minus RAG and gap credits)', 'replies', :count], ['Reply LLM cost', 'reply_cost', :money],
      ["RAG re-index cost (#{qty.call(inputs['rag_reindexes'], 'runs')})", 'rag_cost', :money], ["Knowledge gap fix cost (#{qty.call(inputs['gap_fixes'], 'fixes')})", 'gap_cost', :money],
      ["Vision image understanding cost (#{qty.call(inputs['rag_reindexes'], 'runs')})", 'vision_cost', :money],
      ["Playground cost (#{qty.call(inputs['playground_daily'], 'runs')})", 'playground_cost', :money], ["Spoke AI generate cost (#{qty.call(inputs['spoke_daily'], 'runs')})", 'spoke_cost', :money],
@@ -67,7 +67,7 @@
     <div>
       <h1 class="main-content__page-title"><%= raw content_for(:title) %></h1>
       <p class="mt-1 mb-0 text-sm text-slate-600">
-        Estimated provider cost when a package is fully consumed. Cycle mode: monthly reply limit, RAG and gap fixes cost extra.
+        Estimated provider cost when a package is fully consumed. Cycle mode: monthly AI credit limit, RAG and gap fixes cost extra.
         Credit mode: replies, RAG re-index and gap fixes share one credit pool.
       </p>
     </div>

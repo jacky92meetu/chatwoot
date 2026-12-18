@@ -88,6 +88,7 @@ const helpURL = getHelpUrlForFeature(props.featureName);
       <slot name="meta" />
     </div>
   </div>
+  <slot name="after-description" />
   <div
     v-if="searchPlaceholder || slots.actions || slots.tabs"
     class="gap-3 flex flex-wrap sm:flex-nowrap justify-between sm:mt-4 min-w-0"

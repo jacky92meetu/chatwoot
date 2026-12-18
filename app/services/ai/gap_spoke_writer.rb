@@ -1,5 +1,5 @@
 # Creates an API spoke from an approved knowledge gap spoke draft.
-# Saving is free; credits are charged when the AI analysis produces the draft (Ai::GapAnalysisJob).
+# Approving an AI suggestion may charge credits via the gap approve setting.
 module Ai
   class GapSpokeWriter
     class Error < StandardError; end
@@ -20,6 +20,7 @@ module Ai
 
     def call
       validate!
+      Ai::GapApprovalCharge.charge!(@query)
       spoke = nil
       ActiveRecord::Base.transaction do
         spoke = create_spoke!
@@ -27,6 +28,8 @@ module Ai
                        ai_analysis: @query.ai_analysis.to_h.merge('approved_spoke' => spoke.name))
       end
       @query
+    rescue Ai::GapApprovalCharge::Error => e
+      raise Error, e.message
     end
 
     private

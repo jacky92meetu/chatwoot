@@ -129,7 +129,15 @@ RSpec.describe Ai::HubRouter do
 
       router.send(:finish, result)
 
-      expect(N8n::AiQuota).to have_received(:consume!).with(1, reference: { type: 'message', id: 99 })
+      expect(N8n::AiQuota).to have_received(:consume!).with(1, reference: { type: 'message', id: 99 }, reason: 'usage')
+    end
+
+    it 'does not consume credit for a handoff-only reply' do
+      router.send(:finish, result.merge(handoff: true))
+
+      expect(N8n::AiQuota).not_to have_received(:consume!)
+      expect(chatwoot).to have_received(:toggle_status).with(1, 1, 'open')
+      expect(router).not_to have_received(:save_history)
     end
 
     it 'sends the exhausted message instead of the AI answer when the quota cannot be consumed' do

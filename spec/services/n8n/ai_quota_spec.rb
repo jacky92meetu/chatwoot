@@ -54,6 +54,33 @@ RSpec.describe N8n::AiQuota do
       expect(described_class.status(account.id)).to include(used: 3, remaining: 2)
     end
 
+    it 'is idempotent per source reference in cycle mode' do
+      create_limits('ai_replies_month' => 5)
+      reference = { type: 'message', id: 123 }
+
+      expect(described_class.consume!(account.id, reference: reference)).to include(ok: true, used: 1)
+      expect(described_class.consume!(account.id, reference: reference)).to include(ok: true, used: 1, idempotent: true)
+      expect(described_class.status(account.id)).to include(used: 1)
+    end
+
+    it 'recalculates cycle used from authoritative reply and other charges' do
+      create_limits('ai_replies_month' => 100)
+      now = Time.current
+      N8nRagRun.connection.execute(
+        ActiveRecord::Base.sanitize_sql_array([
+                                                  'INSERT INTO n8n_chat_history (account_id, conversation_id, role, content, created_at) ' \
+                                                  "VALUES (:a, 1, 'assistant', 'hello', :t)",
+                                                  { a: account.id, t: now }
+                                                ])
+      )
+      N8nAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
+                                   fix_credits_charged: 2, analysed_at: now)
+      N8nAiActionCharge.create!(account_id: account.id, action: 'playground', credits: 3, mode: 'cycle', created_at: now)
+
+      expect(described_class.recalculate_cycle_used!(account.id)).to eq(6)
+      expect(described_class.status(account.id)).to include(used: 6, remaining: 94)
+    end
+
     it 'uses the configured billing cycle day and timezone' do
       create_limits('ai_replies_month' => 10, 'billing_cycle_day' => 20, 'billing_timezone' => 'UTC')
 

@@ -1,12 +1,12 @@
 module N8n
-  # Mode-aware AI reply quota: calendar/billing-cycle counter or prepaid credits.
+  # Mode-aware AI credit quota: calendar/billing-cycle counter or prepaid credits.
   class AiQuota
     MODE_CYCLE = 'cycle'.freeze
     MODE_CREDIT = 'credit'.freeze
     LOW_CREDIT_THRESHOLD = 10
     BROADCAST_THROTTLE = 10
     DEFAULT_EXHAUSTED_MESSAGE = 'Our AI assistant has run out of credits. A team member will follow up shortly.'.freeze
-    DEFAULT_LIMIT_MESSAGE = 'Our AI assistant has reached its monthly reply limit. A team member will follow up shortly.'.freeze
+    DEFAULT_LIMIT_MESSAGE = 'Our AI assistant has reached its monthly AI credit limit. A team member will follow up shortly.'.freeze
 
     class << self
       def status(account_id)
@@ -34,7 +34,11 @@ module N8n
 
         amount = normalized_amount(amount)
         reason = normalized_reason(reason)
-        config[:mode] == MODE_CREDIT ? consume_credit(account_id, reference, amount, reason) : consume_cycle(account_id, config, amount)
+        if config[:mode] == MODE_CREDIT
+          consume_credit(account_id, reference, amount, reason)
+        else
+          consume_cycle(account_id, config, amount, reference: reference, reason: reason)
+        end
       rescue StandardError => e
         Rails.logger.warn("[N8n::AiQuota] consume failed: #{e.class}: #{e.message}")
         { ok: false, mode: config&.[](:mode) || MODE_CYCLE, remaining: 0 }
@@ -262,27 +266,80 @@ module N8n
                                          a: account_id, s: period[0], e: period[1])).to_i
       end
 
-      def consume_cycle(account_id, config, amount = 1)
+      def consume_cycle(account_id, config, amount = 1, reference: nil, reason: 'usage')
         period = config[:period]
         limit = config[:limit]
         amount = positive_integer(amount) || 1
+        reference_type, reference_id = reference_values(reference)
         ensure_period_counter!(account_id, period)
-        binds = { a: account_id, s: period[0], e: period[1], limit: limit, amount: amount }
-        used = connection.select_value(sanitize(<<~SQL.squish, binds))
-          INSERT INTO n8n_ai_usage_periods (account_id, period_start, period_end, used, created_at, updated_at)
-          VALUES (:a, :s, :e, :amount, now(), now())
-          ON CONFLICT (account_id, period_start) DO UPDATE
-          SET used = n8n_ai_usage_periods.used + :amount, updated_at = now()
-          WHERE :limit IS NULL OR n8n_ai_usage_periods.used + :amount <= :limit
-          RETURNING used
-        SQL
-        return { ok: false, mode: MODE_CYCLE, remaining: 0, limit: limit } if used.nil?
+        if reference_id && N8nAiUsageCharge.exists?(account_id: account_id, reference_type: reference_type,
+                                                    reference_id: reference_id)
+          return idempotent_cycle_result(account_id, config)
+        end
 
-        used = used.to_i
-        broadcast(account_id)
-        { ok: true, mode: MODE_CYCLE, used: used, limit: limit,
+        result = { ok: false, mode: MODE_CYCLE, remaining: 0, limit: limit }
+        ActiveRecord::Base.transaction do
+          if reference_id && !record_cycle_charge!(account_id, reason, amount, reference_type, reference_id)
+            result = idempotent_cycle_result(account_id, config)
+            next
+          end
+          binds = { a: account_id, s: period[0], e: period[1], limit: limit, amount: amount }
+          used = connection.select_value(sanitize(<<~SQL.squish, binds))
+            INSERT INTO n8n_ai_usage_periods (account_id, period_start, period_end, used, created_at, updated_at)
+            VALUES (:a, :s, :e, :amount, now(), now())
+            ON CONFLICT (account_id, period_start) DO UPDATE
+            SET used = n8n_ai_usage_periods.used + :amount, updated_at = now()
+            WHERE :limit IS NULL OR n8n_ai_usage_periods.used + :amount <= :limit
+            RETURNING used
+          SQL
+          if used.nil?
+            raise ActiveRecord::Rollback
+          else
+            used = used.to_i
+            result = { ok: true, mode: MODE_CYCLE, used: used, limit: limit,
+                       remaining: limit ? [limit - used, 0].max : nil, unlimited: limit.nil? }
+          end
+        end
+        broadcast(account_id) if result[:ok] && !result[:idempotent]
+        result
+      end
+
+      def record_cycle_charge!(account_id, reason, amount, reference_type, reference_id)
+        binds = { a: account_id, r: reason, c: amount, t: reference_type, i: reference_id }
+        inserted = connection.select_value(sanitize(<<~SQL.squish, binds))
+          INSERT INTO n8n_ai_usage_charges (account_id, reason, credits, reference_type, reference_id, created_at)
+          VALUES (:a, :r, :c, :t, :i, now())
+          ON CONFLICT (account_id, reference_type, reference_id) WHERE reference_id IS NOT NULL
+          DO NOTHING
+          RETURNING id
+        SQL
+        inserted.present?
+      end
+
+      def idempotent_cycle_result(account_id, config)
+        used = cycle_used_for(account_id)
+        limit = config[:limit]
+        { ok: true, mode: MODE_CYCLE, used: used, limit: limit, idempotent: true,
           remaining: limit ? [limit - used, 0].max : nil, unlimited: limit.nil? }
       end
+
+      def recalculate_cycle_used!(account_id)
+        config = config_for(account_id)
+        period = config[:period]
+        ensure_period_counter!(account_id, period)
+        range = period[0]...period[1]
+        replies = history_count(account_id, period)
+        rag = N8nRagReindexUsage.where(account_id: account_id, created_at: range).sum(:credits_charged).to_i
+        gap = N8nAiUnansweredQuery.where(account_id: account_id, analysed_at: range).sum(:fix_credits_charged).to_i
+        actions = N8nAiActionCharge.where(account_id: account_id, created_at: range)
+                                  .where.not(action: 'gap_approve').sum(:credits).to_i
+        used = replies + rag + gap + actions
+        execute('UPDATE n8n_ai_usage_periods SET used = :u, updated_at = now() WHERE account_id = :a AND period_start = :s',
+                a: account_id, s: period[0], u: used)
+        broadcast(account_id, force: true)
+        used
+      end
+      public :recalculate_cycle_used!
 
       def consume_credit(account_id, reference, amount, reason)
         expire_account!(account_id)

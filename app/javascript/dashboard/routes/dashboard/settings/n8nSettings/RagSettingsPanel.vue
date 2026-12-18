@@ -13,6 +13,7 @@ import {
   n8nReindexScheduleAPI,
 } from 'dashboard/api/n8nSettings';
 import { AI_USAGE_CHANGED } from './usageEvents';
+import AiUsagePanel from './AiUsagePanel.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const { t } = useI18n();
@@ -209,6 +210,8 @@ onMounted(() => {
     <p class="mb-4 text-xs text-n-slate-11">
       {{ t('N8N_SETTINGS.RAG_SETTINGS.DESCRIPTION') }}
     </p>
+
+    <AiUsagePanel feature="rag" />
 
     <section class="pb-4 mb-4 border-b border-n-weak">
       <h4 class="mb-2 text-xs font-medium text-n-slate-12">

@@ -6,6 +6,7 @@ import { useEmitter } from 'dashboard/composables/emitter';
 import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
 import { n8nSpokeDescribeAPI } from 'dashboard/api/n8nSettings';
 import { AI_USAGE_CHANGED } from './usageEvents';
+import AiUsageSummary from './AiUsageSummary.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Switch from 'dashboard/components-next/switch/Switch.vue';
 
@@ -14,6 +15,7 @@ const { t } = useI18n();
 const enabled = ref(true);
 const maxPerDay = ref(0);
 const daily = ref({});
+const usage = ref(null);
 const isLoading = ref(false);
 const isSaving = ref(false);
 
@@ -24,10 +26,12 @@ const apply = data => {
   enabled.value = data.spoke_ai_describe_enabled;
   maxPerDay.value = data.spoke_ai_describe_max_per_day;
   daily.value = data.spoke_ai_describe_daily || {};
+  if (data.usage) usage.value = data.usage;
 };
 
 const applyUsage = data => {
   daily.value = data.spoke_ai_describe_daily || {};
+  if (data.usage) usage.value = data.usage;
 };
 
 const load = async ({ usageOnly = false } = {}) => {
@@ -114,5 +118,6 @@ onMounted(() => {
         })
       }}
     </p>
+    <AiUsageSummary :usage="usage" feature="spoke_describe" />
   </div>
 </template>

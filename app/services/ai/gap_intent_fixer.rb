@@ -1,5 +1,5 @@
 # Fixes a knowledge gap by adding keywords to a keyword rule: either an existing rule or a new one.
-# A fixed reply is optional; without one the rule only guides the AI. Saving is free; no credits are charged.
+# A fixed reply is optional; without one the rule only guides the AI. Approving an AI suggestion may charge credits.
 module Ai
   class GapIntentFixer
     class Error < StandardError; end
@@ -17,6 +17,7 @@ module Ai
 
     def call
       validate!
+      Ai::GapApprovalCharge.charge!(@query) if @query.fix_status == 'ready'
       rule = nil
       ActiveRecord::Base.transaction do
         rule = @rule_id ? append_keywords! : create_rule!
@@ -26,6 +27,8 @@ module Ai
                        ))
       end
       @query
+    rescue Ai::GapApprovalCharge::Error => e
+      raise Error, e.message
     end
 
     private

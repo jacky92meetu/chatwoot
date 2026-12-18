@@ -3,15 +3,23 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useEmitter } from 'dashboard/composables/emitter';
 import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
-import { n8nLimitsAPI, n8nSpokeConfigsAPI } from 'dashboard/api/n8nSettings';
+import {
+  n8nLimitsAPI,
+  n8nRagRunsAPI,
+  n8nSpokeConfigsAPI,
+} from 'dashboard/api/n8nSettings';
 import { AI_USAGE_CHANGED } from './usageEvents';
 
 const props = defineProps({
   keys: { type: Array, required: true },
   showDescribe: { type: Boolean, default: false },
+  showAiUsage: { type: Boolean, default: true },
+  showRagUsage: { type: Boolean, default: false },
 });
 const { t } = useI18n();
 const limits = ref([]);
+const aiUsage = ref(null);
+const ragUsage = ref(null);
 const isLoading = ref(false);
 const describe = ref(null);
 
@@ -50,8 +58,12 @@ const load = async ({ silent = false } = {}) => {
   try {
     const { data } = await n8nLimitsAPI.get();
     limits.value = data.limits || [];
+    aiUsage.value = data.ai_usage || null;
   } catch {
-    if (!silent) limits.value = [];
+    if (!silent) {
+      limits.value = [];
+      aiUsage.value = null;
+    }
   }
   if (props.showDescribe) {
     try {
@@ -59,6 +71,14 @@ const load = async ({ silent = false } = {}) => {
       describe.value = data;
     } catch {
       if (!silent) describe.value = null;
+    }
+  }
+  if (props.showRagUsage) {
+    try {
+      const { data } = await n8nRagRunsAPI.get();
+      ragUsage.value = data.reindex_quota || {};
+    } catch {
+      if (!silent) ragUsage.value = null;
     }
   }
   if (!silent) isLoading.value = false;
@@ -78,7 +98,13 @@ onMounted(() => {
 
 <template>
   <div
-    v-if="!isLoading && (visible.length || describeDaily)"
+    v-if="
+      !isLoading &&
+      (visible.length ||
+        describeDaily ||
+        (showAiUsage && aiUsage) ||
+        (showRagUsage && ragUsage))
+    "
     class="p-4 mb-4 border rounded-xl border-n-weak"
   >
     <p class="mb-2 text-sm font-medium text-n-slate-12">
@@ -127,6 +153,52 @@ onMounted(() => {
         <p class="mt-1 mb-0 text-xs text-n-slate-11">
           {{ t('N8N_SETTINGS.LIMITS.SPOKE_AI_GENERATE_HINT') }}
         </p>
+      </div>
+    </div>
+    <div
+      v-if="showRagUsage && ragUsage"
+      class="pt-3 mt-3 text-xs border-t border-n-slate-3 text-n-slate-11"
+    >
+      <div class="flex items-center justify-between text-n-slate-12">
+        <span>{{ t('N8N_SETTINGS.LIMITS.RAG_CREDITS_CHARGED') }}</span>
+        <span class="font-medium">{{ ragUsage.credits_used || 0 }}</span>
+      </div>
+      <p class="mt-1 mb-0">
+        {{
+          ragUsage.free
+            ? t('N8N_SETTINGS.LIMITS.RAG_FREE')
+            : t('N8N_SETTINGS.LIMITS.RAG_CYCLE_USAGE', {
+                credits: ragUsage.credits_used || 0,
+                tokens: ragUsage.tokens_used || 0,
+                pending: ragUsage.pending_tokens || 0,
+                per:
+                  ragUsage.tokens_per_credit ||
+                  ragUsage.default_tokens_per_credit ||
+                  '',
+              })
+        }}
+      </p>
+      <p v-if="ragUsage.paused" class="mt-1 mb-0 text-n-amber-11">
+        {{
+          t('N8N_SETTINGS.RAG.PANEL.REINDEX_PAUSED', {
+            pages: ragUsage.pending_pages || 0,
+            chunks: ragUsage.pending_chunks || 0,
+          })
+        }}
+      </p>
+    </div>
+    <div
+      v-if="showAiUsage && aiUsage"
+      class="pt-3 mt-3 text-xs border-t border-n-slate-3 text-n-slate-11"
+    >
+      <div
+        v-if="showDescribe"
+        class="flex items-center justify-between text-n-slate-12"
+      >
+        <span>{{ t('N8N_SETTINGS.LIMITS.SPOKE_AI_GENERATE_USAGE') }}</span>
+        <span class="font-medium">
+          {{ aiUsage.action_credits?.spoke_describe || 0 }}
+        </span>
       </div>
     </div>
   </div>

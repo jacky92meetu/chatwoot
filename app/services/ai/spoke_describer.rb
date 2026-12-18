@@ -49,6 +49,7 @@ module Ai
       model = GapSettings.for(@account_id)['model'].presence || (cfg[:n8n_rag] || {})['chatModel']
       raise Error, 'No chat model configured for the AI hub.' if model.blank?
 
+      Ai::ActionCharges.ensure_credits!(@account_id, 'spoke_describe')
       data, = LlmCallTracker.track(Ai::SpokeDescribeFeature::SOURCE) do
         LlmClients.for(cfg, 'gap', account_id: @account_id).chat(
           model: model, temperature: 0, max_tokens: 900, response_format: { type: 'json_object' },
@@ -56,8 +57,10 @@ module Ai
           messages: [{ role: 'system', content: system_prompt }, { role: 'user', content: user_prompt }]
         )
       end
-      parse(data.dig('choices', 0, 'message', 'content').to_s)
-    rescue Error
+      suggestions = parse(data.dig('choices', 0, 'message', 'content').to_s)
+      Ai::ActionCharges.charge!(@account_id, 'spoke_describe')
+      suggestions
+    rescue Error, Ai::ActionCharges::InsufficientCreditsError
       raise
     rescue StandardError => e
       raise Error, e.message.to_s.first(300)

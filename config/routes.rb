@@ -385,6 +385,7 @@ Rails.application.routes.draw do
             end
           end
           get :n8n_limits, to: 'n8n_limits#show'
+          get :ai_usage, to: 'n8n_limits#ai_usage'
           get :ai_quota, to: 'ai_quota#show'
           post :ai_credits, to: 'ai_credits#create'
           post :ai_credits_set, to: 'ai_credits#set'
@@ -843,6 +844,7 @@ Rails.application.routes.draw do
         post :set_credits, on: :member
         get :ai_hub, on: :member
         get :ai_quota, on: :member
+        get :ai_usage, on: :member
         get :ai_cache, on: :member
         patch :ai_cache, on: :member, action: :update_ai_cache
         delete :ai_cache, on: :member, action: :clear_ai_cache
@@ -892,6 +894,8 @@ Rails.application.routes.draw do
         patch :spoke_describe, on: :member, action: :update_spoke_describe
         get :gap_feature, on: :member
         patch :gap_feature, on: :member, action: :update_gap_feature
+        get :ai_action_charges, on: :member
+        patch :ai_action_charges, on: :member, action: :update_ai_action_charges
         post :ai_credits, on: :member
         post :ai_credits_set, on: :member
         resources :hub_configs, only: %i[index create update destroy],

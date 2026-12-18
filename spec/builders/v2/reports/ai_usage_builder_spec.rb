@@ -35,7 +35,22 @@ RSpec.describe V2::Reports::AiUsageBuilder do
 
     summary = described_class.new(account, params).build[:summary]
 
-    expect(summary).to include(gap_fix_credits_used: 3, credits_used: 4)
+    expect(summary).to include(gap_fix_credits_used: 3, credits_used: 4, reply_credits_used: 1, range_credits_used: 4)
+  end
+
+  it 'uses the current cycle counter for reply credits only when the selected range covers the cycle' do
+    allow(N8n::AiQuota).to receive(:status).and_return(
+      mode: 'cycle', enabled: true, unlimited: true, used: 30, limit: nil, remaining: nil,
+      period_start: Time.utc(2026, 12, 1).iso8601, period_end: Time.utc(2027, 1, 1).iso8601
+    )
+    N8nAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
+                                 fix_credits_charged: 5, analysed_at: Time.utc(2026, 12, 3, 10))
+
+    covered = described_class.new(account, params.merge(until: Time.utc(2027, 1, 2).to_i.to_s)).build[:summary]
+    partial = described_class.new(account, params).build[:summary]
+
+    expect(covered).to include(gap_fix_credits_used: 5, reply_credits_used: 25, range_credits_used: 30)
+    expect(partial).to include(reply_credits_used: 0, range_credits_used: 5)
   end
 
   it 'reports knowledge gap fix credits in cycle mode, where there is no credit ledger' do
@@ -47,6 +62,27 @@ RSpec.describe V2::Reports::AiUsageBuilder do
 
     expect(result[:summary][:gap_fix_credits_used]).to eq(2)
     expect(result[:series].map { |row| row[:gap_fix_credits_used] }).to eq([2])
+  end
+
+  it 'reports usage breakdown counts and credits without provider costs' do
+    N8nAiActionCharge.create!(account_id: account.id, action: 'playground', credits: 2, mode: 'cycle', created_at: Time.utc(2026, 12, 3, 10))
+    N8nAiActionCharge.create!(account_id: account.id, action: 'gap_faq_test', credits: 1, mode: 'cycle', created_at: Time.utc(2026, 12, 3, 10))
+    N8nAiPlaygroundRun.create!(account_id: account.id, cost_usd: 0.01, llm_calls: 1, created_at: Time.utc(2026, 12, 3, 10))
+    N8nAiLlmUsage.create!(account_id: account.id, role: 'chat', source: 'spoke_describe', cost_usd: 0.02, created_at: Time.utc(2026, 12, 3, 10))
+    N8nAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
+                                 fix_credits_charged: 1, analysed_at: Time.utc(2026, 12, 3, 10))
+
+    summary = described_class.new(account, params).build[:summary]
+
+    expect(summary).to include(
+      gap_analysis_count: 1,
+      gap_test_count: 1,
+      playground_runs: 1,
+      spoke_runs: 1,
+      playground_credits_used: 2,
+      gap_test_credits_used: 1
+    )
+    expect(summary).not_to have_key(:costs)
   end
 
   it 'summarizes credit activity and AI replies for the selected range' do

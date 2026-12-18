@@ -7,6 +7,7 @@ import { useEmitter } from 'dashboard/composables/emitter';
 import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
 import { n8nGapFeatureAPI } from 'dashboard/api/n8nSettings';
 import { AI_USAGE_CHANGED } from './usageEvents';
+import AiUsageSummary from './AiUsageSummary.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const { t } = useI18n();
@@ -24,6 +25,7 @@ const fix = ref({
   deepResearch: false,
 });
 const spend = ref(null);
+const usage = ref(null);
 const daily = ref({});
 const isLoading = ref(false);
 const isSaving = ref(false);
@@ -35,6 +37,7 @@ const apiError = error =>
 
 const apply = data => {
   if (data.analysis_cost_usd !== undefined) spend.value = data;
+  if (data.usage) usage.value = data.usage;
   fixEnabled.value = data.gap_fix_enabled !== false;
   autoFixEnabled.value = data.gap_auto_fix_enabled !== false;
   approveCharge.value = data.approve_charge_credits ?? 0;
@@ -44,6 +47,7 @@ const apply = data => {
 
 const applyUsage = data => {
   if (data.analysis_cost_usd !== undefined) spend.value = data;
+  if (data.usage) usage.value = data.usage;
   daily.value = data.daily_analysis || {};
 };
 
@@ -129,6 +133,7 @@ onMounted(() => {
         })
       }}
     </p>
+    <AiUsageSummary :usage="usage" feature="gap" />
     <section class="pt-3 mt-4 border-t border-n-slate-3">
       <h4 class="mb-2 text-xs font-medium text-n-slate-12">
         {{ t('N8N_SETTINGS.GAP_FEATURE.SECTION_ANALYSIS') }}

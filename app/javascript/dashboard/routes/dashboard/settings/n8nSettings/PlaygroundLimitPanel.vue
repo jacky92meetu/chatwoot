@@ -7,12 +7,14 @@ import { useEmitter } from 'dashboard/composables/emitter';
 import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
 import { n8nPlaygroundLimitAPI } from 'dashboard/api/n8nSettings';
 import { AI_USAGE_CHANGED } from './usageEvents';
+import AiUsageSummary from './AiUsageSummary.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const { t } = useI18n();
 
 const maxReplies = ref(0);
 const daily = ref({});
+const usage = ref(null);
 const isLoading = ref(false);
 const isSaving = ref(false);
 
@@ -24,10 +26,12 @@ const apiError = error =>
 const apply = data => {
   maxReplies.value = data.playground_max_replies_per_day;
   daily.value = data.playground_daily || {};
+  if (data.usage) usage.value = data.usage;
 };
 
 const applyUsage = data => {
   daily.value = data.playground_daily || {};
+  if (data.usage) usage.value = data.usage;
 };
 
 const load = async ({ usageOnly = false } = {}) => {
@@ -123,5 +127,6 @@ onMounted(() => {
         }}
       </template>
     </p>
+    <AiUsageSummary :usage="usage" feature="playground" />
   </div>
 </template>

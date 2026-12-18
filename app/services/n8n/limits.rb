@@ -11,7 +11,7 @@ module N8n
       'rag_sources' => 'Knowledge base sources',
       'rag_pages' => 'Indexed pages',
       'keyword_rules' => 'AI keyword rules',
-      'ai_replies_month' => 'AI replies / month'
+      'ai_replies_month' => 'AI credits / month'
     }.freeze
     DEFAULTS = { 'keyword_rules' => 100 }.freeze
 

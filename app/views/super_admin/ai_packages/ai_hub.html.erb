@@ -29,7 +29,7 @@
       <div class="text-lg"><%= @row.credit_mode? ? 'Credit' : 'Cycle' %></div>
     </div>
     <div class="p-3 border border-slate-200 rounded">
-      <div class="text-xs uppercase text-slate-500">AI replies / credits</div>
+      <div class="text-xs uppercase text-slate-500">AI credits</div>
       <div class="text-lg">
         <% if @row.credit_mode? %>
           <%= quota[:remaining].to_i %> credits available
@@ -39,14 +39,15 @@
       </div>
       <% unless @row.credit_mode? %>
         <div class="text-xs text-slate-500">
-          <%= @row.reply_credits_used %> for AI replies · <%= @row.gap_fix_credits_used %> for gap fixes
+          <%= @row.reply_credits_used %> for AI usage · <%= @row.gap_fix_credits_used %> for gap fixes ·
+          <%= @row.action_credits_used %> for actions
         </div>
       <% end %>
     </div>
     <div class="p-3 border border-slate-200 rounded">
       <div class="text-xs uppercase text-slate-500">Knowledge gap fix</div>
-      <div class="text-lg"><%= @row.gap_fix_credits_used %> <%= @row.credit_mode? ? 'credits' : 'AI replies' %> charged</div>
-      <div class="text-xs text-slate-500"><%= @row.credit_mode? ? 'this month' : 'this period' %></div>
+      <div class="text-lg"><%= @row.gap_fix_credits_used %> <%= @row.credit_mode? ? 'credits' : 'AI credits' %> charged</div>
+      <div class="text-xs text-slate-500"><%= @row.credit_mode? ? 'this month' : 'this period' %> · suggest <%= @row.gap_suggest_credits_used %>, tests <%= @row.gap_test_credits_used %></div>
       <% if gap_daily[:limit].positive? %>
         <div class="text-xs <%= gap_daily[:reached] ? 'text-amber-700' : 'text-slate-500' %>">
           <%= [gap_daily[:limit] - gap_daily[:used], 0].max %> of <%= gap_daily[:limit] %> analyses available (rolling 24 hours)
@@ -67,7 +68,7 @@
         <% if rag[:free] %>
           Not charged
         <% else %>
-          <%= rag[:credits_used].to_i %> <%= @row.credit_mode? ? 'credits' : 'AI replies' %> used
+          <%= rag[:credits_used].to_i %> <%= @row.credit_mode? ? 'credits' : 'AI credits' %> used
           · <%= rag[:pending_tokens].to_i %> / <%= rag[:tokens_per_credit].to_i %> toward next
         <% end %>
       </div>

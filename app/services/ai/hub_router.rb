@@ -1531,10 +1531,14 @@ module Ai
         return result.merge(reply: HubConfig.reply_with_show_name(result[:reply], @cfg))
       end
 
-      quota = N8n::AiQuota.consume!(@account_id, reference: quota_reference)
-      unless quota[:ok]
-        log_unanswered('quota_blocked', result)
-        return finish_quota_exceeded(result, quota)
+      # One credit is charged per AI response that is actually delivered and stored.
+      # Handoff-only replies and quota-exceeded notices do not consume credits.
+      unless result[:handoff]
+        quota = N8n::AiQuota.consume!(@account_id, reference: quota_reference, reason: 'usage')
+        unless quota[:ok]
+          log_unanswered('quota_blocked', result)
+          return finish_quota_exceeded(result, quota)
+        end
       end
 
       cache_rag_result(result)

@@ -12,15 +12,15 @@ RSpec.describe Ai::GapAnalysisJob, 'repeat analysis charging' do
     allow(N8n::AiQuota).to receive(:active?).and_return(true)
     allow(N8n::AiQuota).to receive(:status).and_return({ unlimited: true })
     allow(N8n::AiQuota).to receive(:consume!).and_return({ ok: true })
-    Ai::GapSettings.update!(account.id, 'approveChargeCredits' => 1)
+    Ai::ActionCharges.update!(account.id, 'gap_suggest' => 1)
     allow_any_instance_of(Ai::GapAnalyzer).to receive(:call).and_return('faq_answer' => 'A', 'cost_usd' => 0.002) # rubocop:disable RSpec/AnyInstance
   end
 
-  it 'charges every analysis that returns a suggestion and accumulates the total' do
+  it 'charges every analysis click without adding it to approval credits' do
     described_class.perform_now(record.id)
 
     expect(N8n::AiQuota).to have_received(:consume!).once
-    expect(record.reload.fix_credits_charged).to eq(2)
+    expect(record.reload.fix_credits_charged).to eq(1)
     expect(record.analysis_cost_usd.to_f).to be_within(0.00001).of(0.003)
   end
 end

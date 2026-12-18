@@ -48,12 +48,15 @@ RSpec.describe Ai::GapFaqWriter do
     expect { described_class.new(record, user: user).call }.to raise_error(described_class::Error, /ready/)
   end
 
-  it 'never charges credits on approval' do
+  it 'charges the configured approve credits when approving an AI suggestion' do
     Ai::GapSettings.update!(account.id, 'approveChargeCredits' => 5)
+    allow(N8n::AiQuota).to receive(:active?).and_return(true)
+    allow(N8n::AiQuota).to receive(:consume!).and_return({ ok: true })
 
     described_class.new(record, user: user).call
 
-    expect(record.reload.fix_credits_charged).to eq(0)
+    expect(record.reload.fix_credits_charged).to eq(5)
+    expect(N8n::AiQuota).to have_received(:consume!).with(account.id, hash_including(amount: 5, reason: 'knowledge_gap_fix'))
   end
 
   describe 'manual fix' do

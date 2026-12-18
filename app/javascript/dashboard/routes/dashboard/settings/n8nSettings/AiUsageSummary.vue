@@ -1,0 +1,195 @@
+<script setup>
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+const props = defineProps({
+  usage: { type: Object, default: null },
+  feature: { type: String, default: '' },
+  showWhenEmpty: { type: Boolean, default: false },
+  showTable: { type: Boolean, default: true },
+});
+
+const { t } = useI18n();
+
+const GLOBAL_FEATURES = [
+  'replies',
+  'rag',
+  'gap_analysis',
+  'gap_approve',
+  'gap_tests',
+  'playground',
+  'spoke_describe',
+  'vision',
+];
+const GAP_FEATURES = ['gap_analysis', 'gap_approve', 'gap_tests'];
+
+const featureKeys = computed(() => {
+  if (!props.feature) return GLOBAL_FEATURES;
+  if (props.feature === 'gap') return GAP_FEATURES;
+  return [props.feature];
+});
+
+const usageLabel = (key, data) => {
+  const count = Number(data?.tokens ?? data?.count ?? 0);
+  const metricKey =
+    {
+      replies: 'responses',
+      rag: 'tokens',
+      gap_analysis: 'suggestions',
+      gap_approve: 'approvals',
+      gap_tests: 'tests',
+      playground: 'runs',
+      spoke_describe: 'runs',
+      vision: 'calls',
+    }[key] || 'runs';
+  return t(`N8N_SETTINGS.AI_USAGE.METRICS.${metricKey}`, {
+    count: count.toLocaleString(),
+  });
+};
+
+const rows = computed(() =>
+  featureKeys.value.map(key => {
+    const data = props.usage?.features?.[key] || {};
+    return {
+      key,
+      label: t(`N8N_SETTINGS.AI_USAGE.FEATURES.${key}`),
+      usage: usageLabel(key, data),
+      credits: Number(data.credits || 0),
+      cost: data.cost_usd,
+    };
+  })
+);
+
+const visibleRows = computed(() => {
+  if (!props.feature) return rows.value;
+  return rows.value.filter(
+    row =>
+      row.credits > 0 ||
+      Number(row.cost || 0) > 0 ||
+      Number(
+        props.usage?.features?.[row.key]?.tokens ??
+          props.usage?.features?.[row.key]?.count ??
+          0
+      ) > 0
+  );
+});
+
+const showCost = computed(() =>
+  visibleRows.value.some(row => row.cost !== undefined && row.cost !== null)
+);
+
+const totalCredits = computed(() =>
+  visibleRows.value.reduce((total, row) => total + row.credits, 0)
+);
+
+const totalCost = computed(() =>
+  visibleRows.value.reduce((total, row) => total + Number(row.cost || 0), 0)
+);
+
+const title = computed(() =>
+  props.feature
+    ? t('N8N_SETTINGS.AI_USAGE.SETTING_TITLE')
+    : t('N8N_SETTINGS.AI_USAGE.TITLE')
+);
+</script>
+
+<template>
+  <div
+    v-if="(showTable && usage && visibleRows.length) || showWhenEmpty"
+    class="p-4 mb-4 border rounded-xl border-n-weak"
+  >
+    <p
+      v-if="showTable && usage && visibleRows.length"
+      class="mb-2 text-sm font-medium text-n-slate-12"
+    >
+      {{ title }}
+    </p>
+    <slot :usage="usage" />
+    <div
+      v-if="showTable && usage && visibleRows.length"
+      class="text-xs text-n-slate-11"
+    >
+      <div v-if="!feature" class="mt-1">
+        {{
+          t('N8N_SETTINGS.AI_USAGE.CREDITS', {
+            credits: (usage.credits_charged || 0).toLocaleString(),
+          })
+        }}
+        <template
+          v-if="
+            !usage.credits_unlimited &&
+            usage.credits_remaining !== null &&
+            usage.credits_remaining !== undefined
+          "
+        >
+          ·
+          {{
+            t('N8N_SETTINGS.LIMITS.CREDITS_REMAINING', {
+              count: usage.credits_remaining,
+            })
+          }}
+        </template>
+      </div>
+      <div class="mt-2 overflow-x-auto">
+        <table class="w-full text-left">
+          <thead>
+            <tr>
+              <th class="pb-1 font-medium">
+                {{ t('N8N_SETTINGS.AI_USAGE.TABLE.FEATURE') }}
+              </th>
+              <th class="pb-1 font-medium">
+                {{ t('N8N_SETTINGS.AI_USAGE.TABLE.USAGE') }}
+              </th>
+              <th class="pb-1 font-medium text-right">
+                {{ t('N8N_SETTINGS.AI_USAGE.TABLE.CREDITS') }}
+              </th>
+              <th v-if="showCost" class="pb-1 font-medium text-right">
+                {{ t('N8N_SETTINGS.AI_USAGE.TABLE.COST') }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="row in visibleRows"
+              :key="row.key"
+              class="border-t border-n-slate-3"
+            >
+              <td class="py-1">{{ row.label }}</td>
+              <td class="py-1">{{ row.usage }}</td>
+              <td class="py-1 text-right">
+                {{ row.credits.toLocaleString() }}
+              </td>
+              <td v-if="showCost" class="py-1 text-right">
+                {{
+                  row.cost === undefined || row.cost === null
+                    ? '—'
+                    : t('N8N_SETTINGS.AI_USAGE.COST_VALUE', {
+                        cost: Number(row.cost).toFixed(5),
+                      })
+                }}
+              </td>
+            </tr>
+            <tr
+              v-if="!feature"
+              class="font-medium border-t border-n-slate-3 text-n-slate-12"
+            >
+              <td class="pt-1" colspan="2">
+                {{ t('N8N_SETTINGS.AI_USAGE.TABLE.TOTAL') }}
+              </td>
+              <td class="pt-1 text-right">
+                {{ totalCredits.toLocaleString() }}
+              </td>
+              <td v-if="showCost" class="pt-1 text-right">
+                {{
+                  t('N8N_SETTINGS.AI_USAGE.COST_VALUE', {
+                    cost: totalCost.toFixed(5),
+                  })
+                }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</template>

@@ -7,6 +7,7 @@ import { n8nAiPlaygroundAPI } from 'dashboard/api/n8nSettings';
 import SettingsLayout from '../SettingsLayout.vue';
 import { generateTestPhone } from './playgroundPhone';
 import { notifyAiUsageChanged } from './usageEvents';
+import AiUsagePanel from './AiUsagePanel.vue';
 
 const { t } = useI18n();
 
@@ -124,6 +125,7 @@ const clearChat = () => {
             @click="clearChat"
           />
         </div>
+        <AiUsagePanel feature="playground" />
         <div class="flex items-end gap-2 w-full max-w-sm">
           <Input
             v-model="customerPhone"

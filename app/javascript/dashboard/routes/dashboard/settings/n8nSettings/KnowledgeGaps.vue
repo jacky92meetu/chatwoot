@@ -36,6 +36,7 @@ import {
 } from 'dashboard/api/n8nSettings';
 import SettingsLayout from '../SettingsLayout.vue';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
+import AiUsagePanel from './AiUsagePanel.vue';
 
 const { t, te } = useI18n();
 const currentUser = useMapGetter('getCurrentUser');
@@ -191,8 +192,8 @@ const statusOptions = computed(() => [
   },
 ]);
 
-const approveCharge = computed(
-  () => Number(gapSettings.value.approveChargeCredits) || 0
+const suggestCharge = computed(
+  () => Number(gapSettings.value.action_charges?.gap_suggest) || 0
 );
 
 const fixStatusLabel = status => {
@@ -402,11 +403,27 @@ const analysisSeconds = computed(
   () => meta.value.daily_analysis?.seconds_until_available || 0
 );
 const analysisCountdown = useCountdown(analysisSeconds, () => fetchRecords());
+const dailyAnalysisRemaining = computed(() =>
+  Math.max(
+    (meta.value.daily_analysis?.limit || 0) -
+      (meta.value.daily_analysis?.used || 0),
+    0
+  )
+);
+const dailyAnalysisPercent = computed(() => {
+  const limit = meta.value.daily_analysis?.limit || 0;
+  return limit
+    ? Math.min(100, Math.round((dailyAnalysisRemaining.value / limit) * 100))
+    : 0;
+});
 
 const loadSettings = async () => {
   try {
     const { data } = await n8nAiUnansweredQueriesAPI.getSettings();
-    gapSettings.value = data.settings || {};
+    gapSettings.value = {
+      ...(data.settings || {}),
+      action_charges: data.action_charges || {},
+    };
     feature.value = data.feature || feature.value;
   } catch (error) {
     useAlert(apiError(error));
@@ -856,47 +873,123 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
           t('N8N_SETTINGS.KNOWLEDGE_GAPS.SEARCH_PLACEHOLDER')
         "
       >
+        <template #after-description>
+          <AiUsagePanel
+            feature="gap"
+            :show-when-empty="feature.gap_fix_enabled"
+            :show-table="false"
+          >
+            <template #default="{ usage }">
+              <div v-if="feature.gap_fix_enabled">
+                <p class="mb-1 text-sm font-medium text-n-slate-12">
+                  {{ t('N8N_SETTINGS.LIMITS.USAGE_TITLE') }}
+                </p>
+                <div class="flex flex-col gap-3 text-xs text-n-slate-11">
+                  <div v-if="meta.daily_analysis?.limit > 0">
+                    <div class="flex items-center justify-between text-xs">
+                      <span>
+                        {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_LABEL') }}
+                      </span>
+                      <span
+                        :class="
+                          meta.daily_analysis.reached ? 'text-n-amber-11' : ''
+                        "
+                      >
+                        {{
+                          t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_COUNTER', {
+                            remaining: dailyAnalysisRemaining,
+                            limit: meta.daily_analysis.limit,
+                          })
+                        }}
+                      </span>
+                    </div>
+                    <div
+                      class="w-full h-2 mt-1 rounded bg-n-alpha-2"
+                      role="progressbar"
+                      :aria-valuenow="dailyAnalysisRemaining"
+                      :aria-valuemax="meta.daily_analysis.limit"
+                      :aria-label="
+                        t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_LABEL')
+                      "
+                    >
+                      <div
+                        class="h-2 rounded transition-all duration-500"
+                        :class="
+                          meta.daily_analysis.reached
+                            ? 'bg-n-ruby-9'
+                            : 'bg-n-brand'
+                        "
+                        :style="{ width: `${dailyAnalysisPercent}%` }"
+                      />
+                    </div>
+                    <p class="mt-1 mb-0 text-xs">
+                      {{
+                        t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_RESET_HINT')
+                      }}
+                      <template
+                        v-if="
+                          meta.daily_analysis.reached &&
+                          analysisCountdown.active.value
+                        "
+                      >
+                        {{
+                          t(
+                            'N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.NEXT_ANALYSIS_IN',
+                            {
+                              time: analysisCountdown.text.value,
+                            }
+                          )
+                        }}
+                      </template>
+                    </p>
+                  </div>
+                </div>
+                <div
+                  class="grid grid-cols-1 gap-x-6 gap-y-1 pt-3 mt-3 text-xs border-t sm:grid-cols-2 border-n-slate-3 text-n-slate-11"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <span>
+                      {{
+                        t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVAL_CREDITS')
+                      }}
+                    </span>
+                    <span class="font-medium whitespace-nowrap text-n-slate-12">
+                      {{
+                        t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVAL_VALUE', {
+                          month: meta.fix_credits_month || 0,
+                          total: meta.fix_credits_total || 0,
+                        })
+                      }}
+                    </span>
+                  </div>
+                  <div
+                    v-if="
+                      usage?.features?.gap_analysis?.credits !== null &&
+                      usage?.features?.gap_analysis?.credits !== undefined
+                    "
+                    class="flex items-center justify-between gap-2"
+                  >
+                    <span>
+                      {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SUGGEST_CREDITS') }}
+                    </span>
+                    <span class="font-medium whitespace-nowrap text-n-slate-12">
+                      {{
+                        Number(
+                          usage.features.gap_analysis.credits
+                        ).toLocaleString()
+                      }}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </template>
+          </AiUsagePanel>
+        </template>
         <template #count>
           <span class="text-body-main text-n-slate-11">
             {{
               t('N8N_SETTINGS.KNOWLEDGE_GAPS.OPEN_COUNT', {
                 count: meta.open_count || 0,
-              })
-            }}
-          </span>
-        </template>
-        <template #meta>
-          <span
-            v-if="feature.gap_fix_enabled && meta.daily_analysis?.limit > 0"
-            class="mr-3 text-body-main"
-            :class="meta.daily_analysis.reached ? 'text-n-amber-11' : ''"
-          >
-            {{
-              t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_REMAINING', {
-                remaining: Math.max(
-                  meta.daily_analysis.limit - meta.daily_analysis.used,
-                  0
-                ),
-                limit: meta.daily_analysis.limit,
-              })
-            }}
-            <template
-              v-if="
-                meta.daily_analysis.reached && analysisCountdown.active.value
-              "
-            >
-              {{
-                t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.NEXT_ANALYSIS_IN', {
-                  time: analysisCountdown.text.value,
-                })
-              }}
-            </template>
-          </span>
-          <span v-if="feature.gap_fix_enabled" class="text-body-main">
-            {{
-              t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.CREDITS_SUMMARY', {
-                month: meta.fix_credits_month || 0,
-                total: meta.fix_credits_total || 0,
               })
             }}
           </span>
@@ -1231,9 +1324,9 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
           <Button
             icon="i-lucide-sparkles"
             :label="
-              approveCharge > 0
+              suggestCharge > 0
                 ? t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE_CHARGED', {
-                    count: approveCharge,
+                    count: suggestCharge,
                   })
                 : t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.ANALYSE')
             "

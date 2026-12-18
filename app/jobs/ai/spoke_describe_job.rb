@@ -45,7 +45,8 @@ class Ai::SpokeDescribeJob < ApplicationJob
     self.class.save_progress(account_id, state)
     spokes.each { |spoke| process(spoke, account_id, state) }
     self.class.save_progress(account_id, state.merge('state' => 'finished', 'finished_at' => Time.current.iso8601))
-  rescue Ai::SpokeDescribeFeature::DisabledError, Ai::SpokeDescribeFeature::InvalidError => e
+  rescue Ai::SpokeDescribeFeature::DisabledError, Ai::SpokeDescribeFeature::InvalidError,
+         Ai::ActionCharges::InsufficientCreditsError => e
     self.class.save_progress(account_id, state.merge('state' => 'stopped', 'error' => e.message))
   rescue StandardError => e
     self.class.save_progress(account_id, (state || {}).merge('state' => 'failed', 'error' => e.message.to_s.first(200)))

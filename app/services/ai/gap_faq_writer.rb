@@ -2,7 +2,7 @@
 #
 # The source is a file-type source, so website re-indexes keep it (the swap only deletes chunks of
 # non-file sources) and the FAQ text stays in the database as the source of truth.
-# Saving is always free; credits are charged when the AI analysis produces an answer (Ai::GapAnalysisJob).
+# Approving an AI suggestion may charge credits via the gap approve setting.
 # A pasted `url` is saved as a URL source instead and indexed on its own by Ai::GapUrlIndexJob (no full re-index).
 # `manual: true` saves an admin-written answer for any open gap without needing an analysis.
 module Ai
@@ -28,9 +28,12 @@ module Ai
 
     def call
       validate!
+      Ai::GapApprovalCharge.charge!(@query) unless @manual
       persist!
       @url.present? ? Ai::GapUrlIndexJob.perform_later(@query.id) : Ai::GapFixIndexJob.perform_later(@query.id)
       @query
+    rescue Ai::GapApprovalCharge::Error => e
+      raise Error, e.message
     end
 
     private

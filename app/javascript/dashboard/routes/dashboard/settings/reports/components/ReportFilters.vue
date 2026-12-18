@@ -4,13 +4,15 @@ import { useI18n } from 'vue-i18n';
 import { useStore } from 'vuex';
 import { useRoute, useRouter } from 'vue-router';
 import { getUnixStartOfDay, getUnixEndOfDay } from 'helpers/DateHelper';
-import subDays from 'date-fns/subDays';
 import differenceInDays from 'date-fns/differenceInDays';
 import ActiveFilterChip from './Filters/v3/ActiveFilterChip.vue';
 import WootDatePicker from 'dashboard/components/ui/DatePicker/DatePicker.vue';
 import ToggleSwitch from 'dashboard/components-next/switch/Switch.vue';
 import { GROUP_BY_FILTER } from '../constants';
-import { DATE_RANGE_TYPES } from 'dashboard/components/ui/DatePicker/helpers/DatePickerHelper';
+import {
+  DATE_RANGE_TYPES,
+  getActiveDateRange,
+} from 'dashboard/components/ui/DatePicker/helpers/DatePickerHelper';
 import {
   generateReportURLParams,
   parseReportURLParams,
@@ -39,6 +41,10 @@ const props = defineProps({
   showEntityFilter: {
     type: Boolean,
     default: true,
+  },
+  defaultRangeType: {
+    type: String,
+    default: DATE_RANGE_TYPES.LAST_7_DAYS,
   },
 });
 
@@ -74,8 +80,12 @@ const getFilterKey = () => getReportFilterKey(props.filterType);
 const showSubDropdownMenu = ref(false);
 const showGroupByDropdown = ref(false);
 const activeFilterType = ref('');
-const customDateRange = ref([subDays(new Date(), 6), new Date()]);
-const selectedDateRange = ref(DATE_RANGE_TYPES.LAST_7_DAYS);
+const initialActiveRange = getActiveDateRange(
+  props.defaultRangeType,
+  new Date()
+);
+const customDateRange = ref([initialActiveRange.start, initialActiveRange.end]);
+const selectedDateRange = ref(props.defaultRangeType);
 const businessHoursSelected = ref(false);
 const groupBy = ref(GROUP_BY_FILTER[1]);
 const groupByfilterItemsList = ref([{ id: 1, name: 'Day' }]);

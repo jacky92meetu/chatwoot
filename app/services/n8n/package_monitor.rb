@@ -10,7 +10,7 @@ module N8n
       suspended: 'Account suspended',
       package_expired: 'Credits expired',
       credit_exhausted: 'No credits remaining',
-      ai_limit_reached: 'AI reply limit reached',
+      ai_limit_reached: 'AI credit limit reached',
       rag_paused: 'RAG re-index paused',
       credit_low: 'Credits running low',
       expiring_soon: 'Expires or resets soon',
@@ -39,13 +39,42 @@ module N8n
 
       # Credits charged for knowledge gap fixes in the current cycle period (month-to-date in credit mode).
       def gap_fix_credits_used
-        since = ai_quota[:period_start].present? ? Time.zone.parse(ai_quota[:period_start]) : Time.current.beginning_of_month
-        N8nAiUnansweredQuery.where(account_id: account.id, analysed_at: since..).sum(:fix_credits_charged).to_i
+        N8nAiUnansweredQuery.where(account_id: account.id, analysed_at: usage_since..).sum(:fix_credits_charged).to_i
+      end
+
+      def action_credit_breakdown
+        @action_credit_breakdown ||= N8nAiActionCharge.where(account_id: account.id, created_at: usage_since..)
+                                                      .group(:action).sum(:credits).transform_keys(&:to_s)
+      end
+
+      # Per-click charges other than gap approval (which is already included in gap_fix_credits_used).
+      def action_credits_used
+        action_credit_breakdown.except('gap_approve').values.sum(&:to_i)
+      end
+
+      def spoke_credits_used
+        action_credit_breakdown['spoke_describe'].to_i
+      end
+
+      def playground_credits_used
+        action_credit_breakdown['playground'].to_i
+      end
+
+      def gap_suggest_credits_used
+        action_credit_breakdown['gap_suggest'].to_i
+      end
+
+      def gap_test_credits_used
+        action_credit_breakdown['gap_faq_test'].to_i + action_credit_breakdown['gap_draft_test'].to_i
       end
 
       # Credits charged for AI replies in the current cycle period. Credit mode keeps no per-period counter.
       def reply_credits_used
-        [ai_quota[:used].to_i - gap_fix_credits_used, 0].max
+        [ai_quota[:used].to_i - gap_fix_credits_used - action_credits_used, 0].max
+      end
+
+      def usage_since
+        ai_quota[:period_start].present? ? Time.zone.parse(ai_quota[:period_start]) : Time.current.beginning_of_month
       end
 
       def credit_renewal_balance
@@ -81,7 +110,14 @@ module N8n
           credit_top_up_amount: credit_top_up_amount,
           credit_manual_target: credit_manual_target,
           credit_renewal_mode: credit_renewal_mode,
-          credit_renewal_balance: credit_renewal_balance
+          credit_renewal_balance: credit_renewal_balance,
+          gap_fix_credits_used: gap_fix_credits_used,
+          action_credits_used: action_credits_used,
+          reply_credits_used: reply_credits_used,
+          spoke_credits_used: spoke_credits_used,
+          playground_credits_used: playground_credits_used,
+          gap_suggest_credits_used: gap_suggest_credits_used,
+          gap_test_credits_used: gap_test_credits_used
         }
       end
     end

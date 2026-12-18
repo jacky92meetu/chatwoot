@@ -1,6 +1,9 @@
 class Api::V1::Accounts::N8nSettingsController < Api::V1::Accounts::BaseController
   before_action :check_admin_authorization?
   before_action :fetch_record, only: %i[show update destroy]
+  rescue_from Ai::ActionCharges::InsufficientCreditsError do |error|
+    render json: { error: error.message }, status: :unprocessable_entity
+  end
 
   def index
     render json: record_scope.order(:name).as_json(only: serialized_attributes)
