@@ -56,7 +56,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     it 'adds the spoke call made at reply time to the reply cost' do
       base = { 'package_size' => '100', 'input_tokens' => '0', 'output_tokens' => '0', 'embedding_cost' => '0',
                'input_price' => '1', 'output_price' => '2', 'spoke_reply_input_tokens' => '1000', 'spoke_reply_output_tokens' => '500' }
-      none = Ai::CostCalculator.new(base).result['cycle']['reply_cost']
+      none = Ai::CostCalculator.new(base.merge('spoke_reply_pct' => '0')).result['cycle']['reply_cost']
       half = Ai::CostCalculator.new(base.merge('spoke_reply_pct' => '50')).result['cycle']['reply_cost']
 
       expect(none).to eq(0)
@@ -72,6 +72,15 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       expect(result['credit']['total']).to be < result['cycle']['total']
       priced = Ai::CostCalculator.new({ 'package_size' => '1000', 'price' => '10' }).result
       expect(priced['credit']['price_per_unit']).to eq(0.01)
+    end
+
+    it 'uses the package credits divided by credits per run when a per-day cap is 0' do
+      calc = Ai::CostCalculator.new({ 'package_size' => '1000', 'days' => '30', 'gap_fixes' => '0', 'gap_credits' => '1', 'gap_cost' => '0.002',
+                                      'playground_daily' => '0', 'playground_credits' => '0', 'spoke_daily' => '0', 'spoke_credits' => '2',
+                                      'rag_reindexes' => '2' })
+
+      expect(calc.monthly_runs).to include('gap' => 1000, 'playground' => 0, 'spoke' => 500, 'rag' => 2 * 30)
+      expect(calc.result['cycle']['gap_cost']).to be_within(1e-9).of(2.0)
     end
 
     it 'lets real usage override the submitted per-run costs, by average or peak, and keeps other typed values' do

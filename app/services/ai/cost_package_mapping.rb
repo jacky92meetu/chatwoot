@@ -6,6 +6,8 @@ module Ai
       'rag_tokens_per_credit' => 'rag_reindex_tokens_per_credit',
       'playground_daily' => 'playground_max_per_day',
       'spoke_daily' => 'spoke_describe_max_per_day',
+      'playground_credits' => 'action_charge.playground',
+      'spoke_credits' => 'action_charge.spoke_describe',
       'rag_reindexes' => 'reindex_max_runs_per_day',
       'gap_fixes' => 'gap_max_analyses_per_day',
       'gap_credits' => 'gap.approveChargeCredits'

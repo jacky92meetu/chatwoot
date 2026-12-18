@@ -9,10 +9,10 @@ module Ai
       'cache_hit_pct' => 0.0, 'embedding_cost' => 0.00001,
       'rag_tokens' => 200_000, 'rag_reindexes' => 2, 'rag_tokens_per_credit' => 50_000, 'rag_price' => 0.02,
       'gap_fixes' => 1, 'gap_credits' => 1, 'gap_cost' => 0.002, 'gap_deep_pct' => 0,
-      'playground_daily' => 10, 'playground_cost' => 0.003,
-      'spoke_daily' => 10, 'spoke_cost' => 0.0005, 'spoke_input_tokens' => 1500, 'spoke_output_tokens' => 600,
+      'playground_daily' => 10, 'playground_credits' => 0, 'playground_cost' => 0.003,
+      'spoke_daily' => 10, 'spoke_credits' => 0, 'spoke_cost' => 0.0005, 'spoke_input_tokens' => 1500, 'spoke_output_tokens' => 600,
       'intent_input_tokens' => 500, 'intent_output_tokens' => 20,
-      'spoke_reply_pct' => 0, 'spoke_reply_input_tokens' => 1000, 'spoke_reply_output_tokens' => 300,
+      'spoke_reply_pct' => 100, 'spoke_reply_input_tokens' => 1000, 'spoke_reply_output_tokens' => 300,
       'gap_input_tokens' => 3000, 'gap_output_tokens' => 500,
       'rerank_pct' => 0, 'rerank_tokens' => 1500, 'rerank_price' => 0.0, 'rerank_request_price' => 0.0,
       'vision_images' => 10, 'vision_input_tokens' => 800, 'vision_output_tokens' => 150
@@ -78,6 +78,26 @@ module Ai
 
     def result
       { 'cycle' => cycle, 'credit' => credit }
+    end
+
+    # Runs per month for each capped feature (see runs_month).
+    def monthly_runs
+      { 'rag' => rag_runs_month, 'gap' => gap_fixes_month, 'playground' => playground_runs_month, 'spoke' => spoke_runs_month }
+    end
+
+    def credits_per_run(cap_key)
+      case cap_key
+      when 'gap_fixes' then i('gap_credits')
+      when 'rag_reindexes' then i('rag_tokens') / [i('rag_tokens_per_credit'), 1].max
+      when 'playground_daily' then i('playground_credits')
+      when 'spoke_daily' then i('spoke_credits')
+      else 0
+      end
+    end
+
+    # True when a feature's per-day cap is 0 and its runs are bounded by the package credits instead.
+    def credit_bounded?(cap_key)
+      i(cap_key) <= 0 && credits_per_run(cap_key).positive?
     end
 
     private
@@ -174,22 +194,43 @@ module Ai
       tokens_cost('intent_input_tokens', 'intent_output_tokens', 'intent_input_price', 'intent_output_price')
     end
 
+    # cap > 0: cap x days. cap = 0 (unlimited): the package credits divided by the credits charged per run,
+    # or 0 when runs are free and so nothing bounds them.
+    def runs_month(cap_key)
+      return i(cap_key) * i('days') if i(cap_key).positive?
+
+      per_run = credits_per_run(cap_key)
+      per_run.positive? ? (i('package_size').floor / per_run).floor : 0
+    end
+
+    def rag_runs_month
+      runs_month('rag_reindexes')
+    end
+
+    def playground_runs_month
+      runs_month('playground_daily')
+    end
+
+    def spoke_runs_month
+      runs_month('spoke_daily')
+    end
+
     def rag_credits
-      (i('rag_tokens') * i('rag_reindexes') * i('days') / [i('rag_tokens_per_credit'), 1].max).ceil
+      (i('rag_tokens') * rag_runs_month / [i('rag_tokens_per_credit'), 1].max).ceil
     end
 
     def rag_cost
-      i('rag_tokens') * i('rag_reindexes') * i('days') * i('rag_price') / 1_000_000.0
+      i('rag_tokens') * rag_runs_month * i('rag_price') / 1_000_000.0
     end
 
     # Vision image understanding runs while re-indexing: images per re-index, per day, per month.
     def vision_cost
-      images = i('vision_images') * i('rag_reindexes') * i('days')
+      images = i('vision_images') * rag_runs_month
       images * tokens_cost('vision_input_tokens', 'vision_output_tokens', 'vision_input_price', 'vision_output_price')
     end
 
     def gap_fixes_month
-      i('gap_fixes') * i('days')
+      runs_month('gap_fixes')
     end
 
     def gap_credits
@@ -201,11 +242,11 @@ module Ai
     end
 
     def playground_cost
-      i('playground_daily') * i('days') * i('playground_cost')
+      playground_runs_month * i('playground_cost')
     end
 
     def spoke_cost
-      i('spoke_daily') * i('days') * i('spoke_cost')
+      spoke_runs_month * i('spoke_cost')
     end
 
     def cycle
