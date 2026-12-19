@@ -24,6 +24,8 @@ class Ai::UsageSummary
       credits_remaining: @quota[:remaining],
       credits_unlimited: @quota[:unlimited] == true,
       action_credits: action_credits,
+      charges: Ai::ActionCharges.charges_for(@account_id),
+      playground_daily: Ai::PlaygroundLimit.status(@account_id),
       action_counts: action_counts,
       action_credits_total: action_credits.values.sum,
       gap_fix_credits: gap_fix_credits,

@@ -603,6 +603,7 @@
       "DAILY_REMAINING": "{remaining} of {limit} generations left in the last 24 hours."
     },
     "PLAYGROUND_LIMIT": {
+      "METER_LABEL": "AI playground runs available",
       "TITLE": "AI playground limit",
       "DESCRIPTION": "Caps how many AI playground replies that call the AI (and so cost money) can be used per day. Replies served from the cache, keyword rules or APIs are free and not counted.",
       "MAX_REPLIES": "Max playground AI runs per day (0 = unlimited)",

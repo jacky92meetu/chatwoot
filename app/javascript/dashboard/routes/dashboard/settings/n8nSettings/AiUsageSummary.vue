@@ -82,6 +82,19 @@ const totalCredits = computed(() =>
   visibleRows.value.reduce((total, row) => total + row.credits, 0)
 );
 
+const dailyMeter = computed(() => {
+  const daily = props.usage?.playground_daily;
+  if (props.feature !== 'playground' || !(daily?.limit > 0)) return null;
+  return {
+    ...daily,
+    remaining: Math.max(daily.limit - daily.used, 0),
+    percent: Math.min(100, Math.round((daily.used / daily.limit) * 100)),
+  };
+});
+
+// A feature page with no credits charged (free) has no credits column.
+const showCredits = computed(() => !props.feature || totalCredits.value > 0);
+
 const totalCost = computed(() =>
   visibleRows.value.reduce((total, row) => total + Number(row.cost || 0), 0)
 );
@@ -95,7 +108,9 @@ const title = computed(() =>
 
 <template>
   <div
-    v-if="(showTable && usage && visibleRows.length) || showWhenEmpty"
+    v-if="
+      (showTable && usage && visibleRows.length) || showWhenEmpty || dailyMeter
+    "
     class="p-4 mb-4 border rounded-xl border-n-weak"
   >
     <p
@@ -104,6 +119,26 @@ const title = computed(() =>
     >
       {{ title }}
     </p>
+    <div v-if="dailyMeter" class="mb-3 text-xs text-n-slate-11">
+      <div class="flex items-center justify-between gap-2">
+        <span>{{ t('N8N_SETTINGS.PLAYGROUND_LIMIT.METER_LABEL') }}</span>
+        <span :class="dailyMeter.reached ? 'text-n-amber-11' : ''">
+          {{ dailyMeter.remaining }} / {{ dailyMeter.limit }}
+        </span>
+      </div>
+      <div
+        class="w-full h-2 mt-1 rounded bg-n-alpha-2"
+        role="progressbar"
+        :aria-valuenow="dailyMeter.remaining"
+        :aria-valuemax="dailyMeter.limit"
+      >
+        <div
+          class="h-2 transition-all duration-500 rounded"
+          :class="dailyMeter.reached ? 'bg-n-ruby-9' : 'bg-n-brand'"
+          :style="{ width: `${100 - dailyMeter.percent}%` }"
+        />
+      </div>
+    </div>
     <slot :usage="usage" />
     <div
       v-if="showTable && usage && visibleRows.length"
@@ -140,7 +175,7 @@ const title = computed(() =>
               <th class="pb-1 font-medium">
                 {{ t('N8N_SETTINGS.AI_USAGE.TABLE.USAGE') }}
               </th>
-              <th class="pb-1 font-medium text-right">
+              <th v-if="showCredits" class="pb-1 font-medium text-right">
                 {{ t('N8N_SETTINGS.AI_USAGE.TABLE.CREDITS') }}
               </th>
               <th v-if="showCost" class="pb-1 font-medium text-right">
@@ -156,7 +191,7 @@ const title = computed(() =>
             >
               <td class="py-1">{{ row.label }}</td>
               <td class="py-1">{{ row.usage }}</td>
-              <td class="py-1 text-right">
+              <td v-if="showCredits" class="py-1 text-right">
                 {{ row.credits.toLocaleString() }}
               </td>
               <td v-if="showCost" class="py-1 text-right">

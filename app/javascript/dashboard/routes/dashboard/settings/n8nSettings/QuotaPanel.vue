@@ -19,6 +19,12 @@ const props = defineProps({
 const { t } = useI18n();
 const limits = ref([]);
 const aiUsage = ref(null);
+const showSpokeCharge = computed(
+  () =>
+    props.showAiUsage &&
+    props.showDescribe &&
+    Number(aiUsage.value?.charges?.spoke_describe) > 0
+);
 const ragUsage = ref(null);
 const isLoading = ref(false);
 const describe = ref(null);
@@ -102,7 +108,7 @@ onMounted(() => {
       !isLoading &&
       (visible.length ||
         describeDaily ||
-        (showAiUsage && aiUsage) ||
+        showSpokeCharge ||
         (showRagUsage && ragUsage))
     "
     class="p-4 mb-4 border rounded-xl border-n-weak"
@@ -188,13 +194,10 @@ onMounted(() => {
       </p>
     </div>
     <div
-      v-if="showAiUsage && aiUsage"
+      v-if="showSpokeCharge"
       class="pt-3 mt-3 text-xs border-t border-n-slate-3 text-n-slate-11"
     >
-      <div
-        v-if="showDescribe"
-        class="flex items-center justify-between text-n-slate-12"
-      >
+      <div class="flex items-center justify-between text-n-slate-12">
         <span>{{ t('N8N_SETTINGS.LIMITS.SPOKE_AI_GENERATE_USAGE') }}</span>
         <span class="font-medium">
           {{ aiUsage.action_credits?.spoke_describe || 0 }}

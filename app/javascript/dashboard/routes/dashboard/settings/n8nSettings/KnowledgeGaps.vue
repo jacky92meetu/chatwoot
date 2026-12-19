@@ -192,6 +192,10 @@ const statusOptions = computed(() => [
   },
 ]);
 
+const approveCharge = computed(
+  () => Number(gapSettings.value.approveChargeCredits) || 0
+);
+
 const suggestCharge = computed(
   () => Number(gapSettings.value.action_charges?.gap_suggest) || 0
 );
@@ -945,9 +949,13 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                   </div>
                 </div>
                 <div
+                  v-if="approveCharge > 0 || suggestCharge > 0"
                   class="grid grid-cols-1 gap-x-6 gap-y-1 pt-3 mt-3 text-xs border-t sm:grid-cols-2 border-n-slate-3 text-n-slate-11"
                 >
-                  <div class="flex items-center justify-between gap-2">
+                  <div
+                    v-if="approveCharge > 0"
+                    class="flex items-center justify-between gap-2"
+                  >
                     <span>
                       {{
                         t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVAL_CREDITS')
@@ -964,6 +972,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                   </div>
                   <div
                     v-if="
+                      suggestCharge > 0 &&
                       usage?.features?.gap_analysis?.credits !== null &&
                       usage?.features?.gap_analysis?.credits !== undefined
                     "
