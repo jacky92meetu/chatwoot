@@ -4,39 +4,41 @@
 #
 # Table name: n8n_ai_unanswered_queries
 #
-#  id                  :bigint           not null, primary key
-#  ai_analysis         :jsonb            not null
-#  analysed_at         :datetime
-#  analysis_cost_usd   :decimal(12, 8)
-#  attempts            :integer
-#  context_count       :integer
-#  fix_analysis_count  :integer          default(0), not null
-#  fix_approved_at     :datetime
-#  fix_auto            :boolean          default(FALSE), not null
-#  fix_credits_charged :integer          default(0), not null
-#  fix_queued_at       :datetime
-#  fix_status          :string
-#  handoff_requested   :boolean          default(FALSE), not null
-#  intent              :string
-#  model               :string
-#  origin              :string           default("conversation"), not null
-#  outcome             :string
-#  question            :text             not null
-#  question_normalized :text             not null
-#  rag_sources         :jsonb            not null
-#  reason              :string           not null
-#  resolved_at         :datetime
-#  route               :string
-#  source              :string
-#  status              :string           default("open"), not null
-#  created_at          :datetime         not null
-#  updated_at          :datetime         not null
-#  account_id          :bigint           not null
-#  conversation_id     :bigint
-#  fix_approved_by_id  :bigint
-#  inbox_id            :bigint
-#  resolved_by_id      :bigint
-#  source_message_id   :bigint
+#  id                    :bigint           not null, primary key
+#  agent_reply_signature :string
+#  ai_analysis           :jsonb            not null
+#  analysed_at           :datetime
+#  analysis_cost_usd     :decimal(12, 8)
+#  attempts              :integer
+#  context_count         :integer
+#  fix_analysis_count    :integer          default(0), not null
+#  fix_approved_at       :datetime
+#  fix_auto              :boolean          default(FALSE), not null
+#  fix_auto_approved     :boolean          default(FALSE), not null
+#  fix_credits_charged   :integer          default(0), not null
+#  fix_queued_at         :datetime
+#  fix_status            :string
+#  handoff_requested     :boolean          default(FALSE), not null
+#  intent                :string
+#  model                 :string
+#  origin                :string           default("conversation"), not null
+#  outcome               :string
+#  question              :text             not null
+#  question_normalized   :text             not null
+#  rag_sources           :jsonb            not null
+#  reason                :string           not null
+#  resolved_at           :datetime
+#  route                 :string
+#  source                :string
+#  status                :string           default("open"), not null
+#  created_at            :datetime         not null
+#  updated_at            :datetime         not null
+#  account_id            :bigint           not null
+#  conversation_id       :bigint
+#  fix_approved_by_id    :bigint
+#  inbox_id              :bigint
+#  resolved_by_id        :bigint
+#  source_message_id     :bigint
 #
 # Indexes
 #

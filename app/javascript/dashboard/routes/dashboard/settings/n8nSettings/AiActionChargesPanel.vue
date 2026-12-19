@@ -8,6 +8,7 @@ import Button from 'dashboard/components-next/button/Button.vue';
 const { t } = useI18n();
 const KEYS = [
   'spoke_describe',
+  'reply_suggestion',
   'gap_suggest',
   'gap_faq_test',
   'gap_draft_test',

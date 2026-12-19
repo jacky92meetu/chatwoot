@@ -49,7 +49,8 @@ module Ai
 
       SECTION_TITLES = { 'intent' => 'Intent (routing)', 'rerank' => 'API reranker', 'chat' => 'Chat (answers)', 'embedding' => 'Embedding & RAG search',
                          'gap' => 'Knowledge gap models', 'deep' => 'Deep research (knowledge gap)',
-                         'vision' => 'Vision (image understanding)', 'media' => 'Media (video & audio understanding)' }.freeze
+                         'vision' => 'Vision (image understanding)', 'media' => 'Media (video & audio understanding)',
+                         'suggest' => 'AI reply suggestion (conversation)' }.freeze
       SECTION_ORDER = %w[provider base_url api_key routing model top_k].freeze
       SHORT_LABELS = { 'provider' => 'Provider', 'base_url' => 'Base URL (custom / OpenAI-compatible)', 'api_key' => 'API key',
                        'routing' => 'Routing', 'model' => 'Model',
@@ -160,6 +161,12 @@ module Ai
           field('spoke_describe_max_per_day', group, 'Spoke "Generate with AI" / day', :int, 0,
                 reader: ->(id) { Ai::SpokeDescribeFeature.max_per_day(id) },
                 writer: ->(id, v) { Ai::SpokeDescribeFeature.update!(id, max_per_day: v) }),
+          field('reply_suggestion_max_per_day', group, 'AI reply suggestions / day', :int, 0,
+                reader: ->(id) { Ai::ReplySuggestionFeature.max_per_day(id) },
+                writer: ->(id, v) { Ai::ReplySuggestionFeature.update!(id, max_per_day: v) }),
+          field('gap_auto_approve_max_per_day', group, 'Knowledge gap auto approvals / day', :int, 0,
+                reader: ->(id) { Ai::GapSettings.for(id)['autoApproveMaxPerDay'].to_i },
+                writer: ->(id, v) { Ai::GapSettings.update!(id, 'autoApproveMaxPerDay' => v) }),
           field('gap_max_analyses_per_day', group, 'Knowledge gap analyses / day', :int, 0,
                 reader: ->(id) { Ai::GapSettings.for(id)['maxAnalysesPerDay'].to_i },
                 writer: ->(id, v) { Ai::GapSettings.update!(id, 'maxAnalysesPerDay' => v) })
@@ -270,6 +277,8 @@ module Ai
                       ->(id) { role_entry(id, 'deep')[:model] }, ->(id, v) { write_role(id, 'deep', 'model' => v) }),
           model_field('model.media.model', 'Media (video/audio) model (blank = default)', false,
                       ->(id) { role_entry(id, 'media')[:model] }, ->(id, v) { write_role(id, 'media', 'model' => v) }),
+          model_field('model.suggest.model', 'Reply suggestion model (blank = chat model)', false,
+                      ->(id) { role_entry(id, 'suggest')[:model] }, ->(id, v) { write_role(id, 'suggest', 'model' => v) }),
           model_field('model.vision.model', 'Vision (image understanding) model (blank = default)', false,
                       ->(id) { role_entry(id, 'vision')[:model] }, ->(id, v) { write_role(id, 'vision', 'model' => v) }),
           field('model.top_k', 'Models', 'RAG top K (0 = leave as is)', :int, 0, unmanaged_blank: true,
@@ -345,7 +354,8 @@ module Ai
                   'draftTestSkipIntent' => 'Draft tests skip intent' }
         ints = { 'maxAnalysesPerQuestion' => ['Max analyses per question (0 = unlimited)', 0],
                  'maxFaqTests' => ['Max FAQ tests', 3], 'maxSpokeTests' => ['Max spoke tests', 5],
-                 'approveChargeCredits' => ['Credits charged on approve (0 = free)', 0] }
+                 'approveChargeCredits' => ['Credits charged on approve (0 = free)', 0],
+                 'autoApproveMinConfidence' => ['Auto approve minimum confidence % (1-100)', 80] }
         bools.map { |key, label| gap_setting(key, group, label, :bool, false) } +
           ints.map { |key, (label, default)| gap_setting(key, group, label, :int, default) }
       end
@@ -360,6 +370,8 @@ module Ai
         group = 'Features'
         [
           hub_toggle('spoke_describe_enabled', group, 'Spoke "Generate with AI" enabled', true, Ai::SpokeDescribeFeature::ENABLED),
+          hub_toggle('reply_suggestion_enabled', group, 'AI reply suggestion enabled', true, Ai::ReplySuggestionFeature::ENABLED),
+          hub_toggle('gap_auto_approve_enabled', group, 'Knowledge gap auto approve enabled', false, Ai::GapFeature::AUTO_APPROVE),
           hub_toggle('gap_fix_enabled', group, 'Knowledge gap fix enabled', true, Ai::GapFeature::FIX),
           hub_toggle('gap_auto_fix_enabled', group, 'Knowledge gap auto fix enabled', true, Ai::GapFeature::AUTO_FIX),
           hub_toggle('pii_guard_enabled', group, 'PII guard enabled', false, Ai::PiiSettings::NAME),

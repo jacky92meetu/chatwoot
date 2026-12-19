@@ -38,6 +38,11 @@ module Ai
       new(account, nil).index_url_source(hub_config)
     end
 
+    # Indexes one knowledge gap answer under its own `<source_key>#page=<id>` key, leaving every other entry untouched.
+    def self.index_entry(account, source, key, text)
+      new(account, nil).index_entry(source, key, text)
+    end
+
     # Removes a file's docs/ledger entries. Used when a file source is deleted
     # or changed to a website/URL source.
     def self.cleanup_file(account_id, source_key)
@@ -121,6 +126,20 @@ module Ai
 
       Rails.logger.info("[Ai::RagFileIndexer] account=#{@account_id} file=#{file.filename} pages=#{records.length} chunks=#{docs.length} key=#{key}")
       true
+    end
+
+    def index_entry(source, key, text)
+      config = source.value.presence || source.default_value
+      record = build_page_records([{ site: key, url: key, selector: config['selector'], text: text }]).first
+      docs = record[:chunks].map { |piece| { page_content: piece, metadata: { 'source' => key, 'site' => key } } }
+      vectors, = embed_vectors(docs)
+      connection.transaction do
+        connection.execute(sanitize("DELETE FROM n8n_docs WHERE account_id = :a AND metadata->>'site' = :site", a: @account_id, site: key))
+        vectors.each { |doc, vector| insert_row(doc, vector, 'n8n_docs') }
+        update_ledger([record], [])
+      end
+      clear_qa_cache
+      docs.any?
     end
 
     def file_pages(raw)

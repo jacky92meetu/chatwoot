@@ -44,10 +44,14 @@
        ['playground_daily', 'Playground runs / day (cap; 0 = max credits ÷ credits / run)'], ['playground_credits', 'Credits charged / playground run'], ['playground_cost', 'Provider cost / playground run (USD)'],
        ['spoke_daily', 'Spoke generate runs / day (cap; 0 = max credits ÷ credits / run)'], ['spoke_credits', 'Credits charged / spoke generate run'], ['spoke_cost', 'Provider cost / spoke generate run (USD)'],
        ['spoke_input_tokens', 'Spoke generate input tokens / run'], ['spoke_output_tokens', 'Spoke generate output tokens / run']
+     ]],
+     ['AI reply suggestion (conversation)', [
+       ['suggest_daily', 'Reply suggestions / day (cap; 0 = max credits ÷ credits / run)'], ['suggest_credits', 'Credits charged / suggestion'], ['suggest_cost', 'Provider cost / suggestion (USD)'],
+       ['suggest_input_tokens', 'Suggestion input tokens / run'], ['suggest_output_tokens', 'Suggestion output tokens / run']
      ]]
    ] %>
-<% model_roles = [['chat', 'Chat model'], ['embedding', 'Embedding model'], ['intent', 'Intent model'], ['gap', 'Knowledge gap model'], ['deep', 'Deep research model (empty = knowledge gap model)'], ['rerank', 'Spoke rerank model'], ['vision', 'Vision (image understanding) model'], ['media', 'Media (video/audio understanding) model']] %>
-<% share_keys = %w[reply_cost rag_cost gap_cost vision_cost playground_cost spoke_cost total] %>
+<% model_roles = [['chat', 'Chat model'], ['embedding', 'Embedding model'], ['intent', 'Intent model'], ['gap', 'Knowledge gap model'], ['deep', 'Deep research model (empty = knowledge gap model)'], ['rerank', 'Spoke rerank model'], ['vision', 'Vision (image understanding) model'], ['media', 'Media (video/audio understanding) model'], ['suggest', 'AI reply suggestion model (empty = chat model)']] %>
+<% share_keys = %w[reply_cost rag_cost gap_cost vision_cost playground_cost spoke_cost suggest_cost total] %>
 <% margin_bases = { 'margin' => 'revenue', 'margin_per_unit' => 'price_per_unit' } %>
 <% days = inputs['days'].to_i %>
 <% runs = @calculator.monthly_runs %>
@@ -65,6 +69,7 @@
      ["RAG re-index cost (#{qty.call('rag_reindexes', 'rag', 'runs')})", 'rag_cost', :money], ["Knowledge gap fix cost (#{qty.call('gap_fixes', 'gap', 'fixes')})", 'gap_cost', :money],
      ["Vision image understanding cost (#{qty.call('rag_reindexes', 'rag', 'runs')})", 'vision_cost', :money],
      ["Playground cost (#{qty.call('playground_daily', 'playground', 'runs')})", 'playground_cost', :money], ["Spoke AI generate cost (#{qty.call('spoke_daily', 'spoke', 'runs')})", 'spoke_cost', :money],
+     ["AI reply suggestion cost (#{qty.call('suggest_daily', 'suggest', 'runs')})", 'suggest_cost', :money],
      ['Total provider cost (fully consumed; % = share of total)', 'total', :money], ['Cost per reply / credit', 'cost_per_unit', :money],
      ['Price per reply / credit (package price ÷ credits)', 'price_per_unit', :money], ['Margin per reply / credit (% = of price)', 'margin_per_unit', :money],
      ['Credits charged: RAG re-index', 'rag_credits', :count], ['Credits charged: gap fixes', 'gap_credits', :count],

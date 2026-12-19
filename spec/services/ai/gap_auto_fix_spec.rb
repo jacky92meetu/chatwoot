@@ -37,4 +37,35 @@ RSpec.describe Ai::GapAutoFix do
 
     expect(described_class.enqueue(record)).to be(false)
   end
+
+  describe 'conversation gaps' do
+    let(:conversation) { create(:conversation, account: account, status: :open) }
+    let(:gap) do
+      N8nAiUnansweredQuery.create!(account: account, conversation_id: conversation.id, question: 'What is RON?',
+                                   question_normalized: 'what is ron?', reason: 'model_no_answer')
+    end
+
+    before do
+      Ai::GapSettings.update!(account.id, 'autoFix' => true)
+      allow(Ai::GapFeature).to receive(:auto_fix_enabled?).and_return(true)
+      allow(Ai::GapFeature).to receive(:fix_enabled?).and_return(true)
+    end
+
+    it 'waits until the conversation is resolved' do
+      expect(described_class.enqueue(gap)).to be(false)
+
+      conversation.update!(status: :resolved)
+      expect { described_class.conversation_resolved(conversation) }.to have_enqueued_job(Ai::GapAnalysisJob).with(gap.id, true)
+    end
+
+    it 'refreshes a ready auto suggestion once the agent replied since' do
+      conversation.update!(status: :resolved)
+      gap.update!(fix_status: 'ready', fix_auto: true, agent_reply_signature: nil)
+      create(:message, account: account, conversation: conversation, inbox: conversation.inbox, message_type: :outgoing,
+                       sender: create(:user, account: account), content: 'RON is fuel.')
+      gap.update!(source_message_id: 0)
+
+      expect { described_class.conversation_resolved(conversation) }.to have_enqueued_job(Ai::GapAnalysisJob).with(gap.id, true)
+    end
+  end
 end

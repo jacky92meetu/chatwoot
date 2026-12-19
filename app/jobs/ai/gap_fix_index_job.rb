@@ -19,10 +19,13 @@ class Ai::GapFixIndexJob < ApplicationJob
   private
 
   def index_faq_source(query)
-    source = N8nRagSource.find_by(account_id: query.account_id, name: Ai::GapFaqWriter::SOURCE_NAME)
+    entry = N8nAiGapFaqEntry.find_by(id: query.ai_analysis.to_h['approved_entry_id'])
+    raise 'The FAQ entry was not found' unless entry
+
+    source = N8nRagSource.find_by(account_id: query.account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
     raise 'The FAQ source was not found' unless source
 
-    Ai::RagIndexer.index_file(query.account, source, force: true)
+    Ai::RagIndexer.index_entry(query.account, source, Ai::GapFaqWriter.entry_key(source, entry), entry.indexed_text)
   end
 
   # FAQ fixes are verified by retrieval alone (one embedding, no chat LLM call) unless the full replay is enabled in the gap settings.
@@ -35,12 +38,12 @@ class Ai::GapFixIndexJob < ApplicationJob
   def verify_retrieval(query)
     cfg = Ai::HubConfig.load(query.account_id)
     rag = cfg[:n8n_rag] || {}
-    source = N8nRagSource.find_by(account_id: query.account_id, name: Ai::GapFaqWriter::SOURCE_NAME)
+    source = N8nRagSource.find_by(account_id: query.account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
     key = (source.value.presence || source.default_value).to_h['source_key'].to_s
     client = Ai::LlmClients.for(cfg, 'embedding', account_id: query.account_id)
     vector = Ai::EmbeddingNormalizer.normalize(client.embeddings(rag['embeddingModel'], query.question).dig('data', 0, 'embedding'))
     sources = top_sites(rag, query.account_id, vector)
-    { 'passed' => key.present? && sources.include?(key), 'source' => 'retrieval', 'mode' => 'retrieval', 'top_sources' => sources.first(4) }
+    { 'passed' => key.present? && sources.any? { |site| site.start_with?(key) }, 'source' => 'retrieval', 'mode' => 'retrieval', 'top_sources' => sources.first(4) }
   end
 
   def top_sites(rag, account_id, vector)

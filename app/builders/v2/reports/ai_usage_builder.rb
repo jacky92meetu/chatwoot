@@ -57,6 +57,7 @@ class V2::Reports::AiUsageBuilder
       range_credits_used: range_credits_used,
       action_credits_used: series.sum { |row| row[:action_credits_used].to_i },
       spoke_describe_credits_used: series.sum { |row| row[:spoke_describe_credits_used].to_i },
+      reply_suggestion_credits_used: series.sum { |row| row[:reply_suggestion_credits_used].to_i },
       gap_suggest_credits_used: series.sum { |row| row[:gap_suggest_credits_used].to_i },
       gap_test_credits_used: series.sum { |row| row[:gap_test_credits_used].to_i },
       playground_credits_used: series.sum { |row| row[:playground_credits_used].to_i },
@@ -65,7 +66,8 @@ class V2::Reports::AiUsageBuilder
       gap_suggest_count: gap_analysis_count,
       gap_test_count: action_counts['gap_faq_test'].to_i + action_counts['gap_draft_test'].to_i,
       playground_runs: playground_runs,
-      spoke_runs: spoke_runs
+      spoke_runs: spoke_runs,
+      reply_suggestion_runs: reply_suggestion_runs
     }
   end
 
@@ -135,6 +137,10 @@ class V2::Reports::AiUsageBuilder
     N8nAiPlaygroundRun.where(account_id: account.id, created_at: since_time...until_time).count
   end
 
+  def reply_suggestion_runs
+    N8nAiLlmUsage.where(account_id: account.id, source: 'reply_suggestion', kind: 'chat', created_at: since_time...until_time).count
+  end
+
   def spoke_runs
     N8nAiLlmUsage.where(account_id: account.id, source: 'spoke_describe', created_at: since_time...until_time).count
   end
@@ -156,6 +162,7 @@ class V2::Reports::AiUsageBuilder
           gap_approve_credits_used: actions['gap_approve'].to_i,
           action_credits_used: actions.except('gap_approve').values.sum(&:to_i),
           spoke_describe_credits_used: actions['spoke_describe'].to_i,
+          reply_suggestion_credits_used: actions['reply_suggestion'].to_i,
           gap_suggest_credits_used: actions['gap_suggest'].to_i,
           gap_test_credits_used: actions['gap_faq_test'].to_i + actions['gap_draft_test'].to_i,
           playground_credits_used: actions['playground'].to_i,

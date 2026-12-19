@@ -1,7 +1,7 @@
 # Compact AI usage / credit breakdown for admin settings panels.
 # Uses the current quota period (cycle accounts) or the current calendar month (credit accounts).
 class Ai::UsageSummary
-  ACTION_KEYS = %w[spoke_describe gap_suggest gap_approve gap_faq_test gap_draft_test playground].freeze
+  ACTION_KEYS = %w[spoke_describe reply_suggestion gap_suggest gap_approve gap_faq_test gap_draft_test playground].freeze
 
   def self.for(account_id, include_cost: false)
     new(account_id, include_cost: include_cost).payload
@@ -26,6 +26,7 @@ class Ai::UsageSummary
       action_credits: action_credits,
       charges: Ai::ActionCharges.charges_for(@account_id),
       playground_daily: Ai::PlaygroundLimit.status(@account_id),
+      reply_suggestion_daily: Ai::ReplySuggestionFeature.status(@account_id),
       action_counts: action_counts,
       action_credits_total: action_credits.values.sum,
       gap_fix_credits: gap_fix_credits,
@@ -58,6 +59,7 @@ class Ai::UsageSummary
       gap_tests: feature_row(gap_test_count, gap_test_credits, cost: gap_test_cost),
       playground: feature_row(playground_runs, action_credits['playground'].to_i, cost: playground_cost),
       spoke_describe: feature_row(spoke_run_count, action_credits['spoke_describe'].to_i, cost: spoke_cost),
+      reply_suggestion: feature_row(suggest_run_count, action_credits['reply_suggestion'].to_i, cost: suggest_cost),
       vision: feature_row(vision_count, 0, cost: vision_cost)
     }
   end
@@ -176,7 +178,9 @@ class Ai::UsageSummary
       playground: playground_cost,
       playground_runs: playground_runs,
       spoke_describe: spoke_cost,
-      spoke_runs: spoke_run_count
+      spoke_runs: spoke_run_count,
+      reply_suggestion: suggest_cost,
+      reply_suggestion_runs: suggest_run_count
     }
   end
 
@@ -186,7 +190,7 @@ class Ai::UsageSummary
 
   def reply_cost
     llm_scope.where("COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision')")
-             .where("COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'gap_faq_test', 'gap_draft_test')")
+             .where("COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'reply_suggestion', 'gap_faq_test', 'gap_draft_test')")
              .sum(:cost_usd).to_f
   end
 
@@ -218,6 +222,14 @@ class Ai::UsageSummary
 
   def spoke_cost
     llm_scope.where(source: 'spoke_describe').sum(:cost_usd).to_f
+  end
+
+  def suggest_cost
+    llm_scope.where(source: 'reply_suggestion').sum(:cost_usd).to_f
+  end
+
+  def suggest_run_count
+    llm_scope.where(source: 'reply_suggestion', kind: 'chat').count
   end
 
   def spoke_run_count

@@ -146,6 +146,20 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
+  def reply_suggestion
+    account_id = Account.find(params[:id]).id
+    render json: Ai::ReplySuggestionFeature.payload(account_id).merge(usage: Ai::UsageSummary.for(account_id, include_cost: true))
+  end
+
+  def update_reply_suggestion
+    account_id = Account.find(params[:id]).id
+    payload = Ai::ReplySuggestionFeature.update!(account_id, enabled: params[:reply_suggestion_enabled],
+                                                             max_per_day: params[:reply_suggestion_max_per_day])
+    render json: payload.merge(usage: Ai::UsageSummary.for(account_id, include_cost: true))
+  rescue Ai::ReplySuggestionFeature::InvalidError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  end
+
   def spoke_limits
     render json: Ai::SpokeLimits.for(Account.find(params[:id]).id)
   end
@@ -262,6 +276,7 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     payload = Ai::GapFeature.update!(account_id,
                                      fix_enabled: params[:gap_fix_enabled],
                                      auto_fix_enabled: params[:gap_auto_fix_enabled],
+                                     auto_approve_enabled: params[:gap_auto_approve_enabled],
                                      approve_charge_credits: params[:approve_charge_credits],
                                      settings: params.fetch(:settings, {}).permit(*Ai::GapFeature::ADMIN_SETTING_KEYS))
     render json: payload.merge(usage: Ai::UsageSummary.for(account_id, include_cost: true))

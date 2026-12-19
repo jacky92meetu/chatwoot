@@ -205,6 +205,14 @@ const breakdownRows = computed(() => {
       }),
       credits: credits(data.spoke_describe_credits_used),
     },
+    {
+      key: 'reply_suggestion',
+      label: t('AI_USAGE_REPORTS.BREAKDOWN.FEATURES.REPLY_SUGGESTION'),
+      usage: t('AI_USAGE_REPORTS.BREAKDOWN.METRICS.RUNS', {
+        count: formatNumber(data.reply_suggestion_runs),
+      }),
+      credits: credits(data.reply_suggestion_credits_used),
+    },
   ];
 });
 
@@ -229,6 +237,7 @@ const chartData = computed(() => {
     ['gap_test_credits_used', 'GAP_TESTS', 'ruby'],
     ['playground_credits_used', 'PLAYGROUND', 'slate'],
     ['spoke_describe_credits_used', 'SPOKE_DESCRIBE', 'gray'],
+    ['reply_suggestion_credits_used', 'REPLY_SUGGESTION', 'blue'],
   ];
   creditSeries.forEach(([id, feature, color]) => {
     chartSeries.push({

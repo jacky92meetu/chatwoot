@@ -12,11 +12,15 @@ import RequestContactInfoButton from '../RequestContactInfoButton.vue';
 import { INBOX_TYPES } from 'dashboard/helper/inbox';
 import { mapGetters } from 'vuex';
 import NextButton from 'dashboard/components-next/button/Button.vue';
+import AiReplySuggestionButton from './AiReplySuggestionButton.vue';
+import AiGapFixButton from './AiGapFixButton.vue';
 
 export default {
   name: 'ReplyBottomPanel',
   components: {
     NextButton,
+    AiReplySuggestionButton,
+    AiGapFixButton,
     FileUpload,
     VideoCallButton,
     RequestContactInfoButton,
@@ -137,6 +141,7 @@ export default {
     'selectWhatsappTemplate',
     'selectContentTemplate',
     'toggleQuotedReply',
+    'useAiSuggestion',
     'requestContactInfoTemplate',
   ],
   setup(props) {
@@ -345,6 +350,15 @@ export default {
         faded
         sm
         @click="toggleMessageSignature"
+      />
+      <AiReplySuggestionButton
+        v-if="showMessageSignatureButton && conversationId"
+        :conversation-id="conversationId"
+        @use="text => $emit('useAiSuggestion', text)"
+      />
+      <AiGapFixButton
+        v-if="showMessageSignatureButton && conversationId"
+        :conversation-id="conversationId"
       />
       <NextButton
         v-if="showQuotedReplyToggle"

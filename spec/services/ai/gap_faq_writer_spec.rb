@@ -12,18 +12,19 @@ RSpec.describe Ai::GapFaqWriter do
   end
 
   def source
-    N8nRagSource.find_by(account_id: account.id, name: described_class::SOURCE_NAME)
+    N8nRagSource.find_by(account_id: account.id, name: described_class::ENTRY_SOURCE_NAME)
   end
 
   it 'saves the approved answer as a file source so website re-indexes keep it, and queues indexing' do
     expect { described_class.new(record, user: user).call }.to have_enqueued_job(Ai::GapFixIndexJob).with(record.id)
 
     expect(source.value['source_type']).to eq('file')
-    expect(source.rag_file.content).to include("## What is RON?\nRON is our loyalty currency.")
+    expect(N8nAiGapFaqEntry.find_by(query_id: record.id)).to have_attributes(question: 'What is RON?', answer: 'RON is our loyalty currency.',
+                                                                              origin: 'ai', auto_approved: false)
     expect(record.reload).to have_attributes(fix_status: 'approved', fix_credits_charged: 0, fix_approved_by_id: user.id)
   end
 
-  it 'appends to the existing FAQ source instead of creating another' do
+  it 'stores each approval as its own entry in the one FAQ source' do
     described_class.new(record, user: user).call
     second = N8nAiUnansweredQuery.create!(account: account, question: 'Q2', question_normalized: 'q2', reason: 'no_context',
                                           fix_status: 'ready')
@@ -31,7 +32,7 @@ RSpec.describe Ai::GapFaqWriter do
     described_class.new(second, user: user, question: 'Q2?', answer: 'A2').call
 
     expect(N8nRagSource.where(account_id: account.id).count).to eq(1)
-    expect(source.rag_file.content).to include('## What is RON?', '## Q2?')
+    expect(N8nAiGapFaqEntry.where(account_id: account.id).pluck(:question)).to contain_exactly('What is RON?', 'Q2?')
   end
 
   it 'uses the edited answer and rejects an empty one' do
@@ -39,7 +40,24 @@ RSpec.describe Ai::GapFaqWriter do
 
     expect { described_class.new(record, user: user, answer: '').call }.to raise_error(described_class::Error, /answer is empty/)
     expect { described_class.new(record, user: user, answer: 'Edited').call }.not_to raise_error
-    expect(source.rag_file.content).to include('Edited')
+    expect(N8nAiGapFaqEntry.find_by(query_id: record.id).answer).to eq('Edited')
+  end
+
+  it 'rejects a second answer for the same question' do
+    described_class.new(record, user: user).call
+    again = N8nAiUnansweredQuery.create!(account: account, question: 'what is ron?', question_normalized: 'what is ron?',
+                                         reason: 'no_context', fix_status: 'ready')
+
+    expect { described_class.new(again, user: user, answer: 'Other').call }.to raise_error(described_class::Error, /already exists/)
+  end
+
+  it 'flags auto approvals and agent-learned entries' do
+    record.update!(ai_analysis: record.ai_analysis.merge('agent_evidence' => true))
+
+    described_class.new(record, user: nil, auto: true).call
+
+    expect(N8nAiGapFaqEntry.find_by(query_id: record.id)).to have_attributes(origin: 'agent', auto_approved: true)
+    expect(record.reload.fix_auto_approved).to be(true)
   end
 
   it 'only approves ready fixes' do
@@ -66,7 +84,7 @@ RSpec.describe Ai::GapFaqWriter do
       described_class.new(gap, user: user, question: 'Q3?', answer: 'A3', manual: true).call
 
       expect(gap.reload).to have_attributes(fix_status: 'approved', fix_credits_charged: 0)
-      expect(source.rag_file.content).to include("## Q3?\nA3")
+      expect(N8nAiGapFaqEntry.find_by(query_id: gap.id)).to have_attributes(answer: 'A3', origin: 'manual')
     end
 
     it 'refuses gaps that are queued or already approved' do

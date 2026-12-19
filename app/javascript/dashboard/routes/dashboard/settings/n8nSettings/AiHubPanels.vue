@@ -12,6 +12,7 @@ import SpokeAllowedHostsPanel from './SpokeAllowedHostsPanel.vue';
 import HumanTakeoverPanel from './HumanTakeoverPanel.vue';
 import PlaygroundLimitPanel from './PlaygroundLimitPanel.vue';
 import GapFeaturePanel from './GapFeaturePanel.vue';
+import ReplySuggestionPanel from './ReplySuggestionPanel.vue';
 import AiOnlyModePanel from './AiOnlyModePanel.vue';
 import OpenRouterKeyPanel from './OpenRouterKeyPanel.vue';
 import PiiSettingsPanel from './PiiSettingsPanel.vue';
@@ -39,6 +40,7 @@ import AiUsagePanel from './AiUsagePanel.vue';
     <SpokeAllowedHostsPanel />
     <HumanTakeoverPanel />
     <PlaygroundLimitPanel />
+    <ReplySuggestionPanel />
     <GapFeaturePanel />
     <AiOnlyModePanel />
     <AiActionChargesPanel />

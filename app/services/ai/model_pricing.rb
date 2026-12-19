@@ -7,7 +7,7 @@ module Ai
     ENDPOINTS = %w[https://openrouter.ai/api/v1/models https://openrouter.ai/api/v1/embeddings/models
                    https://openrouter.ai/api/v1/rerank/models].freeze
     ROUTING_SUFFIXES = %w[flex nitro floor].freeze
-    ROLES = %w[chat embedding intent gap deep rerank vision media].freeze
+    ROLES = %w[chat embedding intent gap deep rerank vision media suggest].freeze
 
     class << self
       # { 'vendor/model' => { 'input' => per 1M, 'output' => per 1M } }; {} when the catalog is unreachable.
@@ -36,7 +36,7 @@ module Ai
         engine = N8nHubConfig.where(config_type: 'rag_engine', is_active: true).order(:account_id).first
         engine_default = engine&.default_value.to_h
         case role.to_s
-        when 'chat', 'gap', 'deep' then engine_default['chatModel'].to_s
+        when 'chat', 'gap', 'deep', 'suggest' then engine_default['chatModel'].to_s
         when 'embedding' then engine_default['embeddingModel'].to_s
         when 'rerank' then Ai::SpokeRouting::DEFAULT_RERANK_MODEL
         when 'vision' then Ai::RagImageSettings::DEFAULT_MODEL
@@ -52,6 +52,7 @@ module Ai
           typed = models[role].to_s.strip
           # The deep research model falls back to the knowledge gap model before the system default.
           typed = models['gap'].to_s.strip if role == 'deep' && typed.empty?
+          typed = models['chat'].to_s.strip if role == 'suggest' && typed.empty?
           model = typed.presence || default_model(role)
           { model: model, source: typed.present? ? :set : :default, price: price(model) }
         end

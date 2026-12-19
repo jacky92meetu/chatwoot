@@ -300,6 +300,24 @@
       "WHATSAPP_TEMPLATES": "Whatsapp Templates"
     },
     "REPLYBOX": {
+      "AI_SUGGESTION": {
+        "TOOLTIP": "Suggest a reply with AI (click again to regenerate)",
+        "LIMIT_REACHED": "Daily AI reply suggestion limit reached",
+        "GENERATING": "Drafting a reply...",
+        "USE": "Use",
+        "REGENERATE": "Regenerate",
+        "REMAINING": "{remaining} of {limit} left today.",
+        "CREDITS": "{count} credits per suggestion.",
+        "ERROR": "Could not generate a suggestion."
+      },
+      "AI_GAP_FIX": {
+        "TOOLTIP": "AI learned an answer from this conversation",
+        "HELP": "The AI could not answer these questions. Review the suggested answers and approve them to teach the AI.",
+        "FROM_AGENT": "Learned from the agent replies in this conversation.",
+        "APPROVE": "Approve answer",
+        "APPROVED": "Answer approved. The AI will use it from now on.",
+        "ERROR": "Could not approve the answer."
+      },
       "REPLY": "Reply",
       "PRIVATE_NOTE": "Private Note",
       "SEND": "Send",

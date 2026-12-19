@@ -5,7 +5,7 @@ module Ai
     class Error < StandardError; end
 
     APPROVED_KEYS = %w[approved_question approved_answer approved_url approved_source_id approved_source_created
-                       approved_spoke approved_keywords approved_keyword approved_rule verification].freeze
+                       approved_spoke approved_keywords approved_keyword approved_rule approved_entry_id verification].freeze
 
     def initialize(query)
       @query = query
@@ -33,6 +33,8 @@ module Ai
         remove_keyword
       elsif @analysis['approved_url'].present?
         remove_url_source
+      elsif @analysis['approved_entry_id'].present?
+        remove_entry
       elsif @analysis['approved_answer'].present?
         remove_faq_entry
       end
@@ -63,6 +65,16 @@ module Ai
 
       url = @analysis['approved_url'].to_s.chomp('/')
       scope.where('name LIKE ?', 'Gap fix: %').select { |row| (row.value.presence || row.default_value).to_h['url'].to_s.chomp('/') == url }
+    end
+
+    def remove_entry
+      entry = N8nAiGapFaqEntry.find_by(id: @analysis['approved_entry_id'], account_id: @account_id)
+      source = N8nRagSource.find_by(account_id: @account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
+      return unless entry
+
+      key = Ai::GapFaqWriter.entry_key(source, entry) if source
+      entry.destroy!
+      Ai::RagIndexer.cleanup_file(@account_id, key)
     end
 
     def remove_faq_entry

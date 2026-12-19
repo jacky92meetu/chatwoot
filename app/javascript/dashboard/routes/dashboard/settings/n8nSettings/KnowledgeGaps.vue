@@ -33,6 +33,7 @@ import {
 import {
   n8nAiIntentRulesAPI,
   n8nAiUnansweredQueriesAPI,
+  n8nReplySuggestionAccountAPI,
 } from 'dashboard/api/n8nSettings';
 import SettingsLayout from '../SettingsLayout.vue';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
@@ -67,7 +68,12 @@ const changePage = value => {
 const recordToDelete = ref(null);
 const showDeleteConfirmation = ref(false);
 const gapSettings = ref({});
-const feature = ref({ gap_fix_enabled: true, gap_auto_fix_enabled: true });
+const feature = ref({
+  gap_fix_enabled: true,
+  gap_auto_fix_enabled: true,
+  gap_auto_approve_enabled: false,
+});
+const replySuggestion = ref({ reply_suggestion_enabled: false });
 const isSavingSettings = ref(false);
 const reviewRecord = ref(null);
 const isManualReview = ref(false);
@@ -448,6 +454,29 @@ const saveSettings = async changes => {
 };
 
 const toggleAutoFix = event => saveSettings({ autoFix: event.target.checked });
+const toggleAutoApprove = event =>
+  saveSettings({ autoApprove: event.target.checked });
+
+const loadReplySuggestion = async () => {
+  try {
+    const { data } = await n8nReplySuggestionAccountAPI.getSettings();
+    replySuggestion.value = data;
+  } catch {
+    replySuggestion.value = { reply_suggestion_enabled: false };
+  }
+};
+
+const toggleReplySuggestion = async event => {
+  try {
+    const { data } = await n8nReplySuggestionAccountAPI.updateSettings({
+      reply_suggestion_account_enabled: event.target.checked,
+    });
+    replySuggestion.value = data;
+    useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SETTINGS_SAVED'));
+  } catch (error) {
+    useAlert(apiError(error));
+  }
+};
 
 const liveRecord = computed(
   () =>
@@ -847,7 +876,7 @@ const verdictLabel = verdict => {
 };
 
 onMounted(async () => {
-  await Promise.all([refresh(), loadSettings()]);
+  await Promise.all([refresh(), loadSettings(), loadReplySuggestion()]);
 });
 let hasActivatedOnce = false;
 // The settings wrapper keeps pages alive, so reloading on re-entry avoids a stale list.
@@ -1016,6 +1045,36 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
               @change="toggleAutoFix"
             />
             {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.AUTO_FIX') }}
+          </label>
+          <label
+            v-if="
+              feature.gap_fix_enabled &&
+              feature.gap_auto_fix_enabled &&
+              feature.gap_auto_approve_enabled &&
+              gapSettings.autoFix
+            "
+            class="flex items-center gap-2 text-xs text-n-slate-11 cursor-pointer"
+          >
+            <input
+              type="checkbox"
+              class="!mb-0"
+              :checked="!!gapSettings.autoApprove"
+              :disabled="isSavingSettings"
+              @change="toggleAutoApprove"
+            />
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.AUTO_APPROVE') }}
+          </label>
+          <label
+            v-if="replySuggestion.reply_suggestion_enabled"
+            class="flex items-center gap-2 text-xs text-n-slate-11 cursor-pointer"
+          >
+            <input
+              type="checkbox"
+              class="!mb-0"
+              :checked="!!replySuggestion.reply_suggestion_account_enabled"
+              @change="toggleReplySuggestion"
+            />
+            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REPLY_SUGGESTION') }}
           </label>
           <label class="flex items-center gap-2 text-xs text-n-slate-11">
             {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.STATUS_FILTER') }}

@@ -6,6 +6,8 @@ module Ai
       'rag_tokens_per_credit' => 'rag_reindex_tokens_per_credit',
       'playground_daily' => 'playground_max_per_day',
       'spoke_daily' => 'spoke_describe_max_per_day',
+      'suggest_daily' => 'reply_suggestion_max_per_day',
+      'suggest_credits' => 'action_charge.reply_suggestion',
       'playground_credits' => 'action_charge.playground',
       'spoke_credits' => 'action_charge.spoke_describe',
       'gap_suggest_credits' => 'action_charge.gap_suggest',
@@ -23,7 +25,8 @@ module Ai
       'gap_model' => 'model.gap.model',
       'deep_model' => 'model.deep.model',
       'vision_model' => 'model.vision.model',
-      'media_model' => 'model.media.model'
+      'media_model' => 'model.media.model',
+      'suggest_model' => 'model.suggest.model'
     }.freeze
     class << self
       # Package settings the calculator already edits through its own inputs (hidden from the Package settings section).

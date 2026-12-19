@@ -3,10 +3,10 @@
 # can read or change it; API keys are write-only and never returned.
 class Ai::ModelProviders
   NAME = 'modelProviders'.freeze
-  ROLES = %w[intent chat embedding gap deep rerank vision media].freeze
+  ROLES = %w[intent chat embedding gap deep rerank vision media suggest].freeze
   PROVIDERS = %w[openrouter openai custom].freeze
   ROUTING = %w[default floor flex nitro].freeze
-  MODEL_OVERRIDE_ROLES = %w[intent rerank vision deep media].freeze
+  MODEL_OVERRIDE_ROLES = %w[intent rerank vision deep media suggest].freeze
   MAX_TOP_K = 50
 
   class InvalidError < StandardError; end
@@ -60,7 +60,7 @@ class Ai::ModelProviders
     def default_model(account_id, role, rag)
       case role
       when 'intent' then intent_default_model(account_id)
-      when 'gap' then rag['chatModel'].to_s
+      when 'gap', 'suggest' then rag['chatModel'].to_s
       when 'deep' then Ai::GapSettings.for(account_id)['model'].presence || rag['chatModel'].to_s
       when 'rerank' then Ai::SpokeRouting::DEFAULT_RERANK_MODEL
       when 'vision' then Ai::RagImageSettings::DEFAULT_MODEL

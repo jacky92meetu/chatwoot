@@ -21,6 +21,7 @@ import {
   n8nRagMediaSettingsAPI,
   n8nReindexScheduleAPI,
   n8nSpokeDescribeAPI,
+  n8nReplySuggestionAPI,
   n8nPlaygroundLimitAPI,
   n8nAssistantSettingsAPI,
   n8nMessageSettingsAPI,
@@ -59,6 +60,7 @@ n8nRagUploadSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nRagMediaSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nReindexScheduleAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nSpokeDescribeAPI.setSuperAdminAccount(props.componentData.accountId);
+n8nReplySuggestionAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nPlaygroundLimitAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nAssistantSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 n8nMessageSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
@@ -92,6 +94,7 @@ onBeforeUnmount(() => {
   n8nRagMediaSettingsAPI.setSuperAdminAccount(null);
   n8nReindexScheduleAPI.setSuperAdminAccount(null);
   n8nSpokeDescribeAPI.setSuperAdminAccount(null);
+  n8nReplySuggestionAPI.setSuperAdminAccount(null);
   n8nPlaygroundLimitAPI.setSuperAdminAccount(null);
   n8nAssistantSettingsAPI.setSuperAdminAccount(null);
   n8nMessageSettingsAPI.setSuperAdminAccount(null);

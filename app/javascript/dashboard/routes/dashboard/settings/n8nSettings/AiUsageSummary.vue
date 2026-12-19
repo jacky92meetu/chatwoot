@@ -19,6 +19,7 @@ const GLOBAL_FEATURES = [
   'gap_tests',
   'playground',
   'spoke_describe',
+  'reply_suggestion',
   'vision',
 ];
 const GAP_FEATURES = ['gap_analysis', 'gap_approve', 'gap_tests'];
@@ -40,6 +41,7 @@ const usageLabel = (key, data) => {
       gap_tests: 'tests',
       playground: 'runs',
       spoke_describe: 'runs',
+      reply_suggestion: 'runs',
       vision: 'calls',
     }[key] || 'runs';
   return t(`N8N_SETTINGS.AI_USAGE.METRICS.${metricKey}`, {

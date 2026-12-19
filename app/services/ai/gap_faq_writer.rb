@@ -10,13 +10,18 @@ module Ai
     class Error < StandardError; end
 
     SOURCE_NAME = 'Approved Knowledge Gap FAQ'.freeze
-    FILENAME = 'knowledge-gap-faq.md'.freeze
+    ENTRY_SOURCE_NAME = 'Knowledge Gap Answers'.freeze
     QUESTION_MAX = 500
     ANSWER_MAX = 4000
     URL_MAX = 2000
 
-    def initialize(query, user:, question: nil, answer: nil, manual: false, url: nil)
+    def self.entry_key(source, entry)
+      "#{source.config['source_key']}#page=#{entry.id}"
+    end
+
+    def initialize(query, user:, question: nil, answer: nil, manual: false, url: nil, auto: false)
       @manual = manual
+      @auto = auto
       @url = url.to_s.strip
       @query = query
       @user = user
@@ -67,10 +72,11 @@ module Ai
     def persist!
       ActiveRecord::Base.transaction do
         @source_created = false
-        @source = @url.present? ? url_source : append_entry!(faq_source)
+        @source = @url.present? ? url_source : faq_source
         approved = { 'approved_question' => @question, 'approved_answer' => @answer }
+        approved['approved_entry_id'] = create_entry!.id if @url.blank?
         approved.merge!('approved_url' => @url, 'approved_source_id' => @source.id, 'approved_source_created' => @source_created) if @url.present?
-        @query.update!(fix_status: 'approved', fix_approved_at: Time.current, fix_approved_by_id: @user&.id,
+        @query.update!(fix_status: 'approved', fix_approved_at: Time.current, fix_approved_by_id: @user&.id, fix_auto_approved: @auto,
                        ai_analysis: @query.ai_analysis.to_h.merge(approved))
       end
     end
@@ -110,28 +116,34 @@ module Ai
     end
 
     def faq_source
-      source = N8nRagSource.find_by(account_id: @account_id, name: SOURCE_NAME)
+      source = N8nRagSource.find_by(account_id: @account_id, name: ENTRY_SOURCE_NAME)
       return source if source
 
       N8n::Limits.check!(@account_id, 'rag_sources')
       config = { 'type' => 'rag_site', 'source_type' => 'file', 'enabled' => true, 'exclude' => [], 'selector' => '',
                  'source_key' => "file://#{SecureRandom.uuid}" }
-      N8nRagSource.create!(account_id: @account_id, name: SOURCE_NAME, default_value: config,
+      N8nRagSource.create!(account_id: @account_id, name: ENTRY_SOURCE_NAME, default_value: config,
                            value: config, is_active: true)
     rescue N8n::Limits::LimitError => e
       raise Error, e.message
     end
 
-    def append_entry!(source)
-      file = source.rag_file || source.build_rag_file
-      entry = "## #{@question}\n#{@answer}"
-      content = [file.content.presence, entry].compact.join("\n\n")
-      file.assign_attributes(account_id: @account_id, filename: FILENAME, content_type: 'text/markdown',
-                             content: content, byte_size: content.bytesize)
-      file.save!
-      source
+    # Every approval is its own record, so many (auto) fixes never pile up in one shared file.
+    def create_entry!
+      normalized = N8nAiUnansweredQuery.normalize(@question).first(500)
+      taken = N8nAiGapFaqEntry.exists?(account_id: @account_id, question_normalized: normalized)
+      raise Error, 'A saved answer for this question already exists.' if taken
+
+      N8nAiGapFaqEntry.create!(account_id: @account_id, query_id: @query.id, conversation_id: @query.conversation_id,
+                               created_by_id: @user&.id, question: @question, answer: @answer, auto_approved: @auto, origin: entry_origin)
     rescue ActiveRecord::RecordInvalid => e
       raise Error, e.record.errors.full_messages.to_sentence
+    end
+
+    def entry_origin
+      return 'manual' if @manual
+
+      @query.ai_analysis.to_h['agent_evidence'] ? 'agent' : 'ai'
     end
   end
 end

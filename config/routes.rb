@@ -178,6 +178,10 @@ Rails.application.routes.draw do
               resource :participants, only: [:show, :create, :update, :destroy]
               resource :direct_uploads, only: [:create]
               resource :draft_messages, only: [:show, :update, :destroy]
+              resource :ai_reply_suggestion, only: [:show, :create]
+              resources :ai_gap_fixes, only: [:index] do
+                post :approve, on: :member
+              end
             end
             member do
               post :mute
@@ -358,6 +362,7 @@ Rails.application.routes.draw do
             member { post :sync }
           end
           resource :n8n_ai_playground, only: [:create], controller: 'n8n_ai_playground'
+          resource :n8n_ai_reply_suggestion, only: [:show, :update], controller: 'n8n_ai_reply_suggestion'
           resource :n8n_ai_privacy, only: [:show, :update], controller: 'n8n_ai_privacy'
           resource :n8n_ai_assistant, only: [:show, :update], controller: 'n8n_ai_assistant'
           resource :n8n_ai_handoff, path: 'ai_handoff', only: [:show, :update], controller: 'n8n_ai_handoff'
@@ -892,6 +897,8 @@ Rails.application.routes.draw do
         patch :ai_handoff, on: :member, action: :update_ai_handoff
         get :spoke_describe, on: :member
         patch :spoke_describe, on: :member, action: :update_spoke_describe
+        get :reply_suggestion, on: :member
+        patch :reply_suggestion, on: :member, action: :update_reply_suggestion
         get :gap_feature, on: :member
         patch :gap_feature, on: :member, action: :update_gap_feature
         get :ai_action_charges, on: :member

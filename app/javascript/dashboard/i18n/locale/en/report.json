@@ -722,7 +722,8 @@
         "GAP_SUGGEST": "Knowledge gap suggest",
         "GAP_TESTS": "Knowledge gap tests",
         "PLAYGROUND": "AI Playground",
-        "SPOKE_DESCRIBE": "AI Spoke/APIs Generate"
+        "SPOKE_DESCRIBE": "AI Spoke/APIs Generate",
+        "REPLY_SUGGESTION": "AI reply suggestion"
       },
       "METRICS": {
         "RESPONSES": "{count} responses",

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_31_001200) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_31_001300) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -1342,6 +1342,22 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001200) do
     t.index ["account_id", "created_at"], name: "index_n8n_ai_gap_analysis_runs_on_account_created"
   end
 
+  create_table "n8n_ai_gap_faq_entries", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "query_id"
+    t.bigint "conversation_id"
+    t.bigint "created_by_id"
+    t.text "question", null: false
+    t.text "answer", null: false
+    t.string "question_normalized", null: false
+    t.string "origin", default: "ai", null: false
+    t.boolean "auto_approved", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "question_normalized"], name: "index_n8n_ai_gap_faq_entries_on_account_question"
+    t.index ["query_id"], name: "index_n8n_ai_gap_faq_entries_on_query_id"
+  end
+
   create_table "n8n_ai_intent_rules", force: :cascade do |t|
     t.bigint "account_id", null: false
     t.string "name", limit: 100, null: false
@@ -1445,6 +1461,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001200) do
     t.integer "fix_credits_charged", default: 0, null: false
     t.string "origin", default: "conversation", null: false
     t.integer "fix_analysis_count", default: 0, null: false
+    t.boolean "fix_auto_approved", default: false, null: false
+    t.string "agent_reply_signature"
     t.index ["account_id", "created_at"], name: "index_n8n_ai_unanswered_on_account_created"
     t.index ["account_id", "fix_status"], name: "index_n8n_ai_unanswered_on_account_fix_status"
     t.index ["account_id", "origin"], name: "index_n8n_ai_unanswered_on_account_origin"
@@ -2128,6 +2146,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001200) do
   add_foreign_key "n8n_ai_credit_accounts", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_credit_lots", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_credit_transactions", "accounts", on_delete: :cascade
+  add_foreign_key "n8n_ai_gap_faq_entries", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_intent_rules", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_package_renewals", "accounts", on_delete: :cascade
   add_foreign_key "n8n_ai_unanswered_queries", "accounts", on_delete: :cascade

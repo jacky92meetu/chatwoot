@@ -6,11 +6,12 @@
 class Ai::GapFeature
   FIX = 'gapFixEnabled'.freeze
   AUTO_FIX = 'gapAutoFixEnabled'.freeze
+  AUTO_APPROVE = 'gapAutoApproveEnabled'.freeze
   # deepModel is intentionally absent: the deep research model is managed by the
   # deep role in Ai::ModelProviders. GapSettings keeps it only as a legacy fallback.
   ADMIN_SETTING_KEYS = %w[
     model fullVerify deepResearch maxAnalysesPerDay maxAnalysesPerQuestion
-    maxFaqTests maxSpokeTests draftTestSkipIntent
+    maxFaqTests maxSpokeTests draftTestSkipIntent autoApproveMinConfidence autoApproveMaxPerDay
   ].freeze
 
   class InvalidError < StandardError; end
@@ -24,18 +25,34 @@ class Ai::GapFeature
       fix_enabled?(account_id) && read(account_id, AUTO_FIX)
     end
 
+    # Hands-off approval is opt-in: off until a super admin turns it on, and it needs auto fix.
+    def auto_approve_enabled?(account_id)
+      auto_fix_enabled?(account_id) && read(account_id, AUTO_APPROVE, false)
+    end
+
+    # Auto fix, switched on by the super admin and by the account admin.
+    def auto_fix_active?(account_id)
+      auto_fix_enabled?(account_id) && Ai::GapSettings.for(account_id)['autoFix'] == true
+    end
+
+    def auto_approve_active?(account_id)
+      auto_approve_enabled?(account_id) && auto_fix_active?(account_id) && Ai::GapSettings.for(account_id)['autoApprove'] == true
+    end
+
     def payload(account_id)
       { gap_fix_enabled: fix_enabled?(account_id),
         gap_auto_fix_enabled: read(account_id, AUTO_FIX),
+        gap_auto_approve_enabled: read(account_id, AUTO_APPROVE, false),
         approve_charge_credits: Ai::GapSettings.for(account_id)['approveChargeCredits'],
         settings: Ai::GapSettings.for(account_id).slice(*ADMIN_SETTING_KEYS),
         daily_analysis: N8nAiUnansweredQuery.daily_analysis_limit(account_id) }
     end
 
-    def update!(account_id, fix_enabled: nil, auto_fix_enabled: nil, approve_charge_credits: nil, settings: nil)
+    def update!(account_id, fix_enabled: nil, auto_fix_enabled: nil, auto_approve_enabled: nil, approve_charge_credits: nil, settings: nil)
       validate_charge!(approve_charge_credits)
       save(account_id, FIX, fix_enabled) unless fix_enabled.nil?
       save(account_id, AUTO_FIX, auto_fix_enabled) unless auto_fix_enabled.nil?
+      save(account_id, AUTO_APPROVE, auto_approve_enabled) unless auto_approve_enabled.nil?
       Ai::GapSettings.update!(account_id, 'approveChargeCredits' => approve_charge_credits) unless approve_charge_credits.nil?
       Ai::GapSettings.update!(account_id, settings.to_h.stringify_keys.slice(*ADMIN_SETTING_KEYS)) if settings.present?
       payload(account_id)
@@ -56,11 +73,12 @@ class Ai::GapFeature
       row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
     end
 
-    def read(account_id, name)
+    def read(account_id, name, default = true)
       row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: name, is_active: true)
-      return true unless row
+      return default unless row
 
-      (row.value.presence || row.default_value).to_h.fetch('value', true) != false
+      value = (row.value.presence || row.default_value).to_h.fetch('value', default)
+      default ? value != false : value == true
     end
   end
 end

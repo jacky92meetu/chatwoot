@@ -9,7 +9,7 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
   DEFAULT_PER_PAGE = 20
   MAX_PER_PAGE = 100
   # The approve charge is superadmin-only (see SuperAdmin::AiPackagesController#update_gap_feature).
-  ACCOUNT_SETTING_KEYS = %w[autoFix].freeze
+  ACCOUNT_SETTING_KEYS = %w[autoFix autoApprove].freeze
 
   def index
     scope = filtered_scope

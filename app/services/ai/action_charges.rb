@@ -8,14 +8,16 @@ module Ai
       'gap_suggest' => 0,
       'gap_faq_test' => 0,
       'gap_draft_test' => 0,
-      'playground' => 0
+      'playground' => 0,
+      'reply_suggestion' => 0
     }.freeze
     LABELS = {
       'spoke_describe' => 'API spoke "Generate with AI"',
       'gap_suggest' => 'Knowledge gap "Suggest a fix with AI"',
       'gap_faq_test' => 'Knowledge gap FAQ test',
       'gap_draft_test' => 'Knowledge gap draft test',
-      'playground' => 'AI Playground reply'
+      'playground' => 'AI Playground reply',
+      'reply_suggestion' => 'AI reply suggestion (conversation)'
     }.freeze
 
     class InvalidError < StandardError; end

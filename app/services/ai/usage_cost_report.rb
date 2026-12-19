@@ -4,7 +4,7 @@
 module Ai
   class UsageCostReport
     SEPARATE_ROLES = %w[embedding gap vision].freeze
-    ACTION_ACTIONS = %w[spoke_describe gap_suggest gap_approve gap_faq_test gap_draft_test playground].freeze
+    ACTION_ACTIONS = %w[spoke_describe reply_suggestion gap_suggest gap_approve gap_faq_test gap_draft_test playground].freeze
     Row = Struct.new(:account_id, :account_name, :replies, :credits, :llm_calls, :input_tokens, :output_tokens,
                      :reply_cost, :rag_cost, :gap_cost, :gap_test_cost, :vision_cost, :roles, :package_credits, :package_unlimited,
                      :playground_cost, :playground_runs, :playground_limit, :days_in_month,
@@ -40,7 +40,7 @@ module Ai
       end
 
       def other_action_credits
-        known = action_credits_for('spoke_describe') + action_credits_for('gap_suggest') + action_credits_for('gap_approve') +
+        known = action_credits_for('spoke_describe') + action_credits_for('reply_suggestion') + action_credits_for('gap_suggest') + action_credits_for('gap_approve') +
                 gap_test_credits + action_credits_for('playground')
         [action_credits_total - known, 0].max
       end
@@ -228,7 +228,7 @@ module Ai
       @llm ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, { calls: r['calls'].to_i, input: r['i'].to_i, output: r['o'].to_i }] }
         SELECT account_id, count(*) AS calls, COALESCE(sum(input_tokens), 0) AS i, COALESCE(sum(output_tokens), 0) AS o
         FROM n8n_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
-        AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'gap_faq_test', 'gap_draft_test') GROUP BY 1
+        AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'reply_suggestion', 'gap_faq_test', 'gap_draft_test') GROUP BY 1
       SQL
     end
 
@@ -236,7 +236,7 @@ module Ai
       @role_costs ||= query(<<~SQL.squish).each_with_object({}) { |r, h| (h[r['account_id'].to_i] ||= {})[r['role']] = r['cost'].to_f }
         SELECT account_id, COALESCE(role, 'other') AS role, COALESCE(sum(cost_usd), 0) AS cost
         FROM n8n_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
-        AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'gap_faq_test', 'gap_draft_test') GROUP BY 1, 2
+        AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'reply_suggestion', 'gap_faq_test', 'gap_draft_test') GROUP BY 1, 2
       SQL
     end
 
@@ -331,7 +331,7 @@ module Ai
         [daily(<<~SQL.squish), daily(<<~SQL.squish), daily(<<~SQL.squish), daily(<<~SQL.squish), daily(<<~SQL.squish)].each do |part|
           SELECT account_id, created_at::date AS day, sum(cost_usd) AS v FROM n8n_ai_llm_usages
           WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
-          AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'gap_faq_test', 'gap_draft_test') GROUP BY 1, 2
+          AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'reply_suggestion', 'gap_faq_test', 'gap_draft_test') GROUP BY 1, 2
         SQL
           SELECT account_id, created_at::date AS day, sum(provider_cost_usd) AS v FROM n8n_rag_reindex_usages
           WHERE created_at >= :since AND created_at < :until GROUP BY 1, 2

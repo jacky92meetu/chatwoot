@@ -76,6 +76,10 @@ class N8nSettingsAPI extends ApiClient {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/spoke_describe`;
     }
 
+    if (this.resource === 'reply_suggestion') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/reply_suggestion`;
+    }
+
     if (this.resource === 'playground_limit') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/playground_limit`;
     }
@@ -302,6 +306,10 @@ export const n8nSpokeLimitsAPI = new N8nGapFeatureAPI('spoke_limits');
 export const n8nSpokeRoutingAPI = new N8nGapFeatureAPI('spoke_routing');
 export const n8nHumanTakeoverAPI = new N8nGapFeatureAPI('human_takeover');
 export const n8nSpokeDescribeAPI = new N8nGapFeatureAPI('spoke_describe');
+export const n8nReplySuggestionAPI = new N8nGapFeatureAPI('reply_suggestion');
+export const n8nReplySuggestionAccountAPI = new N8nGapFeatureAPI(
+  'n8n_ai_reply_suggestion'
+);
 export const n8nPlaygroundLimitAPI = new N8nGapFeatureAPI('playground_limit');
 export const n8nReindexCooldownAPI = new N8nGapFeatureAPI('reindex_cooldown');
 export const n8nReindexScheduleAPI = new N8nGapFeatureAPI('reindex_schedule');

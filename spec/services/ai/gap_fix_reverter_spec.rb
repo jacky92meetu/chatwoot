@@ -48,7 +48,8 @@ RSpec.describe Ai::GapFixReverter do
   end
 
   it 'removes only the approved entry from the FAQ source and reopens a resolved gap' do
-    source = Ai::GapFaqWriter.new(record, user: nil, question: 'What is RON?', answer: 'Fuel.', manual: true).send(:faq_source)
+    config = { 'source_type' => 'file', 'source_key' => 'file://legacy' }
+    source = N8nRagSource.create!(account_id: account.id, name: Ai::GapFaqWriter::SOURCE_NAME, default_value: config, value: config)
     source.create_rag_file!(account_id: account.id, filename: 'f.md', content_type: 'text/markdown', byte_size: 1,
                             content: "## Other\nStays.\n\n## What is RON?\nFuel.")
     approve('approved_question' => 'What is RON?', 'approved_answer' => 'Fuel.')
@@ -58,6 +59,17 @@ RSpec.describe Ai::GapFixReverter do
 
     expect(source.reload.rag_file.content).to eq("## Other\nStays.")
     expect(record.reload.status).to eq('open')
+  end
+
+  it 'destroys a per-record FAQ entry and its indexed chunks' do
+    Ai::GapFaqWriter.new(record, user: nil, question: 'What is RON?', answer: 'Fuel.', manual: true).call
+    allow(Ai::RagIndexer).to receive(:cleanup_file)
+
+    described_class.new(record.reload).call
+
+    expect(N8nAiGapFaqEntry.where(account_id: account.id)).to be_empty
+    expect(Ai::RagIndexer).to have_received(:cleanup_file).with(account.id, %r{\Afile://.+#page=\d+\z})
+    expect(record.reload.fix_status).to be_nil
   end
 
   it 'removes the URL source of a fix approved before sources were recorded' do

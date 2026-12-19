@@ -52,11 +52,17 @@ class AiReplyListener < BaseListener
     Ai::HumanTakeover.new(conversation).clear! if conversation&.pending?
   end
 
+  def conversation_resolved(event)
+    conversation = extract_conversation_and_account(event)[0]
+    Ai::GapConversationResolvedJob.perform_later(conversation.id)
+  end
+
   private
 
   def record_human_reply(message)
     conversation = message.conversation
     Ai::HumanTakeover.new(conversation).record_reply(message) if conversation
+    Ai::GapConversationResolvedJob.perform_later(conversation.id) if conversation&.resolved? && message.sender_type == 'User'
   end
 
   def ai_reply_allowed?(inbox, chat_id, message, conversation)

@@ -1324,6 +1324,10 @@ export default {
       this.$emit('toggleEditorSize');
       this.$nextTick(() => this.messageEditor?.focusEditorInputField());
     },
+    onUseAiSuggestion(text) {
+      this.message = text;
+      this.$nextTick(() => this.messageEditor?.focusEditorInputField());
+    },
     onSubmitCopilotReply() {
       const acceptedMessage = this.copilot.accept();
       this.message = acceptedMessage;
@@ -1528,6 +1532,7 @@ export default {
         @toggle-insert-article="toggleInsertArticle"
         @toggle-quoted-reply="toggleQuotedReply"
         @request-contact-info-template="openContactInfoTemplateModal"
+        @use-ai-suggestion="onUseAiSuggestion"
       />
     </Transition>
 

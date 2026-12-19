@@ -12,6 +12,8 @@ module Ai
       'gap_faq_test_credits' => 0, 'gap_faq_tests' => 1, 'gap_draft_test_credits' => 0, 'gap_draft_tests' => 1, 'gap_cost' => 0.002, 'gap_deep_pct' => 0,
       'playground_daily' => 10, 'playground_credits' => 0, 'playground_cost' => 0.003,
       'spoke_daily' => 10, 'spoke_credits' => 0, 'spoke_cost' => 0.0005, 'spoke_input_tokens' => 1500, 'spoke_output_tokens' => 600,
+      'suggest_daily' => 20, 'suggest_credits' => 0, 'suggest_cost' => 0.0008,
+      'suggest_input_tokens' => 3500, 'suggest_output_tokens' => 250,
       'intent_input_tokens' => 500, 'intent_output_tokens' => 20,
       'spoke_reply_pct' => 100, 'spoke_reply_input_tokens' => 1000, 'spoke_reply_output_tokens' => 300,
       'gap_input_tokens' => 3000, 'gap_output_tokens' => 500,
@@ -19,8 +21,8 @@ module Ai
       'vision_images' => 10, 'vision_input_tokens' => 800, 'vision_output_tokens' => 150
     }.freeze
 
-    MODEL_ROLES = %w[chat embedding intent gap deep rerank vision media].freeze
-    RUN_COSTS = %w[gap_cost playground_cost spoke_cost].freeze
+    MODEL_ROLES = %w[chat embedding intent gap deep rerank vision media suggest].freeze
+    RUN_COSTS = %w[gap_cost playground_cost spoke_cost suggest_cost].freeze
     EMBEDDING_QUERY_TOKENS = 500
 
     attr_reader :inputs, :models, :sources, :derived
@@ -83,7 +85,8 @@ module Ai
 
     # Runs per month for each capped feature (see runs_month).
     def monthly_runs
-      { 'rag' => rag_runs_month, 'gap' => gap_fixes_month, 'playground' => playground_runs_month, 'spoke' => spoke_runs_month }
+      { 'rag' => rag_runs_month, 'gap' => gap_fixes_month, 'playground' => playground_runs_month, 'spoke' => spoke_runs_month,
+        'suggest' => suggest_runs_month }
     end
 
     def credits_per_run(cap_key)
@@ -92,6 +95,7 @@ module Ai
       when 'rag_reindexes' then i('rag_tokens') / [i('rag_tokens_per_credit'), 1].max
       when 'playground_daily' then i('playground_credits')
       when 'spoke_daily' then i('spoke_credits')
+      when 'suggest_daily' then i('suggest_credits')
       else 0
       end
     end
@@ -109,6 +113,7 @@ module Ai
       price_from('intent', 'intent_input_price' => 'input', 'intent_output_price' => 'output')
       price_from('deep', 'deep_input_price' => 'input', 'deep_output_price' => 'output')
       price_from('rerank', 'rerank_price' => 'input', 'rerank_request_price' => 'request')
+      price_from('suggest', 'suggest_input_price' => 'input', 'suggest_output_price' => 'output')
       price_from('vision', 'vision_input_price' => 'input', 'vision_output_price' => 'output')
       emb = model_price('embedding')
       return unless emb
@@ -123,6 +128,10 @@ module Ai
       if @sources.key?('input_price')
         reply = tokens_cost('input_tokens', 'output_tokens', 'input_price', 'output_price') + i('embedding_cost') + intent_cost + rerank_cost
         derive('playground_cost', 'chat', reply)
+      end
+      if @sources.key?('suggest_input_price')
+        derive('suggest_cost', 'suggest',
+               tokens_cost('suggest_input_tokens', 'suggest_output_tokens', 'suggest_input_price', 'suggest_output_price'))
       end
       return unless @sources.key?('gap_input_price')
 
@@ -218,6 +227,10 @@ module Ai
       runs_month('playground_daily')
     end
 
+    def suggest_runs_month
+      runs_month('suggest_daily')
+    end
+
     def spoke_runs_month
       runs_month('spoke_daily')
     end
@@ -256,6 +269,10 @@ module Ai
       spoke_runs_month * i('spoke_cost')
     end
 
+    def suggest_cost
+      suggest_runs_month * i('suggest_cost')
+    end
+
     def cycle
       build(replies: i('package_size'), pool: nil, rag: rag_cost, gap: gap_cost, vision: vision_cost)
     end
@@ -270,12 +287,12 @@ module Ai
     # Credits are charged per reply, RAG re-index and gap fix; playground and spoke generate are free for the customer.
     def build(replies:, pool:, rag:, gap:, vision:, rag_credits: 0, gap_credits: 0)
       reply = replies * reply_cost_each
-      total = reply + rag + gap + vision + playground_cost + spoke_cost
+      total = reply + rag + gap + vision + playground_cost + spoke_cost + suggest_cost
       price = i('price')
       units = pool || replies
       { 'replies' => replies.to_i, 'credits' => pool, 'rag_credits' => rag_credits, 'gap_credits' => gap_credits,
         'reply_cost' => reply, 'rag_cost' => rag, 'gap_cost' => gap, 'vision_cost' => vision,
-        'playground_cost' => playground_cost, 'spoke_cost' => spoke_cost, 'total' => total,
+        'playground_cost' => playground_cost, 'spoke_cost' => spoke_cost, 'suggest_cost' => suggest_cost, 'total' => total,
         'reply_charge' => share(price, replies, units), 'rag_charge' => share(price, rag_credits, units),
         'gap_charge' => share(price, gap_credits, units),
         'cost_per_unit' => (total / units if units.to_f.positive?),

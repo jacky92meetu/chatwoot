@@ -22,7 +22,9 @@ class Ai::GapAnalysisJob < ApplicationJob
     kept = query.ai_analysis.to_h.slice('faq_tests', 'draft_tests', 'spoke_tests', 'faq_answers')
     # Suggestion charges are action charges (`gap_suggest`), not approval credits.
     query.update!(ai_analysis: analysis.merge(kept), fix_status: 'ready', analysed_at: Time.current,
+                  agent_reply_signature: analysis['agent_reply_signature'],
                   analysis_cost_usd: query.analysis_cost_usd.to_f + analysis['cost_usd'].to_f)
+    Ai::GapAutoApprove.call(query) if auto
   rescue StandardError => e
     Rails.logger.warn("[Ai::GapAnalysisJob] gap=#{query_id} #{e.class}: #{e.message}")
     query&.update(fix_status: 'failed', ai_analysis: { 'error' => e.message.to_s.first(300) }, analysed_at: Time.current)
@@ -33,7 +35,7 @@ class Ai::GapAnalysisJob < ApplicationJob
   # The same question may have several open gap rows. A suggestion already prepared for one of them is reused without an LLM call,
   # unless an admin gave this row its own data URL.
   def reused_analysis(query)
-    return if query.ai_analysis.to_h['data_url'].present?
+    return if query.ai_analysis.to_h['data_url'].present? || Ai::GapAgentEvidence.new(query).present?
 
     sibling = N8nAiUnansweredQuery.where(account_id: query.account_id, question_normalized: query.question_normalized, fix_status: 'ready')
                                   .where.not(id: query.id).order(analysed_at: :desc).detect do |row|

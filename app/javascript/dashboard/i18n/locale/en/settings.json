@@ -504,6 +504,7 @@
         "chat": "Answer (chat)",
         "embedding": "Embedding",
         "gap": "Knowledge gap analysis",
+        "suggest": "AI reply suggestion",
         "deep": "Deep research (knowledge gap)",
         "rerank": "API reranker",
         "vision": "Vision (image understanding)",
@@ -601,6 +602,15 @@
       "SAVE": "Save",
       "SAVED": "Saved",
       "DAILY_REMAINING": "{remaining} of {limit} generations left in the last 24 hours."
+    },
+    "REPLY_SUGGESTION": {
+      "TITLE": "AI reply suggestion",
+      "DESCRIPTION": "Shows an AI suggestion button next to the signature button in the conversation reply box. Drafts a reply from the knowledge base and the conversation. 0 = unlimited per day.",
+      "ENABLED": "Enable AI reply suggestion",
+      "MAX_PER_DAY": "Max suggestions per day (0 = unlimited)",
+      "SAVE": "Save",
+      "SAVED": "Saved",
+      "DAILY_REMAINING": "{remaining} of {limit} suggestions left in the last 24 hours."
     },
     "PLAYGROUND_LIMIT": {
       "METER_LABEL": "AI playground runs available",
@@ -734,6 +744,7 @@
         "gap_tests": "Knowledge gap tests",
         "playground": "AI Playground",
         "spoke_describe": "AI Spoke/APIs Generate",
+        "reply_suggestion": "AI reply suggestion",
         "vision": "Vision"
       },
       "METRICS": {
@@ -748,6 +759,7 @@
       },
       "ACTIONS": {
         "spoke_describe": "Spoke generate",
+        "reply_suggestion": "AI reply suggestion",
         "gap_suggest": "Gap suggest",
         "gap_approve": "Gap approve",
         "gap_test": "Gap tests",
@@ -763,6 +775,7 @@
       "SAVED": "Action charges saved.",
       "LABELS": {
         "spoke_describe": "API spoke \"Generate with AI\"",
+        "reply_suggestion": "AI reply suggestion (per suggestion)",
         "gap_suggest": "Knowledge gap \"Suggest a fix with AI\"",
         "gap_faq_test": "Knowledge gap FAQ test",
         "gap_draft_test": "Knowledge gap draft test",
@@ -920,6 +933,8 @@
         "OTHER_WAYS": "Other ways to fix this",
         "DATA_URL_TOGGLE": "Optional: link to a page or file with the data",
         "AUTO_FIX": "Auto-analyse new gaps",
+        "AUTO_APPROVE": "Auto-approve confident fixes",
+        "REPLY_SUGGESTION": "AI reply suggestion in conversations",
         "ROW_CREDITS": "{count} credit(s)",
         "DAILY_REMAINING": "AI analyses available: {remaining} of {limit}. Each one comes back 24 hours after you use it.",
         "DAILY_LABEL": "AI analyses available",

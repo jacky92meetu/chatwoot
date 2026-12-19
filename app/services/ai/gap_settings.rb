@@ -15,7 +15,10 @@ module Ai
       'maxAnalysesPerQuestion' => 0,
       'maxFaqTests' => 3,
       'maxSpokeTests' => 5,
-      'draftTestSkipIntent' => false
+      'draftTestSkipIntent' => false,
+      'autoApprove' => false,
+      'autoApproveMinConfidence' => 80,
+      'autoApproveMaxPerDay' => 0
     }.freeze
 
     class << self
@@ -60,7 +63,10 @@ module Ai
           'maxAnalysesPerQuestion' => values['maxAnalysesPerQuestion'].to_i.clamp(0, 100),
           'maxFaqTests' => limit(values['maxFaqTests'], 3),
           'maxSpokeTests' => limit(values['maxSpokeTests'], 5),
-          'draftTestSkipIntent' => bool(values['draftTestSkipIntent'])
+          'draftTestSkipIntent' => bool(values['draftTestSkipIntent']),
+          'autoApprove' => bool(values['autoApprove']),
+          'autoApproveMinConfidence' => values['autoApproveMinConfidence'].to_i.clamp(1, 100),
+          'autoApproveMaxPerDay' => values['autoApproveMaxPerDay'].to_i.clamp(0, 10_000)
         }
       end
 
