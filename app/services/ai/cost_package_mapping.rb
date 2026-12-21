@@ -15,7 +15,8 @@ module Ai
       'gap_draft_test_credits' => 'action_charge.gap_draft_test',
       'rag_reindexes' => 'reindex_max_runs_per_day',
       'gap_fixes' => 'gap_max_analyses_per_day',
-      'gap_credits' => 'gap.approveChargeCredits'
+      'gap_credits' => 'gap.approveChargeCredits',
+      'gap_llm_similarity' => 'gap.llmKeywordRuleSimilarity'
     }.freeze
     MODELS = {
       'chat_model' => 'model.chat.model',
@@ -38,7 +39,10 @@ module Ai
       def calculator_params(package)
         values = package.values
         params = { 'price' => package.price.to_f }
-        NUMBERS.each { |calc_key, key| params[calc_key] = values[key] }
+        NUMBERS.each do |calc_key, key|
+          value = values[key]
+          params[calc_key] = value == true ? 1 : (value == false ? 0 : value)
+        end
         MODELS.each { |calc_key, key| params[calc_key] = values[key] }
         params.compact
       end

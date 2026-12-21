@@ -12,6 +12,7 @@ class Ai::GapFeature
   ADMIN_SETTING_KEYS = %w[
     model fullVerify deepResearch maxAnalysesPerDay maxAnalysesPerQuestion
     maxFaqTests maxSpokeTests draftTestSkipIntent autoApproveMinConfidence autoApproveMaxPerDay
+    llmKeywordRuleSimilarity
   ].freeze
 
   class InvalidError < StandardError; end

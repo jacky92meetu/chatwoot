@@ -558,6 +558,36 @@ RSpec.describe 'Conversations API', type: :request do
     end
   end
 
+  describe 'POST /api/v1/accounts/{account.id}/conversations/:id/assign_to_ai' do
+    let(:conversation) { create(:conversation, account: account) }
+    let(:agent) { create(:user, account: account, role: :agent) }
+
+    before do
+      create(:inbox_member, user: agent, inbox: conversation.inbox)
+    end
+
+    it 'returns an error when the AI service is not available' do
+      post "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/assign_to_ai",
+           headers: agent.create_new_auth_token
+
+      expect(response).to have_http_status(:unprocessable_entity)
+    end
+
+    it 'unassigns the agent, sets pending, and clears handoff state' do
+      N8nTenantRoute.create!(account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid,
+                             bot_api_token: 'bot-token', agent_api_token: 'agent-token',
+                             chatwoot_base_url: 'http://chatwoot:3000', is_active: true)
+      conversation.update!(assignee: agent, status: 'open', custom_attributes: { 'pending_handoff' => true })
+
+      post "/api/v1/accounts/#{account.id}/conversations/#{conversation.display_id}/assign_to_ai",
+           headers: agent.create_new_auth_token
+
+      expect(response).to have_http_status(:ok)
+      expect(conversation.reload).to have_attributes(status: 'pending', assignee_id: nil)
+      expect(conversation.custom_attributes['pending_handoff']).to be(false)
+    end
+  end
+
   describe 'POST /api/v1/accounts/{account.id}/conversations/:id/toggle_status' do
     let(:conversation) { create(:conversation, account: account) }
     let(:inbox) { create(:inbox, account: account) }

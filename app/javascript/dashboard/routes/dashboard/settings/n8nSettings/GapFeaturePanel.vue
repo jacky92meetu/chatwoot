@@ -220,6 +220,14 @@ onMounted(() => {
           <input v-model="fix.fullVerify" type="checkbox" class="!mb-0" />
           {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.FULL_VERIFY') }}
         </label>
+        <label class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
+          <input
+            v-model="fix.llmKeywordRuleSimilarity"
+            type="checkbox"
+            class="!mb-0"
+          />
+          {{ t('N8N_SETTINGS.GAP_FEATURE.LLM_SIMILARITY') }}
+        </label>
       </div>
     </section>
     <section class="pt-3 mt-4 border-t border-n-slate-3">

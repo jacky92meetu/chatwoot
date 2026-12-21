@@ -311,12 +311,15 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
 
   def renew
     account = Account.find(params[:id])
-    renewal = N8n::PackageRenewal.new(account, actor: current_super_admin).perform
+    renewal_date = params[:renewal_date].to_s.strip.presence
+    renewal = N8n::PackageRenewal.new(account, actor: current_super_admin, renewal_date: renewal_date).perform
     notice = if renewal.mode == N8n::AiQuota::MODE_CREDIT
                action = renewal.reason == 'reset_to_manual_target' ? 'set credits to' : 'added'
-               "Renewed #{account.name}: #{action} #{renewal.top_up_amount} credits (balance #{renewal.credits_after})."
+               date_note = renewal_date ? " Expires #{renewal_date}." : ''
+               "Renewed #{account.name}: #{action} #{renewal.top_up_amount} credits (balance #{renewal.credits_after}).#{date_note}"
              else
-               "Renewed #{account.name}: AI and RAG usage reset for the current cycle."
+               date_note = renewal_date ? " New cycle resets #{renewal_date}." : ''
+               "Renewed #{account.name}: AI and RAG usage reset for the current cycle.#{date_note}"
              end
     redirect_to super_admin_ai_packages_path, notice: notice
   rescue N8n::PackageRenewal::Error => e

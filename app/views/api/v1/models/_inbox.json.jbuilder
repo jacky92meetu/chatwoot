@@ -131,6 +131,8 @@ if resource.email?
   end
 end
 
+json.ai_available N8nTenantRoute.exists?(account_id: resource.account_id, is_active: true)
+
 if resource.personal_whatsapp? && Current.account_user&.administrator?
   json.ai_reply_settings resource.ai_reply_settings
 end

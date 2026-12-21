@@ -37,7 +37,7 @@ class Ai::SelfChatGuard
   end
 
   def trigger_message?
-    return false if @message.private? || generated_by_ai?
+    return false if @message.private? || generated_by_ai? || agent_authored?
     return false unless @message.incoming? || @message.outgoing? || @message.content_attributes.to_h['external_echo'].present?
     return true if followup_active? || quoted_ai_reply_in_group?
 
@@ -57,6 +57,12 @@ class Ai::SelfChatGuard
   def generated_by_ai?
     @message.content_attributes.to_h['ai_generated'].present? ||
       AI_SENDERS.include?(@message.sender_type.to_s)
+  end
+
+  # Messages sent by a Chatwoot agent/owner from the dashboard are human replies, not self-chat triggers.
+  def agent_authored?
+    sender = @message.sender
+    sender.is_a?(User) && sender.email != Whatsapp::ServiceUser.email_for(@conversation.account)
   end
 
   def bot_mentioned?

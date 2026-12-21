@@ -31,11 +31,17 @@ module Ai
     private
 
     def scope
-      return Message.none if @query.conversation_id.blank?
+      return Message.none if conversation.blank?
 
-      Message.where(account_id: @query.account_id, conversation_id: @query.conversation_id, message_type: :outgoing,
+      Message.where(account_id: @query.account_id, conversation_id: conversation.id, message_type: :outgoing,
                     private: false, sender_type: 'User').where.not(content: [nil, ''])
              .where('id > ?', @query.source_message_id.to_i)
+    end
+
+    def conversation
+      return if @query.conversation_id.blank?
+
+      @conversation ||= Conversation.find_by(account_id: @query.account_id, display_id: @query.conversation_id)
     end
   end
 end

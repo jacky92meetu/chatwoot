@@ -22,6 +22,42 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
     expect(response.body).not_to include('RAG image understanding', '>RAG re-index<')
   end
 
+  it 'lists packages in a table with dialogs' do
+    get '/super_admin/ai_package_catalog'
+
+    expect(response.body).to include('data-package-dialog="package-dialog-', 'id="package-dialog-', 'id="new-package-dialog"', 'New package')
+  end
+
+  it 'creates a package from defaults or by copying an existing package' do
+    post '/super_admin/ai_package_catalog', params: { name: 'Basic', price: '5', copy_from_package_id: '' }
+    basic = N8nAiPackage.find_by!(name: 'Basic')
+    expect(basic).to have_attributes(slug: 'basic', price: 5)
+    expect(basic.values['spokes']).to eq(Ai::PackageSettings.defaults['spokes'])
+
+    post '/super_admin/ai_package_catalog/', params: { name: 'Basic Copy', price: '9', copy_from_package_id: starter.id }
+    copy = N8nAiPackage.find_by!(name: 'Basic Copy')
+    expect(copy.values).to eq(starter.values)
+    expect(response).to redirect_to(%r{/super_admin/ai_package_catalog})
+  end
+
+  it 'regenerates the slug when a package is renamed' do
+    patch "/super_admin/ai_package_catalog/#{starter.id}", params: { name: 'Growth', sync: '0', settings: { 'spokes' => '3' } }
+
+    expect(starter.reload).to have_attributes(name: 'Growth', slug: 'growth')
+  end
+
+  it 'deletes unused packages but refuses to delete a package in use' do
+    package = N8nAiPackage.create!(name: 'Temp', slug: 'temp', settings: {})
+
+    delete "/super_admin/ai_package_catalog/#{package.id}"
+    expect(N8nAiPackage.exists?(package.id)).to be(false)
+
+    N8n::PackageCatalog.apply!(starter, account.id)
+    delete "/super_admin/ai_package_catalog/#{starter.id}"
+    expect(N8nAiPackage.exists?(starter.id)).to be(true)
+    expect(flash[:alert]).to include('still used by accounts')
+  end
+
   it 'reads a legacy deep research package setting through the new model role key' do
     starter.update!(settings: starter.settings.merge('model.gap.deep_model' => 'legacy/deep'))
 

@@ -41,7 +41,7 @@ RSpec.describe Ai::GapAutoFix do
   describe 'conversation gaps' do
     let(:conversation) { create(:conversation, account: account, status: :open) }
     let(:gap) do
-      N8nAiUnansweredQuery.create!(account: account, conversation_id: conversation.id, question: 'What is RON?',
+      N8nAiUnansweredQuery.create!(account: account, conversation_id: conversation.display_id, question: 'What is RON?',
                                    question_normalized: 'what is ron?', reason: 'model_no_answer')
     end
 

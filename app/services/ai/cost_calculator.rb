@@ -10,6 +10,7 @@ module Ai
       'rag_tokens' => 200_000, 'rag_reindexes' => 2, 'rag_tokens_per_credit' => 50_000, 'rag_price' => 0.02,
       'gap_fixes' => 1, 'gap_credits' => 1, 'gap_suggest_credits' => 0,
       'gap_faq_test_credits' => 0, 'gap_faq_tests' => 1, 'gap_draft_test_credits' => 0, 'gap_draft_tests' => 1, 'gap_cost' => 0.002, 'gap_deep_pct' => 0,
+      'gap_llm_similarity' => 0, 'gap_similarity_input_tokens' => 600, 'gap_similarity_output_tokens' => 30,
       'playground_daily' => 10, 'playground_credits' => 0, 'playground_cost' => 0.003,
       'spoke_daily' => 10, 'spoke_credits' => 0, 'spoke_cost' => 0.0005, 'spoke_input_tokens' => 1500, 'spoke_output_tokens' => 600,
       'suggest_daily' => 20, 'suggest_credits' => 0, 'suggest_cost' => 0.0008,
@@ -140,9 +141,13 @@ module Ai
 
     def gap_fix_cost
       cost = tokens_cost('gap_input_tokens', 'gap_output_tokens', 'gap_input_price', 'gap_output_price')
-      return cost unless @sources.key?('deep_input_price')
-
-      cost + (i('gap_deep_pct').clamp(0, 100) / 100.0 * tokens_cost('gap_input_tokens', 'gap_output_tokens', 'deep_input_price', 'deep_output_price'))
+      if i('gap_llm_similarity').positive?
+        cost += tokens_cost('gap_similarity_input_tokens', 'gap_similarity_output_tokens', 'gap_input_price', 'gap_output_price')
+      end
+      if @sources.key?('deep_input_price')
+        cost += i('gap_deep_pct').clamp(0, 100) / 100.0 * tokens_cost('gap_input_tokens', 'gap_output_tokens', 'deep_input_price', 'deep_output_price')
+      end
+      cost
     end
 
     def derive(key, role, value)

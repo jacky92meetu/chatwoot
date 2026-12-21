@@ -1,5 +1,4 @@
 <script setup>
-import AssistantSettingsPanel from './AssistantSettingsPanel.vue';
 import MessageSettingsPanel from './MessageSettingsPanel.vue';
 import BehaviorSettingsPanel from './BehaviorSettingsPanel.vue';
 import BuiltinIntentsPanel from './BuiltinIntentsPanel.vue';
@@ -25,7 +24,6 @@ import AiUsagePanel from './AiUsagePanel.vue';
 <template>
   <div>
     <AiUsagePanel />
-    <AssistantSettingsPanel />
     <MessageSettingsPanel />
     <BuiltinIntentsPanel />
     <BehaviorSettingsPanel />

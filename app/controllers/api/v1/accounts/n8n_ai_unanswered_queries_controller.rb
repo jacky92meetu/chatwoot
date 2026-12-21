@@ -66,8 +66,8 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
 
   def duplicates
     found = Ai::GapDuplicateCheck.new(@query, kind: params[:kind], question: params[:question], url: params[:url],
-                                              name: params[:name], keyword: params[:keyword],
-                                              keywords: params[:keywords]).call
+                                              name: params[:name], description: params[:description],
+                                              keyword: params[:keyword], keywords: params[:keywords]).call
     render json: { duplicates: found }
   end
 
@@ -313,11 +313,16 @@ class Api::V1::Accounts::N8nAiUnansweredQueriesController < Api::V1::Accounts::B
   def serialize(records)
     occurrences = base_scope.where(question_normalized: records.map(&:question_normalized).uniq)
                             .group(:question_normalized).count
+    conversation_ids = records.filter_map(&:conversation_id).uniq
+    existing_display_ids = Conversation.where(account_id: Current.account.id, display_id: conversation_ids)
+                                       .pluck(:display_id).to_set
     records.map do |record|
-      record.as_json(only: %i[id origin conversation_id inbox_id question reason outcome intent route source model attempts
-                              context_count rag_sources handoff_requested status resolved_at created_at fix_status
-                              ai_analysis analysed_at fix_approved_at fix_credits_charged fix_auto fix_analysis_count])
-            .merge('occurrences' => occurrences.fetch(record.question_normalized, 1),
+      record.as_json(only: %i[id origin conversation_id inbox_id source_message_id question reason outcome intent route source
+                              model attempts context_count rag_sources handoff_requested status resolved_at created_at
+                              fix_status ai_analysis analysed_at fix_approved_at fix_credits_charged fix_auto
+                              fix_analysis_count])
+            .merge('conversation_display_id' => existing_display_ids.include?(record.conversation_id) ? record.conversation_id : nil,
+                   'occurrences' => occurrences.fetch(record.question_normalized, 1),
                    'test_counts' => { 'faq' => question_tests_for(record, 'faq_tests'), 'draft' => question_tests_for(record, 'draft_tests') },
                    'analyzable' => record.analyzable?,
                    'can_analyse' => record.analysis_allowed?,

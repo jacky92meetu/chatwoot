@@ -27,6 +27,8 @@ const MENU = {
   DELETE: 'delete',
   OPEN_NEW_TAB: 'open-new-tab',
   COPY_LINK: 'copy-link',
+  ASSIGN_TO_AI: 'assign-to-ai',
+  ASSIGN_TO_ME: 'assign-to-me',
 };
 
 export default {
@@ -70,6 +72,10 @@ export default {
       type: Array,
       default: () => [],
     },
+    hasAssignee: {
+      type: Boolean,
+      default: false,
+    },
   },
   emits: [
     'updateConversation',
@@ -81,6 +87,8 @@ export default {
     'assignLabel',
     'removeLabel',
     'deleteConversation',
+    'assignToAi',
+    'assignToMe',
     'close',
   ],
   setup() {
@@ -181,6 +189,16 @@ export default {
         icon: 'copy',
         label: this.$t('CONVERSATION.CARD_CONTEXT_MENU.COPY_LINK'),
       },
+      assignToAiOption: {
+        key: MENU.ASSIGN_TO_AI,
+        icon: 'bot',
+        label: this.$t('CONVERSATION_SIDEBAR.ASSIGN_TO_AI'),
+      },
+      assignToMeOption: {
+        key: MENU.ASSIGN_TO_ME,
+        icon: 'person-add',
+        label: this.$t('CONVERSATION_SIDEBAR.SELF_ASSIGN'),
+      },
     };
   },
   computed: {
@@ -221,6 +239,11 @@ export default {
     showSnooze() {
       // Don't show snooze if the conversation is already snoozed/resolved/pending
       return this.status === wootConstants.STATUS_TYPE.OPEN;
+    },
+    showAssignToAi() {
+      const inbox = this.$store.getters['inboxes/getInbox'](this.inboxId);
+      if (!inbox?.ai_available) return false;
+      return this.hasAssignee || this.status !== wootConstants.STATUS_TYPE.PENDING;
     },
     filteredLabels() {
       const labels = this.labelSearchQuery
@@ -327,6 +350,24 @@ export default {
         :option="snoozeOption"
         variant="icon"
         @click.stop="snoozeConversation()"
+      />
+      <hr class="m-1 rounded border-b border-n-weak dark:border-n-weak" />
+    </template>
+    <template v-if="showAssignToAi">
+      <MenuItem
+        :option="assignToAiOption"
+        variant="icon"
+        @click.stop="$emit('assignToAi')"
+      />
+      <hr class="m-1 rounded border-b border-n-weak dark:border-n-weak" />
+    </template>
+    <template
+      v-if="isAllowed([MENU.ASSIGN_TO_ME])"
+    >
+      <MenuItem
+        :option="assignToMeOption"
+        variant="icon"
+        @click.stop="$emit('assignToMe')"
       />
       <hr class="m-1 rounded border-b border-n-weak dark:border-n-weak" />
     </template>

@@ -17,7 +17,11 @@ const quota = ref({ ...baseQuota });
 
 vi.mock('vue-i18n', () => ({
   useI18n: () => ({
-    t: (key, params) => (params?.count ? `${key}:${params.count}` : key),
+    t: (key, params) => {
+      if (params?.count) return `${key}:${params.count}`;
+      if (params?.name) return `${key}:${params.name}`;
+      return key;
+    },
   }),
 }));
 
@@ -67,6 +71,30 @@ describe('SidebarAiQuota', () => {
     expect(wrapper.text()).toContain('SIDEBAR_ITEMS.AI_QUOTA.USAGE');
   });
 
+  it('shows the package name and hides details after the reset info', () => {
+    quota.value = {
+      ...quota.value,
+      mode: 'cycle',
+      used: 120,
+      limit: 1000,
+      remaining: 880,
+      packageName: 'Starter',
+      resetAt: '2027-01-01T00:00:00Z',
+      gap_fix_credits_used: 5,
+    };
+
+    const wrapper = mountComponent({ isCollapsed: false });
+    const tooltip = wrapper
+      .find('[data-test-id="sidebar-ai-quota"]')
+      .attributes('aria-label');
+
+    expect(tooltip).toContain('SIDEBAR_ITEMS.AI_QUOTA.PACKAGE:Starter');
+    expect(tooltip).toContain('SIDEBAR_ITEMS.AI_QUOTA.RESET');
+    expect(tooltip).not.toContain('DETAIL_RAG');
+    expect(tooltip).not.toContain('DETAIL_CHARGED');
+    expect(tooltip).not.toContain('DETAIL_GAP_FIX');
+  });
+
   it('renders the compact count when collapsed', () => {
     const wrapper = mountComponent({ isCollapsed: true });
 
@@ -78,6 +106,8 @@ describe('SidebarAiQuota', () => {
 
     const wrapper = mountComponent({ isCollapsed: false });
 
-    expect(wrapper.find('[data-test-id="sidebar-ai-quota"]').exists()).toBe(false);
+    expect(wrapper.find('[data-test-id="sidebar-ai-quota"]').exists()).toBe(
+      false
+    );
   });
 });

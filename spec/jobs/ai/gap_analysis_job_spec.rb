@@ -39,6 +39,16 @@ RSpec.describe Ai::GapAnalysisJob do
     expect(record.reload.ai_analysis).to include('keyword_rule_draft' => { 'keywords' => ['ron'] }, 'reused_from' => be_present)
   end
 
+  it 'marks a queued gap covered by an existing keyword rule without calling the LLM' do
+    N8nAiIntentRule.create!(account_id: account.id, name: 'ron_keyword', description: 'RON questions', keywords: ['ron'])
+
+    described_class.perform_now(record.id)
+
+    expect(Ai::GapAnalyzer).not_to have_received(:new)
+    expect(record.reload).to have_attributes(fix_status: 'approved')
+    expect(record.ai_analysis).to include('covered_by_rule' => true, 'approved_rule' => 'ron_keyword')
+  end
+
   it 'marks the gap failed instead of raising' do
     allow(analyzer).to receive(:call).and_raise('boom')
 

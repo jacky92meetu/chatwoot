@@ -301,11 +301,13 @@
     },
     "REPLYBOX": {
       "AI_SUGGESTION": {
-        "TOOLTIP": "Suggest a reply with AI (click again to regenerate)",
+        "TOOLTIP": "Suggest a reply with AI",
         "LIMIT_REACHED": "Daily AI reply suggestion limit reached",
         "GENERATING": "Drafting a reply...",
+        "GENERATE": "Generate",
         "USE": "Use",
         "REGENERATE": "Regenerate",
+        "EXTRA_PLACEHOLDER": "Optional: add extra instructions or context for the AI...",
         "REMAINING": "{remaining} of {limit} left today.",
         "CREDITS": "{count} credits per suggestion.",
         "ERROR": "Could not generate a suggestion."
@@ -493,6 +495,9 @@
   "CONVERSATION_SIDEBAR": {
     "ASSIGNEE_LABEL": "Assigned Agent",
     "SELF_ASSIGN": "Assign to me",
+    "ASSIGN_TO_AI": "Assign back to AI",
+    "ASSIGNED_TO_AI": "Conversation assigned back to AI.",
+    "ASSIGN_TO_AI_FAILED": "Could not assign back to AI.",
     "TEAM_LABEL": "Assigned Team",
     "SELECT": {
       "PLACEHOLDER": "None"

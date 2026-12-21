@@ -23,7 +23,16 @@ const LIMIT_KEYS = [
 ];
 const DEFAULT_LIMITS = { keyword_rules: 100 };
 const ZERO_ALLOWED_KEYS = ['rag_reindex_tokens_per_credit', 'keyword_rules'];
-const form = reactive({ ai_quota_mode: 'cycle', credit_expiry_days: '' });
+const form = reactive({
+  ai_quota_mode: 'cycle',
+  credit_expiry_days: '',
+  billing_cycle_day: 1,
+  billing_timezone: 'UTC',
+  billing_cycle_anchor_on: '',
+  credit_expires_on: '',
+});
+let initialCreditExpiresOn = '';
+const timezones = ref([]);
 const values = ref({});
 const quota = ref({});
 const topUpAmount = ref('');
@@ -67,6 +76,7 @@ const load = async () => {
   try {
     const { data } = await n8nPackageLimitSettingsAPI.getSettings();
     values.value = data?.values || {};
+    timezones.value = data?.billing_timezones || [];
     const current = settingValues();
     LIMIT_KEYS.forEach(key => {
       const keepZero = ZERO_ALLOWED_KEYS.includes(key) && current[key] === 0;
@@ -80,6 +90,11 @@ const load = async () => {
       Number(current.ai_replies_month) > 0 ? current.ai_replies_month : '';
     form.ai_quota_mode = current.ai_quota_mode || 'cycle';
     form.credit_expiry_days = current.credit_expiry_days || '';
+    form.billing_cycle_day = current.billing_cycle_day || 1;
+    form.billing_timezone = current.billing_timezone || 'UTC';
+    form.billing_cycle_anchor_on = current.billing_cycle_anchor_on || '';
+    form.credit_expires_on = data?.credit_expires_on || '';
+    initialCreditExpiresOn = form.credit_expires_on;
     await loadQuota();
     if (setCreditsTarget.value === '') {
       setCreditsTarget.value = String(quota.value.remaining ?? 0);
@@ -111,6 +126,15 @@ const buildValues = () => {
   if (Number.isFinite(expiry) && expiry > 0)
     payload.credit_expiry_days = expiry;
   else delete payload.credit_expiry_days;
+  const cycleDay = Number(form.billing_cycle_day);
+  payload.billing_cycle_day =
+    Number.isInteger(cycleDay) && cycleDay >= 1 && cycleDay <= 28
+      ? cycleDay
+      : '';
+  payload.billing_timezone = form.billing_timezone || '';
+  payload.billing_cycle_anchor_on = form.billing_cycle_anchor_on || '';
+  if (form.credit_expires_on && form.credit_expires_on !== initialCreditExpiresOn)
+    payload.credit_expires_on = form.credit_expires_on;
   return payload;
 };
 
@@ -239,7 +263,24 @@ onMounted(() => {
           :placeholder="t('N8N_SETTINGS.LIMITS.EXPIRY_PLACEHOLDER')"
         />
       </label>
+      <label
+        v-if="form.ai_quota_mode === 'credit'"
+        class="flex flex-col gap-1 text-xs text-n-slate-11"
+      >
+        {{ t('N8N_SETTINGS.LIMITS.CREDIT_EXPIRES_ON') }}
+        <input
+          v-model="form.credit_expires_on"
+          type="date"
+          class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+        />
+      </label>
     </div>
+    <p
+      v-if="form.ai_quota_mode === 'credit'"
+      class="mt-2 mb-0 text-xs text-n-slate-11"
+    >
+      {{ t('N8N_SETTINGS.LIMITS.CREDIT_EXPIRES_ON_HINT') }}
+    </p>
     <div class="grid grid-cols-1 gap-3 mt-3 md:grid-cols-3">
       <label
         v-for="key in LIMIT_KEYS"
@@ -272,6 +313,42 @@ onMounted(() => {
           :placeholder="t('N8N_SETTINGS.LIMITS.PLACEHOLDER_ZERO')"
         />
       </label>
+      <label class="flex flex-col gap-1 text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.LIMITS.BILLING_CYCLE_DAY') }}
+        <input
+          v-model.number="form.billing_cycle_day"
+          type="number"
+          min="1"
+          max="28"
+          step="1"
+          class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+        />
+      </label>
+      <label class="flex flex-col gap-1 text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.LIMITS.BILLING_TIMEZONE') }}
+        <select
+          v-model="form.billing_timezone"
+          class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+        >
+          <option v-for="zone in timezones" :key="zone" :value="zone">
+            {{ zone }}
+          </option>
+        </select>
+      </label>
+      <label class="flex flex-col gap-1 text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.LIMITS.BILLING_CYCLE_ANCHOR') }}
+        <input
+          v-model="form.billing_cycle_anchor_on"
+          type="date"
+          class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+        />
+      </label>
+      <p class="mt-2 mb-0 text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.LIMITS.BILLING_CYCLE_ANCHOR_HINT') }}
+      </p>
+      <p class="mt-2 mb-0 text-xs text-n-slate-11">
+        {{ t('N8N_SETTINGS.LIMITS.BILLING_CYCLE_HINT') }}
+      </p>
     </div>
     <p class="mt-2 mb-0 text-xs text-n-slate-11">
       {{

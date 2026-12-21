@@ -24,9 +24,46 @@ const [showEmailActionsModal, toggleEmailModal] = useToggle(false);
 const [showActionsDropdown, toggleDropdown] = useToggle(false);
 
 const currentChat = computed(() => store.getters.getSelectedChat);
+const currentUser = computed(() => store.getters.getCurrentUser);
+
+const showAssignToMe = computed(
+  () =>
+    !!currentUser.value?.id &&
+    currentChat.value?.meta?.assignee?.id !== currentUser.value.id
+);
+
+const inbox = computed(() =>
+  store.getters['inboxes/getInbox'](currentChat.value?.inbox_id)
+);
+
+const showAssignToAi = computed(() => {
+  if (!inbox.value?.ai_available) return false;
+  return (
+    !!currentChat.value?.meta?.assignee ||
+    currentChat.value?.status !== 'pending'
+  );
+});
 
 const actionMenuItems = computed(() => {
   const items = [];
+
+  if (showAssignToMe.value) {
+    items.push({
+      icon: 'i-lucide-user-plus',
+      label: t('CONVERSATION_SIDEBAR.SELF_ASSIGN'),
+      action: 'assign_to_me',
+      value: 'assign_to_me',
+    });
+  }
+
+  if (showAssignToAi.value) {
+    items.push({
+      icon: 'i-lucide-bot',
+      label: t('CONVERSATION_SIDEBAR.ASSIGN_TO_AI'),
+      action: 'assign_to_ai',
+      value: 'assign_to_ai',
+    });
+  }
 
   if (!currentChat.value.muted) {
     items.push({
@@ -54,10 +91,24 @@ const actionMenuItems = computed(() => {
   return items;
 });
 
-const handleActionClick = ({ action }) => {
+const handleActionClick = async ({ action }) => {
   toggleDropdown(false);
 
-  if (action === 'mute') {
+  if (action === 'assign_to_me') {
+    store.dispatch('assignAgent', {
+      conversationId: currentChat.value.id,
+      agentId: currentUser.value.id,
+      assigneeType: 'User',
+    });
+    useAlert(t('CONVERSATION.CHANGE_AGENT'));
+  } else if (action === 'assign_to_ai') {
+    try {
+      await store.dispatch('assignToAi', currentChat.value.id);
+      useAlert(t('CONVERSATION_SIDEBAR.ASSIGNED_TO_AI'));
+    } catch (error) {
+      useAlert(t('CONVERSATION_SIDEBAR.ASSIGN_TO_AI_FAILED'));
+    }
+  } else if (action === 'mute') {
     store.dispatch('muteConversation', currentChat.value.id);
     useAlert(t('CONTACT_PANEL.MUTED_SUCCESS'));
   } else if (action === 'unmute') {

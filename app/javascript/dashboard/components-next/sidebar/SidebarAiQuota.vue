@@ -11,7 +11,6 @@ defineProps({
 const { t } = useI18n();
 const store = useStore();
 const quota = useMapGetter('aiQuota/getAiQuota');
-const ragQuota = useMapGetter('aiQuota/getRagReindexQuota');
 const currentAccountId = useMapGetter('getCurrentAccountId');
 
 const formatNumber = value => Number(value || 0).toLocaleString();
@@ -52,49 +51,15 @@ const tooltip = computed(() => {
   } else {
     parts.push(t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_USAGE', usageParams.value));
   }
+  if (quota.value.packageName) {
+    parts.push(
+      t('SIDEBAR_ITEMS.AI_QUOTA.PACKAGE', { name: quota.value.packageName })
+    );
+  }
   if (!isCreditMode.value && quota.value.resetAt) {
     parts.push(
       t('SIDEBAR_ITEMS.AI_QUOTA.RESET', {
         date: formatDate(quota.value.resetAt),
-      })
-    );
-  }
-  if (ragQuota.value?.paused) {
-    parts.push(
-      t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_RAG_PAUSED', {
-        pages: formatNumber(ragQuota.value.pending_pages),
-      })
-    );
-  } else if (
-    ragQuota.value &&
-    !ragQuota.value.free &&
-    ragQuota.value.tokens_used !== undefined &&
-    ragQuota.value.tokens_used !== null
-  ) {
-    const key =
-      ragQuota.value.mode === 'credit'
-        ? 'SIDEBAR_ITEMS.AI_QUOTA.DETAIL_RAG_TOKENS_CREDIT'
-        : 'SIDEBAR_ITEMS.AI_QUOTA.DETAIL_RAG_TOKENS_CYCLE';
-    parts.push(
-      t(key, {
-        tokens: formatNumber(ragQuota.value.tokens_used),
-        credits: formatNumber(ragQuota.value.credits_used),
-        per: formatNumber(ragQuota.value.tokens_per_credit),
-      })
-    );
-  }
-  if (!isCreditMode.value && quota.value.used !== null) {
-    const gapCredits = Number(quota.value.gap_fix_credits_used || 0);
-    parts.push(
-      t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_CHARGED', {
-        replies: formatNumber(Math.max(quota.value.used - gapCredits, 0)),
-        gap: formatNumber(gapCredits),
-      })
-    );
-  } else if (quota.value.gap_fix_credits_used > 0) {
-    parts.push(
-      t('SIDEBAR_ITEMS.AI_QUOTA.DETAIL_GAP_FIX', {
-        credits: formatNumber(quota.value.gap_fix_credits_used),
       })
     );
   }
@@ -104,9 +69,6 @@ const tooltip = computed(() => {
         date: formatDate(quota.value.expiresAt),
       })
     );
-  }
-  if (quota.value.exhausted) {
-    parts.push(t('SIDEBAR_ITEMS.AI_QUOTA.EXHAUSTED'));
   }
   return parts.join(' · ');
 });

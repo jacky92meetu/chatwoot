@@ -9,6 +9,7 @@ module Ai
       @question = (fields[:question].presence || query.question).to_s.squish
       @url = fields[:url].to_s.strip
       @name = fields[:name].to_s.strip.downcase
+      @description = fields[:description].to_s.strip
       @keywords = normalize_keywords(fields[:keywords], fields[:keyword])
     end
 
@@ -52,7 +53,7 @@ module Ai
     end
 
     def keyword_matches
-      N8nAiIntentRule.where(account_id: @account_id).filter_map do |rule|
+      found = N8nAiIntentRule.where(account_id: @account_id).filter_map do |rule|
         hit = if @kind == 'keyword'
                 @keywords.find { |keyword| rule.keywords.include?(keyword) }
               else
@@ -60,6 +61,12 @@ module Ai
               end
         match('keyword', rule.name, "Keyword \"#{hit}\" already matches.") if hit
       end
+      if @kind == 'keyword' && found.empty?
+        similar = Ai::GapKeywordRuleMatcher.new(@account_id).find('name' => @name, 'description' => @description,
+                                                                  'keywords' => @keywords)
+        found << match('keyword', similar.name, 'A similar keyword rule already exists.') if similar
+      end
+      found
     end
 
     def normalize_keywords(primary, legacy)

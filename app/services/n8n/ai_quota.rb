@@ -44,7 +44,7 @@ module N8n
         { ok: false, mode: config&.[](:mode) || MODE_CYCLE, remaining: 0 }
       end
 
-      def add_credits!(account_id, amount:, actor_id: nil, expires_in_days: nil, note: nil)
+      def add_credits!(account_id, amount:, actor_id: nil, expires_in_days: nil, expires_at: nil, note: nil)
         amount = amount.to_i
         raise ArgumentError, 'Amount must be positive' unless amount.positive?
 
@@ -53,7 +53,7 @@ module N8n
         expire_account!(account_id)
         ActiveRecord::Base.transaction do
           account = locked_credit_account!(account_id)
-          lot = apply_credit_delta!(account, amount, expires_in_days: expiry_days)
+          lot = apply_credit_delta!(account, amount, expires_in_days: expiry_days, expires_at: expires_at)
           N8nAiCreditTransaction.create!(account_id: account_id, delta: amount, balance_after: account.balance,
                                          reason: 'grant', lot_id: lot&.id, actor_id: actor_id, note: note)
           balance = account.balance
@@ -85,7 +85,7 @@ module N8n
       end
 
       # Sets the balance to an exact target, including zero or a negative debt.
-      def set_credits!(account_id, target:, actor_id: nil, note: nil)
+      def set_credits!(account_id, target:, actor_id: nil, note: nil, expires_at: nil)
         raise ArgumentError, 'Target balance is required' if target.nil? || target.to_s.strip.empty?
 
         target = target.to_i
@@ -94,7 +94,7 @@ module N8n
         ActiveRecord::Base.transaction do
           account = locked_credit_account!(account_id)
           delta = target - account.balance
-          apply_credit_delta!(account, delta)
+          apply_credit_delta!(account, delta, expires_at: expires_at)
           N8nAiCreditTransaction.create!(
             account_id: account_id, delta: delta, balance_after: account.balance,
             reason: 'manual_set', actor_id: actor_id, note: note, target_balance: target
@@ -228,12 +228,36 @@ module N8n
 
       def period_for(raw)
         zone = ActiveSupport::TimeZone[raw['billing_timezone'].to_s] || ActiveSupport::TimeZone['UTC']
+        anchor = parse_anchor_date(raw['billing_cycle_anchor_on'])
+        return anchored_period_for(zone, anchor) if anchor
+
         day = raw['billing_cycle_day'].to_i.clamp(1, 28)
         now = Time.current.in_time_zone(zone)
         start = boundary(zone, now.year, now.month, day)
         start -= 1.month if start > now
         following = start + 1.month
         finish = boundary(zone, following.year, following.month, day)
+        [start.utc, finish.utc]
+      end
+
+      def parse_anchor_date(value)
+        raw = value.to_s.strip
+        return nil if raw.blank?
+
+        Date.iso8601(raw)
+      rescue ArgumentError
+        nil
+      end
+
+      def anchored_period_for(zone, anchor)
+        finish = boundary(zone, anchor.year, anchor.month, anchor.day)
+        previous = Date.new(anchor.year, anchor.month, 1).prev_month
+        start = boundary(zone, previous.year, previous.month, anchor.day)
+        while finish <= Time.current
+          start = finish
+          next_month = finish.in_time_zone(zone).to_date.next_month
+          finish = boundary(zone, next_month.year, next_month.month, anchor.day)
+        end
         [start.utc, finish.utc]
       end
 
@@ -381,7 +405,7 @@ module N8n
         end
       end
 
-      def apply_credit_delta!(account, delta, expires_in_days: nil)
+      def apply_credit_delta!(account, delta, expires_in_days: nil, expires_at: nil)
         previous_balance = account.balance
         if delta.negative?
           lots = claimable_lots(account.account_id)
@@ -397,7 +421,7 @@ module N8n
           account_id: account.account_id,
           amount: lot_amount,
           remaining: lot_amount,
-          expires_at: expires_in_days ? Time.current + expires_in_days.days : nil
+          expires_at: expires_at || (expires_in_days ? Time.current + expires_in_days.days : nil)
         )
       end
 

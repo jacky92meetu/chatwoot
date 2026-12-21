@@ -2,6 +2,7 @@ class Api::V1::Accounts::AiQuotaController < Api::V1::Accounts::BaseController
   def show
     quota = N8n::AiQuota.status(Current.account.id)
     render json: quota.merge(rag_reindex_quota: N8n::RagReindexQuota.status(Current.account.id),
+                             package_name: N8n::PackageCatalog.package_for(Current.account.id)&.name,
                              gap_fix_credits_used: gap_fix_credits_used(quota))
   end
 

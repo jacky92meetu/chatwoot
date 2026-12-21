@@ -20,10 +20,11 @@ class Ai::ReplySuggester
     Return only the reply text, with no preface, no quotes and no notes.
   PROMPT
 
-  def initialize(conversation:, user: nil)
+  def initialize(conversation:, user: nil, instruction: nil)
     @conversation = conversation
     @account_id = conversation.account_id
     @user = user
+    @instruction = instruction.to_s.squish.presence
   end
 
   def call
@@ -57,7 +58,17 @@ class Ai::ReplySuggester
   end
 
   def latest_customer_message
-    messages.reverse.find(&:incoming?)&.content.to_s.squish
+    incoming = messages.reverse.find(&:incoming?)
+    return incoming.content.to_s.squish if incoming
+
+    # Personal WhatsApp group messages from the owner's number arrive as outgoing messages.
+    fallback = messages.reverse.find { |message| !ai_message?(message) }
+    fallback&.content.to_s.squish
+  end
+
+  def ai_message?(message)
+    message.content_attributes.to_h['ai_generated'].present? ||
+      %w[AgentBot Captain::Assistant].include?(message.sender_type.to_s)
   end
 
   def suggest_model(cfg)
@@ -116,9 +127,15 @@ class Ai::ReplySuggester
 
       CONVERSATION (oldest first):
       #{transcript}
-
+      #{agent_instruction}
       LATEST CUSTOMER MESSAGE: #{question}
     TEXT
+  end
+
+  def agent_instruction
+    return '' if @instruction.blank?
+
+    "\nAGENT INSTRUCTIONS: #{@instruction.truncate(1000)}\n"
   end
 
   def transcript

@@ -188,29 +188,31 @@ onBeforeUnmount(stopPolling);
         })
       }}
     </p>
-    <div class="flex flex-wrap items-center justify-between gap-4">
-      <div class="flex gap-8">
-        <div>
-          <p class="mb-0 text-xs text-n-slate-11">
-            {{ t('N8N_SETTINGS.RAG.PANEL.PAGES') }}
-          </p>
-          <p class="mb-0 text-xl font-medium text-n-slate-12">
-            {{ stats.pages }}
-          </p>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-start">
+      <div class="flex flex-col min-w-0 gap-3">
+        <div class="flex gap-8">
+          <div>
+            <p class="mb-0 text-xs text-n-slate-11">
+              {{ t('N8N_SETTINGS.RAG.PANEL.PAGES') }}
+            </p>
+            <p class="mb-0 text-xl font-medium text-n-slate-12">
+              {{ stats.pages }}
+            </p>
+          </div>
+          <div>
+            <p class="mb-0 text-xs text-n-slate-11">
+              {{ t('N8N_SETTINGS.RAG.PANEL.CHUNKS') }}
+            </p>
+            <p class="mb-0 text-xl font-medium text-n-slate-12">
+              {{ stats.chunks }}
+            </p>
+          </div>
         </div>
-        <div>
-          <p class="mb-0 text-xs text-n-slate-11">
-            {{ t('N8N_SETTINGS.RAG.PANEL.CHUNKS') }}
-          </p>
-          <p class="mb-0 text-xl font-medium text-n-slate-12">
-            {{ stats.chunks }}
-          </p>
-        </div>
+        <p v-if="reindexLabel" class="mb-0 text-xs text-n-slate-11 break-words">
+          {{ reindexLabel }}
+        </p>
       </div>
-      <p v-if="reindexLabel" class="mb-0 text-xs text-n-slate-11">
-        {{ reindexLabel }}
-      </p>
-      <div class="flex flex-col items-end gap-1">
+      <div class="flex flex-col items-start gap-1 sm:items-end">
         <Button
           icon="i-lucide-refresh-cw"
           :label="

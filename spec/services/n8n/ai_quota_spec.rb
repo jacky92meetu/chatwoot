@@ -94,6 +94,22 @@ RSpec.describe N8n::AiQuota do
         expect(described_class.status(account.id)[:period_start]).to eq('2026-12-20T00:00:00Z')
       end
     end
+
+    it 'uses a billing cycle anchor date when present' do
+      create_limits('ai_replies_month' => 10, 'billing_timezone' => 'UTC', 'billing_cycle_anchor_on' => '2027-01-10')
+
+      travel_to(Time.utc(2026, 12, 15, 12)) do
+        status = described_class.status(account.id)
+        expect(status[:period_start]).to eq('2026-12-10T00:00:00Z')
+        expect(status[:period_end]).to eq('2027-01-10T00:00:00Z')
+      end
+
+      travel_to(Time.utc(2027, 2, 11, 12)) do
+        status = described_class.status(account.id)
+        expect(status[:period_start]).to eq('2027-02-10T00:00:00Z')
+        expect(status[:period_end]).to eq('2027-03-10T00:00:00Z')
+      end
+    end
   end
 
   describe 'credit mode' do
@@ -106,6 +122,13 @@ RSpec.describe N8n::AiQuota do
         mode: 'credit', remaining: 3, unlimited: false, exhausted: false
       )
       expect(described_class.status(account.id)[:expires_at]).to be_present
+    end
+
+    it 'uses an explicit expires_at for a top-up lot' do
+      expiry = Time.utc(2027, 2, 1, 23, 59, 59)
+      described_class.add_credits!(account.id, amount: 3, expires_at: expiry)
+
+      expect(N8nAiCreditLot.find_by(account_id: account.id).expires_at).to eq(expiry)
     end
 
     it 'consumes one credit per reply and is idempotent per reference' do

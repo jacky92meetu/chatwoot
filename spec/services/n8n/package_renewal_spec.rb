@@ -77,6 +77,28 @@ RSpec.describe N8n::PackageRenewal do
       expect(Time.zone.parse(quota_after[:period_start])).to eq(period_start)
       expect(Time.zone.parse(quota_after[:period_end])).to eq(period_end)
     end
+
+    it 'renews with an exact future cycle end date' do
+      travel_to(Time.utc(2026, 12, 15, 12)) do
+        renewal = described_class.new(account, actor: actor, renewal_date: '2027-01-10').perform
+        quota_after = N8n::AiQuota.status(account.id)
+
+        expect(renewal).to have_attributes(period_start: Time.utc(2026, 12, 10), period_end: Time.utc(2027, 1, 10))
+        expect(quota_after[:period_start]).to eq('2026-12-10T00:00:00Z')
+        expect(quota_after[:period_end]).to eq('2027-01-10T00:00:00Z')
+        expect(N8n::Limits.setting_values(account.id)['billing_cycle_anchor_on']).to eq('2027-01-10')
+      end
+    end
+
+    it 'rejects an invalid or past renewal date' do
+      expect do
+        described_class.new(account, actor: actor, renewal_date: 'not-a-date').perform
+      end.to raise_error(N8n::PackageRenewal::Error, /valid date/)
+
+      expect do
+        described_class.new(account, actor: actor, renewal_date: 1.day.ago.to_date.iso8601).perform
+      end.to raise_error(N8n::PackageRenewal::Error, /future/)
+    end
   end
 
   describe 'credit mode' do
@@ -108,6 +130,28 @@ RSpec.describe N8n::PackageRenewal do
       expect(renewal.top_up_amount).to eq(500)
       expect(renewal.credits_after).to eq(500)
       expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(500)
+    end
+
+    it 'sets the expiry of renewed credits to the exact renewal date' do
+      N8n::AiQuota.add_credits!(account.id, amount: 500, actor_id: actor.id, expires_in_days: 30)
+      N8n::AiQuota.consume!(account.id, amount: 463)
+      renewal_date = 45.days.from_now.to_date.iso8601
+
+      described_class.new(account, actor: actor, renewal_date: renewal_date).perform
+
+      expected = ActiveSupport::TimeZone['UTC'].local(*renewal_date.split('-').map(&:to_i), 23, 59, 59)
+      expect(N8nAiCreditLot.where(account_id: account.id).order(:id).last.expires_at).to eq(expected)
+    end
+
+    it 'sets the expiry on the manual-set renewal path too' do
+      N8n::AiQuota.set_credits!(account.id, target: 500, actor_id: actor.id)
+      N8n::AiQuota.consume!(account.id, amount: 463)
+      renewal_date = 45.days.from_now.to_date.iso8601
+
+      described_class.new(account, actor: actor, renewal_date: renewal_date).perform
+
+      expected = ActiveSupport::TimeZone['UTC'].local(*renewal_date.split('-').map(&:to_i), 23, 59, 59)
+      expect(N8nAiCreditLot.where(account_id: account.id).order(:id).last.expires_at).to eq(expected)
     end
 
     it 'raises when there is no previous top-up' do

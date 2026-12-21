@@ -14,6 +14,13 @@ class Ai::GapAnalysisJob < ApplicationJob
       return
     end
 
+    coverage = Ai::GapRuleCoverage.rule_for(query.account_id, query.question)
+    if coverage
+      rule, hits = coverage
+      Ai::GapRuleCoverage.mark_covered!(query, rule, hits, auto: auto)
+      return
+    end
+
     amount = suggestion_amount(query)
     ensure_credits!(query, amount)
     query.update!(fix_status: 'analyzing')

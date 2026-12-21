@@ -23,7 +23,7 @@ module Ai
 
     # Queues every open gap of the conversation, and refreshes auto suggestions that predate the agents' latest replies.
     def self.conversation_resolved(conversation)
-      N8nAiUnansweredQuery.where(account_id: conversation.account_id, conversation_id: conversation.id, status: 'open').find_each do |record|
+      N8nAiUnansweredQuery.where(account_id: conversation.account_id, conversation_id: conversation.display_id, status: 'open').find_each do |record|
         refresh(record) || enqueue(record)
       end
     end
@@ -39,7 +39,7 @@ module Ai
     end
 
     def self.conversation_resolved?(record)
-      Conversation.where(id: record.conversation_id).pick(:status) == 'resolved'
+      Conversation.where(account_id: record.account_id, display_id: record.conversation_id).pick(:status) == 'resolved'
     end
 
     def self.duplicate?(record)

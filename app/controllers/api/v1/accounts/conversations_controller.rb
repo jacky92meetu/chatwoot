@@ -95,6 +95,21 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
     handle_human_open if @conversation.open? && Current.user.is_a?(User)
   end
 
+  def assign_to_ai
+    unless N8nTenantRoute.exists?(account_id: Current.account.id, is_active: true)
+      return render json: { error: 'AI service is not available for this account.' }, status: :unprocessable_entity
+    end
+    unless N8n::AiQuota.available?(Current.account.id)
+      return render json: { error: 'AI service has no available credits.' }, status: :unprocessable_entity
+    end
+
+    attrs = @conversation.custom_attributes.to_h.merge('pending_handoff' => false)
+    @conversation.update!(status: :pending, assignee_id: nil, custom_attributes: attrs)
+    Ai::HumanTakeover.new(@conversation).clear!
+    Ai::HumanTakeover.log_assignment!(@conversation, actor_name: Current.user&.name)
+    render json: { status: @conversation.status, assignee_id: @conversation.assignee_id }
+  end
+
   def bot_handoff?
     return false unless Current.user.is_a?(AgentBot)
 

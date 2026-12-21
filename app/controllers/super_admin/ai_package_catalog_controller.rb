@@ -1,6 +1,6 @@
 # Super Admin dashboard to manage AI packages (limits, daily caps, models...) and the accounts using them.
 class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
-  before_action :set_package, only: %i[update assign unassign sync]
+  before_action :set_package, only: %i[update destroy assign unassign sync]
 
   def index
     @packages = N8n::PackageCatalog.packages
@@ -9,9 +9,33 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
     @members = @packages.to_h { |package| [package.id, member_rows(package)] }
   end
 
+  def create
+    source = N8nAiPackage.find_by(id: params[:copy_from_package_id].to_i) if params[:copy_from_package_id].to_i.positive?
+    settings = source ? source.values : Ai::PackageSettings.defaults
+    package = N8nAiPackage.create!(name: params[:name].to_s.strip, slug: unique_slug(params[:name]),
+                                   price: params.fetch(:price, 0).to_d, settings: settings)
+    redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{package.id}"),
+                notice: "#{package.name} created."
+  rescue ActiveRecord::RecordInvalid => e
+    redirect_to super_admin_ai_package_catalog_index_path, alert: e.record.errors.full_messages.to_sentence
+  end
+
+  def destroy
+    if N8n::PackageCatalog.accounts_for(@package).exists?
+      redirect_to super_admin_ai_package_catalog_index_path,
+                  alert: "#{@package.name} is still used by accounts. Remove those accounts first."
+    else
+      name = @package.name
+      @package.destroy!
+      redirect_to super_admin_ai_package_catalog_index_path, notice: "#{name} deleted."
+    end
+  end
+
   def update
-    @package.update!(name: params[:name].presence || @package.name, settings: submitted_settings,
-                    price: params.fetch(:price, @package.price).to_d)
+    new_name = params[:name].presence || @package.name
+    attrs = { name: new_name, settings: submitted_settings, price: params.fetch(:price, @package.price).to_d }
+    attrs[:slug] = unique_slug(new_name, exclude_id: @package.id) if new_name != @package.name
+    @package.update!(attrs)
     notice = "#{@package.name} saved."
     notice += " #{sync_notice(N8n::PackageCatalog.sync!(@package))}" if params[:sync] == '1'
     redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{@package.id}"), notice: notice
@@ -49,6 +73,17 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
   def set_package
     N8n::PackageCatalog.packages
     @package = N8nAiPackage.find(params[:id])
+  end
+
+  def unique_slug(name, exclude_id: nil)
+    base = name.to_s.parameterize.presence || 'package'
+    slug = base
+    suffix = 2
+    while N8nAiPackage.where(slug: slug).where.not(id: exclude_id).exists?
+      slug = "#{base}-#{suffix}"
+      suffix += 1
+    end
+    slug
   end
 
   def submitted_settings

@@ -2,6 +2,8 @@
 import { computed, ref, watch, inject } from 'vue';
 import { useRouter } from 'vue-router';
 import { useStore, useMapGetter } from 'dashboard/composables/store';
+import { useAlert } from 'dashboard/composables';
+import { useI18n } from 'vue-i18n';
 import { frontendURL, conversationUrl } from 'dashboard/helper/URLHelper';
 import ConversationCard from './widgets/conversation/ConversationCard.vue';
 import ConversationCardExpanded from 'dashboard/components-next/Conversation/ConversationCard/ConversationCardExpanded.vue';
@@ -20,6 +22,7 @@ const props = defineProps({
 
 const router = useRouter();
 const store = useStore();
+const { t } = useI18n();
 
 const selectConversation = inject('selectConversation');
 const deSelectConversation = inject('deSelectConversation');
@@ -176,6 +179,28 @@ const onDeleteConversation = () => {
   deleteConversation(props.source.id);
   closeContextMenu();
 };
+
+const onAssignToMe = async () => {
+  closeContextMenu();
+  const user = store.getters.getCurrentUser;
+  if (!user?.id) return;
+  await store.dispatch('assignAgent', {
+    conversationId: props.source.id,
+    agentId: user.id,
+    assigneeType: 'User',
+  });
+  useAlert(t('CONVERSATION.CHANGE_AGENT'));
+};
+
+const onAssignToAi = async () => {
+  closeContextMenu();
+  try {
+    await store.dispatch('assignToAi', props.source.id);
+    useAlert(t('CONVERSATION_SIDEBAR.ASSIGNED_TO_AI'));
+  } catch (error) {
+    useAlert(t('CONVERSATION_SIDEBAR.ASSIGN_TO_AI_FAILED'));
+  }
+};
 </script>
 
 <template>
@@ -229,7 +254,10 @@ const onDeleteConversation = () => {
       :has-unread-messages="source.unread_count > 0"
       :conversation-labels="source.labels"
       :conversation-url="conversationPath"
+      :has-assignee="!!assignee.id"
       @update-conversation="onUpdateConversation"
+      @assign-to-ai="onAssignToAi"
+      @assign-to-me="onAssignToMe"
       @assign-agent="onAssignAgent"
       @assign-label="onAssignLabel"
       @remove-label="onRemoveLabel"

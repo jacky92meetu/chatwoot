@@ -69,6 +69,15 @@ export default {
       currentUser: 'getCurrentUser',
       teams: 'teams/getTeams',
     }),
+    inbox() {
+      return this.$store.getters['inboxes/getInbox'](
+        this.currentChat?.inbox_id
+      );
+    },
+    showAssignToAi() {
+      if (!this.inbox?.ai_available) return false;
+      return !!this.assignedAgent || this.currentChat?.status !== 'pending';
+    },
     hasAnAssignedTeam() {
       return !!this.currentChat?.meta?.team;
     },
@@ -196,6 +205,14 @@ export default {
       };
       this.assignedAgent = selfAssign;
     },
+    async onAssignToAi() {
+      try {
+        await this.$store.dispatch('assignToAi', this.currentChat.id);
+        useAlert(this.$t('CONVERSATION_SIDEBAR.ASSIGNED_TO_AI'));
+      } catch (error) {
+        useAlert(this.$t('CONVERSATION_SIDEBAR.ASSIGN_TO_AI_FAILED'));
+      }
+    },
     onClickAssignAgent(selectedItem) {
       if (
         this.assignedAgent?.id === selectedItem.id &&
@@ -237,15 +254,26 @@ export default {
         :title="$t('CONVERSATION_SIDEBAR.ASSIGNEE_LABEL')"
       >
         <template #button>
-          <NextButton
-            v-if="showSelfAssign"
-            link
-            xs
-            icon="i-lucide-arrow-right"
-            class="!gap-1"
-            :label="$t('CONVERSATION_SIDEBAR.SELF_ASSIGN')"
-            @click="onSelfAssign"
-          />
+          <div class="flex items-center gap-2">
+            <NextButton
+              v-if="showAssignToAi"
+              link
+              xs
+              icon="i-lucide-bot"
+              class="!gap-1"
+              :label="$t('CONVERSATION_SIDEBAR.ASSIGN_TO_AI')"
+              @click="onAssignToAi"
+            />
+            <NextButton
+              v-if="showSelfAssign"
+              link
+              xs
+              icon="i-lucide-arrow-right"
+              class="!gap-1"
+              :label="$t('CONVERSATION_SIDEBAR.SELF_ASSIGN')"
+              @click="onSelfAssign"
+            />
+          </div>
         </template>
       </ContactDetailsItem>
       <MultiselectDropdown

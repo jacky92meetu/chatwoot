@@ -14,10 +14,19 @@ class AiReplyListener < BaseListener
     conversation = message.conversation
     return unless conversation
     return if conversation.account.suspended?
-    return if self_chat && conversation.assignee_id.present?
-    return unless self_chat ? %w[pending open].include?(conversation.status) : conversation.status == 'pending'
 
-    return if !self_chat && Ai::HumanTakeover.new(conversation).active?
+    if message.incoming? && !message.private?
+      takeover = Ai::HumanTakeover.new(conversation)
+      if takeover.resume_keyword?(message.content)
+        takeover.resume!
+        return
+      end
+    end
+
+    return if self_chat && conversation.assignee_id.present?
+    return unless conversation.status == 'pending'
+
+    return if Ai::HumanTakeover.new(conversation).active?
 
     sender = message.sender
     return if sender.respond_to?(:identifier) && sender.identifier == 'whatsapp.integration'

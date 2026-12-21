@@ -33,7 +33,6 @@ import {
 import {
   n8nAiIntentRulesAPI,
   n8nAiUnansweredQueriesAPI,
-  n8nReplySuggestionAccountAPI,
 } from 'dashboard/api/n8nSettings';
 import SettingsLayout from '../SettingsLayout.vue';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
@@ -41,6 +40,7 @@ import AiUsagePanel from './AiUsagePanel.vue';
 
 const { t, te } = useI18n();
 const currentUser = useMapGetter('getCurrentUser');
+const currentAccountId = useMapGetter('getCurrentAccountId');
 const isSuperAdmin = computed(() => currentUser.value?.type === 'SuperAdmin');
 
 const records = ref([]);
@@ -73,8 +73,6 @@ const feature = ref({
   gap_auto_fix_enabled: true,
   gap_auto_approve_enabled: false,
 });
-const replySuggestion = ref({ reply_suggestion_enabled: false });
-const isSavingSettings = ref(false);
 const reviewRecord = ref(null);
 const isManualReview = ref(false);
 const reviewQuestion = ref('');
@@ -257,6 +255,16 @@ const statusClass = status =>
 const intentRouteLabel = record =>
   [record.intent, record.route].filter(Boolean).join(' · ');
 
+const questionLink = record => {
+  if (!record.conversation_display_id) return null;
+  const params = new URLSearchParams();
+  if (record.source_message_id) {
+    params.set('messageId', String(record.source_message_id));
+  }
+  const query = params.toString();
+  return `/app/accounts/${currentAccountId.value}/conversations/${record.conversation_display_id}${query ? `?${query}` : ''}`;
+};
+
 const fetchRecords = async ({ silent = false } = {}) => {
   if (!silent) isLoading.value = true;
   try {
@@ -435,44 +443,6 @@ const loadSettings = async () => {
       action_charges: data.action_charges || {},
     };
     feature.value = data.feature || feature.value;
-  } catch (error) {
-    useAlert(apiError(error));
-  }
-};
-
-const saveSettings = async changes => {
-  isSavingSettings.value = true;
-  try {
-    const { data } = await n8nAiUnansweredQueriesAPI.updateSettings(changes);
-    gapSettings.value = data.settings || {};
-    useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SETTINGS_SAVED'));
-  } catch (error) {
-    useAlert(apiError(error));
-  } finally {
-    isSavingSettings.value = false;
-  }
-};
-
-const toggleAutoFix = event => saveSettings({ autoFix: event.target.checked });
-const toggleAutoApprove = event =>
-  saveSettings({ autoApprove: event.target.checked });
-
-const loadReplySuggestion = async () => {
-  try {
-    const { data } = await n8nReplySuggestionAccountAPI.getSettings();
-    replySuggestion.value = data;
-  } catch {
-    replySuggestion.value = { reply_suggestion_enabled: false };
-  }
-};
-
-const toggleReplySuggestion = async event => {
-  try {
-    const { data } = await n8nReplySuggestionAccountAPI.updateSettings({
-      reply_suggestion_account_enabled: event.target.checked,
-    });
-    replySuggestion.value = data;
-    useAlert(t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.SETTINGS_SAVED'));
   } catch (error) {
     useAlert(apiError(error));
   }
@@ -712,6 +682,8 @@ const saveRule = async () => {
   if (
     !(await confirmNoDuplicates({
       kind: 'keyword',
+      name: ruleId.value ? '' : ruleName.value.trim(),
+      description: ruleId.value ? '' : ruleDescription.value.trim(),
       keywords: keywords.join('\n'),
     }))
   )
@@ -876,7 +848,7 @@ const verdictLabel = verdict => {
 };
 
 onMounted(async () => {
-  await Promise.all([refresh(), loadSettings(), loadReplySuggestion()]);
+  await Promise.all([refresh(), loadSettings()]);
 });
 let hasActivatedOnce = false;
 // The settings wrapper keeps pages alive, so reloading on re-entry avoids a stale list.
@@ -1033,49 +1005,6 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
           </span>
         </template>
         <template #actions>
-          <label
-            v-if="feature.gap_fix_enabled && feature.gap_auto_fix_enabled"
-            class="flex items-center gap-2 text-xs text-n-slate-11 cursor-pointer"
-          >
-            <input
-              type="checkbox"
-              class="!mb-0"
-              :checked="!!gapSettings.autoFix"
-              :disabled="isSavingSettings"
-              @change="toggleAutoFix"
-            />
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.AUTO_FIX') }}
-          </label>
-          <label
-            v-if="
-              feature.gap_fix_enabled &&
-              feature.gap_auto_fix_enabled &&
-              feature.gap_auto_approve_enabled &&
-              gapSettings.autoFix
-            "
-            class="flex items-center gap-2 text-xs text-n-slate-11 cursor-pointer"
-          >
-            <input
-              type="checkbox"
-              class="!mb-0"
-              :checked="!!gapSettings.autoApprove"
-              :disabled="isSavingSettings"
-              @change="toggleAutoApprove"
-            />
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.AUTO_APPROVE') }}
-          </label>
-          <label
-            v-if="replySuggestion.reply_suggestion_enabled"
-            class="flex items-center gap-2 text-xs text-n-slate-11 cursor-pointer"
-          >
-            <input
-              type="checkbox"
-              class="!mb-0"
-              :checked="!!replySuggestion.reply_suggestion_account_enabled"
-              @change="toggleReplySuggestion"
-            />
-            {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.REPLY_SUGGESTION') }}
-          </label>
           <label class="flex items-center gap-2 text-xs text-n-slate-11">
             {{ t('N8N_SETTINGS.KNOWLEDGE_GAPS.STATUS_FILTER') }}
             <select
@@ -1178,7 +1107,19 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
               }}</span>
             </BaseTableCell>
             <BaseTableCell class="align-top">
-              <p class="mb-1 text-sm text-n-slate-12 [overflow-wrap:anywhere]">
+              <a
+                v-if="questionLink(record)"
+                :href="questionLink(record)"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="block mb-1 text-sm text-n-blue-11 underline [overflow-wrap:anywhere] hover:text-n-blue-12"
+              >
+                {{ record.question }}
+              </a>
+              <p
+                v-else
+                class="mb-1 text-sm text-n-slate-12 [overflow-wrap:anywhere]"
+              >
                 {{ record.question }}
               </p>
               <span

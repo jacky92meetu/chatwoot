@@ -18,7 +18,8 @@ module Ai
       'draftTestSkipIntent' => false,
       'autoApprove' => false,
       'autoApproveMinConfidence' => 80,
-      'autoApproveMaxPerDay' => 0
+      'autoApproveMaxPerDay' => 0,
+      'llmKeywordRuleSimilarity' => false
     }.freeze
 
     class << self
@@ -66,7 +67,8 @@ module Ai
           'draftTestSkipIntent' => bool(values['draftTestSkipIntent']),
           'autoApprove' => bool(values['autoApprove']),
           'autoApproveMinConfidence' => values['autoApproveMinConfidence'].to_i.clamp(1, 100),
-          'autoApproveMaxPerDay' => values['autoApproveMaxPerDay'].to_i.clamp(0, 10_000)
+          'autoApproveMaxPerDay' => values['autoApproveMaxPerDay'].to_i.clamp(0, 10_000),
+          'llmKeywordRuleSimilarity' => bool(values['llmKeywordRuleSimilarity'])
         }
       end
 

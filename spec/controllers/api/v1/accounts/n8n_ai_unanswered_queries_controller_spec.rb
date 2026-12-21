@@ -25,6 +25,23 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
     expect(response.parsed_body.dig('meta', 'open_count')).to eq(1)
   end
 
+  it 'exposes the linked conversation display id and source message id' do
+    conversation = create(:conversation, account: account)
+    record.update!(conversation_id: conversation.display_id, source_message_id: 99)
+    playground = record.dup.tap do |row|
+      row.assign_attributes(origin: 'playground', conversation_id: nil, source_message_id: nil,
+                            question: 'Playground gap', question_normalized: 'playground gap')
+    end
+    playground.save!
+
+    get "/api/v1/accounts/#{account.id}/n8n_ai_unanswered_queries",
+        headers: admin.create_new_auth_token
+
+    rows = response.parsed_body['payload'].index_by { |r| r['id'] }
+    expect(rows[record.id]).to include('conversation_display_id' => conversation.display_id, 'source_message_id' => 99)
+    expect(rows[playground.id]['conversation_display_id']).to be_nil
+  end
+
   describe 'bulk actions' do
     let!(:second) do
       row = record.dup

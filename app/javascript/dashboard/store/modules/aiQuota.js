@@ -13,6 +13,7 @@ const defaultState = {
   remaining: null,
   resetAt: null,
   expiresAt: null,
+  packageName: null,
   low: false,
   exhausted: false,
   loading: false,
@@ -54,6 +55,7 @@ export const mutations = {
     Object.assign($state, data, {
       resetAt: data.reset_at ?? null,
       expiresAt: data.expires_at ?? null,
+      packageName: data.package_name ?? null,
     });
   },
   [SET_AI_QUOTA_LOADING]($state, loading) {

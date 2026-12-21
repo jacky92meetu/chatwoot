@@ -188,6 +188,7 @@ Rails.application.routes.draw do
               post :unmute
               post :transcript
               post :toggle_status
+              post :assign_to_ai
               post :toggle_priority
               post :toggle_typing_status
               post :update_last_seen
@@ -833,7 +834,7 @@ Rails.application.routes.draw do
       end
       resources :platform_apps, only: [:index, :new, :create, :show, :edit, :update, :destroy]
       resources :platform_banners
-      resources :ai_package_catalog, only: [:index, :update] do
+      resources :ai_package_catalog, only: [:index, :create, :update, :destroy] do
         post :assign, on: :member
         post :unassign, on: :member
         post :sync, on: :member

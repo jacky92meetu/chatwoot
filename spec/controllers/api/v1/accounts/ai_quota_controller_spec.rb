@@ -33,6 +33,15 @@ RSpec.describe 'AI quota APIs', type: :request do
     expect(response.parsed_body).to include('enabled' => true, 'mode' => 'credit', 'remaining' => 0)
   end
 
+  it 'includes the assigned package name' do
+    package = N8nAiPackage.create!(name: 'Pro Pack', slug: 'pro-pack-test', settings: {})
+    Ai::HubSettingStore.write_value!(account.id, N8n::Limits::SETTING_NAME, { 'package_id' => package.id })
+
+    get "/api/v1/accounts/#{account.id}/ai_quota", headers: agent.create_new_auth_token
+
+    expect(response.parsed_body['package_name']).to eq('Pro Pack')
+  end
+
   it 'allows a super admin to top up credits' do
     post "/api/v1/accounts/#{account.id}/ai_credits",
          params: { ai_credit: { amount: 5, expires_in_days: 30 } },

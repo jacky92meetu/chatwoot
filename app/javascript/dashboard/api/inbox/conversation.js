@@ -68,6 +68,10 @@ class ConversationApi extends ApiClient {
     });
   }
 
+  assignToAi({ conversationId }) {
+    return axios.post(`${this.url}/${conversationId}/assign_to_ai`);
+  }
+
   assignAgent({ conversationId, agentId, assigneeType }) {
     return axios.post(`${this.url}/${conversationId}/assignments`, {
       assignee_id: agentId,

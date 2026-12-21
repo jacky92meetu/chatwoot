@@ -180,7 +180,8 @@ class Inbox < ApplicationRecord
   end
 
   def whatsapp_inbound_chat_ids
-    Array(ai_reply_settings_hash['inbound_chat_ids']).map { |id| id.to_s.strip }.compact_blank
+    Array(ai_reply_settings_hash['inbound_chat_ids']).flat_map { |id| id.to_s.split(/[\n,]/) }
+                                                    .map(&:strip).compact_blank
   end
 
   # True when this inbox is not filtering, or the WhatsApp JID/phone is on the allowlist.

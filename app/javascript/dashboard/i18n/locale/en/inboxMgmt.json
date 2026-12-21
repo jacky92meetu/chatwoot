@@ -1174,7 +1174,7 @@
       },
       "HUMAN_TAKEOVER": {
         "TITLE": "Pause the AI after a human reply",
-        "DESCRIPTION": "When the owner or an agent replies in a direct chat (groups are ignored), the AI stays quiet for the period below. Setting the conversation back to Pending, or sending the resume keyword in the chat, ends the pause immediately.",
+        "DESCRIPTION": "When the owner or an agent replies in an unassigned direct chat (group chats and agent-assigned conversations are ignored), the AI stays quiet for the period below. Setting the conversation back to Pending, or sending the resume keyword from an incoming message, ends the pause immediately and assigns the conversation back to AI.",
         "MODE_DEFAULT": "Use account default",
         "MODE_ON": "On",
         "MODE_OFF": "Off",
@@ -1182,7 +1182,7 @@
         "MINUTES_PLACEHOLDER": "Account default",
         "KEYWORD": "Resume keyword",
         "AUTO_RETURN": "Auto-return to AI",
-        "AUTO_RETURN_HINT": "After the pause period with no owner or agent reply, move an open conversation back to Pending and unassign the agent.",
+        "AUTO_RETURN_HINT": "After the pause period of the last owner or agent reply, move an unassigned direct chat back to Pending, unassign it, and reply to any unanswered customer message.",
         "KEYWORD_PLACEHOLDER": "Account default (/ai)"
       }
     },

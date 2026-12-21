@@ -41,7 +41,9 @@ import SpokeAllowedHostsPanel from './SpokeAllowedHostsPanel.vue';
 import PlaygroundLimitPanel from './PlaygroundLimitPanel.vue';
 import PiiGuardPanel from './PiiGuardPanel.vue';
 import AiOnlyModePanel from './AiOnlyModePanel.vue';
+import AssistantSettingsPanel from './AssistantSettingsPanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
+import AiSettingsPanel from './AiSettingsPanel.vue';
 import AiHubPanels from './AiHubPanels.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
 import BulkActionBar from './BulkActionBar.vue';
@@ -571,8 +573,10 @@ onMounted(() => {
             :show-ai-usage="false"
             show-rag-usage
           />
+          <AssistantSettingsPanel v-if="isGlobalVars" />
           <PiiGuardPanel v-if="isGlobalVars" />
           <AiOnlyModePanel v-if="isGlobalVars" />
+          <AiSettingsPanel v-if="isGlobalVars" />
         </template>
       </BaseSettingsHeader>
     </template>

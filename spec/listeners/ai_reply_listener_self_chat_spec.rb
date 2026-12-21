@@ -6,7 +6,7 @@ describe AiReplyListener do
   let(:channel) { create(:channel_api, account: account) }
   let(:inbox) { channel.inbox }
   let(:contact) { create(:contact, account: account, phone_number: '+60123456789') }
-  let!(:conversation) { create(:conversation, account: account, inbox: inbox, contact: contact, status: 'open') }
+  let!(:conversation) { create(:conversation, account: account, inbox: inbox, contact: contact, status: 'pending') }
   let(:message) do
     create(
       :message,
@@ -55,6 +55,17 @@ describe AiReplyListener do
     listener.message_created(event)
   end
 
+  it 'does not reply to a self-chat trigger while the AI is paused' do
+    enable_self_chat
+    takeover = Ai::HumanTakeover.new(conversation)
+    takeover.pause!
+
+    expect(Ai::HubReplyJob).not_to receive(:perform_later)
+    listener.message_created(event)
+  ensure
+    takeover&.clear!
+  end
+
   it 'ignores self-chat when the inbox setting is disabled' do
     inbox.update!(ai_reply_settings: { reply_to_self: false, reply_in_direct: true, keyword: 'bot' })
 
@@ -78,16 +89,30 @@ describe AiReplyListener do
     listener.message_created(event)
   end
 
-  it 'enqueues an AI reply for a same-number outgoing self-chat message' do
+  it 'enqueues an AI reply for a same-number outgoing self-chat message from the WhatsApp service user' do
     enable_self_chat
     message.update!(
       message_type: 'outgoing',
       content_attributes: {},
       source_id: 'self-chat-outgoing-1',
-      sender: create(:user, account: account)
+      sender: Whatsapp::ServiceUser.for(account)
     )
 
     expect(Ai::HubReplyJob).to receive(:perform_later).once
+    listener.message_created(event)
+  end
+
+  it 'does not trigger AI from an agent-authored outgoing message' do
+    enable_self_chat
+    message.update!(
+      message_type: 'outgoing',
+      content: 'how can I help you?',
+      content_attributes: {},
+      source_id: 'agent-outgoing-1',
+      sender: create(:user, account: account)
+    )
+
+    expect(Ai::HubReplyJob).not_to receive(:perform_later)
     listener.message_created(event)
   end
 

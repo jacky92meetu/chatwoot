@@ -29,6 +29,17 @@ describe AiReplyListener do
     create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :incoming, content: 'hello')
   end
 
+  def service_customer_message(content: 'customer question')
+    service_user = Whatsapp::ServiceUser.for(account)
+    create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :outgoing,
+                     sender: service_user, content: content)
+  end
+
+  it 'does not pause when a customer message arrives through the WhatsApp service user' do
+    service_customer_message
+    expect(takeover.active?).to be(false)
+  end
+
   it 'answers customers normally when nobody replied' do
     allow(Ai::HubReplyJob).to receive(:perform_later)
     customer_message
@@ -48,6 +59,7 @@ describe AiReplyListener do
     create(:message, account: account, inbox: inbox, conversation: conversation, message_type: :outgoing, sender: agent, content: 'On it')
 
     expect(takeover.active?).to be(true)
+    expect(Conversations::ActivityMessageJob).to have_been_enqueued
   end
 
   it 'ignores AI-generated replies and echoes of them' do
@@ -60,11 +72,15 @@ describe AiReplyListener do
     expect(takeover.active?).to be(false)
   end
 
-  it 'resumes when the owner sends the resume keyword' do
+  it 'resumes and assigns back to AI when the owner sends the resume keyword' do
+    conversation.update!(status: 'open', assignee: create(:user, account: account),
+                         custom_attributes: { 'pending_handoff' => true })
     owner_reply
     owner_reply(content: ' /AI ')
 
     expect(takeover.active?).to be(false)
+    expect(conversation.reload).to have_attributes(status: 'pending', assignee_id: nil)
+    expect(conversation.custom_attributes['pending_handoff']).to be(false)
   end
 
   it 'resumes immediately when the conversation goes back to pending' do
@@ -100,19 +116,89 @@ describe AiReplyListener do
     before do
       inbox.update!(ai_reply_settings: { reply_in_direct: true, human_takeover_enabled: true, human_takeover_minutes: 30,
                                          human_takeover_auto_return: true })
-      conversation.update!(status: 'open', assignee: create(:user, account: account))
+      conversation.update!(status: 'open', assignee: nil)
     end
 
     it 'schedules a return job after a human reply' do
       expect { owner_reply }.to have_enqueued_job(Ai::HumanTakeoverResumeJob)
     end
 
-    it 'moves the open conversation back to pending and unassigns it' do
+    it 'does not pause when the conversation is assigned to an agent' do
+      conversation.update!(assignee: create(:user, account: account))
+      expect { owner_reply }.not_to have_enqueued_job(Ai::HumanTakeoverResumeJob)
+      expect(takeover.active?).to be(false)
+    end
+
+    it 'moves an unassigned open conversation back to pending when a customer message is unanswered' do
+      conversation.update!(assignee: nil)
       message = owner_reply
+      customer_message
       takeover.return_to_ai!(message.id)
 
       expect(conversation.reload).to have_attributes(status: 'pending', assignee_id: nil)
       expect(takeover.active?).to be(false)
+    end
+
+    it 'moves back to AI when the latest customer message is from the WhatsApp service user' do
+      conversation.update!(assignee: nil)
+      message = owner_reply
+      service_customer_message
+      expect(takeover.return_to_ai!(message.id)).to be(true)
+      expect(conversation.reload).to have_attributes(status: 'pending', assignee_id: nil)
+    end
+
+    it 'auto-returns after the pause period of the last human reply without a newer customer message' do
+      conversation.update!(assignee: nil)
+      message = owner_reply
+
+      expect { expect(takeover.return_to_ai!(message.id)).to be(true) }
+        .not_to have_enqueued_job(Ai::HubReplyJob)
+      expect(conversation.reload).to have_attributes(status: 'pending', assignee_id: nil)
+    end
+
+    it 'enqueues an AI reply for the unanswered customer message after auto-return' do
+      conversation.update!(assignee: nil)
+      message = owner_reply
+      customer = customer_message
+      inbox.update!(ai_reply_settings: { reply_in_direct: true, keyword: '', human_takeover_enabled: true,
+                                         human_takeover_minutes: 30, human_takeover_auto_return: true })
+
+      expect { takeover.return_to_ai!(message.id) }
+        .to have_enqueued_job(Ai::HubReplyJob).with(account.id, conversation.display_id, inbox.id,
+                                                    customer.content, anything, customer.id, anything)
+    end
+
+    it 'does not auto-return an agent-assigned conversation' do
+      conversation.update!(assignee: create(:user, account: account))
+      message = owner_reply
+      customer_message
+      expect(takeover.return_to_ai!(message.id)).to be(false)
+      expect(conversation.reload.assignee_id).to be_present
+    end
+
+    it 'auto-returns an unassigned pending conversation when the pause ends' do
+      conversation.update!(status: 'pending', assignee: nil)
+      message = owner_reply
+      customer_message
+      takeover.return_to_ai!(message.id)
+
+      expect(conversation.reload).to have_attributes(status: 'pending', assignee_id: nil)
+      expect(takeover.active?).to be(false)
+    end
+
+    it 'assigns back immediately when an incoming message contains the resume keyword' do
+      owner_reply
+      conversation.update!(assignee: create(:user, account: account))
+      allow(Ai::HubReplyJob).to receive(:perform_later)
+
+      customer_message = create(:message, account: account, inbox: inbox, conversation: conversation,
+                                          message_type: :incoming, content: '/ai')
+
+      expect(customer_message).to be_present
+      expect(conversation.reload).to have_attributes(status: 'pending', assignee_id: nil)
+      expect(takeover.active?).to be(false)
+      expect(Ai::HubReplyJob).not_to have_received(:perform_later)
+      expect(Conversations::ActivityMessageJob).to have_been_enqueued.at_least(:once)
     end
 
     it 'skips stale jobs, non-open conversations and disabled auto-return' do
@@ -127,11 +213,15 @@ describe AiReplyListener do
       expect { owner_reply }.not_to have_enqueued_job(Ai::HumanTakeoverResumeJob)
     end
 
-    it 'ignores group chats' do
+    it 'ignores group chats for pause, auto-return, and resume keyword' do
       contact.update!(identifier: '120363414404543503@g.us')
+      conversation.update!(assignee: nil)
 
-      expect { owner_reply }.not_to have_enqueued_job(Ai::HumanTakeoverResumeJob)
+      message = nil
+      expect { message = owner_reply }.not_to have_enqueued_job(Ai::HumanTakeoverResumeJob)
       expect(takeover.active?).to be(false)
+      expect(takeover.return_to_ai!(message.id)).to be(false)
+      expect(takeover.resume_keyword?('/ai')).to be(false)
     end
   end
 end

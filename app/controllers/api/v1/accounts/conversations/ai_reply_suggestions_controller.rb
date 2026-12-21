@@ -9,7 +9,8 @@ class Api::V1::Accounts::Conversations::AiReplySuggestionsController < Api::V1::
   end
 
   def create
-    render json: Ai::ReplySuggester.new(conversation: @conversation, user: Current.user).call
+    render json: Ai::ReplySuggester.new(conversation: @conversation, user: Current.user,
+                                        instruction: params[:instruction].to_s.strip.presence).call
   rescue Ai::ReplySuggestionFeature::DisabledError => e
     render json: { error: e.message }, status: :forbidden
   rescue Ai::ReplySuggestionFeature::InvalidError => e

@@ -261,6 +261,7 @@
       "DETAIL_UNLIMITED": "AI usage is unlimited",
       "DETAIL_USAGE": "AI credits used this month: {used} of {limit}",
       "DETAIL_BALANCE": "AI credit balance: {count}",
+      "PACKAGE": "Package: {name}",
       "DETAIL_RAG_REINDEX": "Knowledge base indexing: {count} tokens",
       "DETAIL_RAG_TOKENS": "Knowledge base indexing: {tokens} tokens · {credits} AI credits used (1 per {per} tokens)",
       "DETAIL_RAG_TOKENS_CYCLE": "Knowledge base indexing: {tokens} tokens · {credits} AI credits used (1 per {per} tokens)",
@@ -367,7 +368,7 @@
     "PROFILE_SETTINGS": "Profile Settings",
     "ACCOUNT_SETTINGS": "Account Settings",
     "HUB_CONFIGS": "AI Configs",
-    "HUB_GLOBAL_VARS": "AI Global Vars",
+    "HUB_GLOBAL_VARS": "AI Settings",
     "AI_PLAYGROUND": "AI Playground",
     "AI_KNOWLEDGE_GAPS": "AI Knowledge Gaps",
     "AI_INTENTS": "AI Keyword Rules",
@@ -628,14 +629,14 @@
     },
     "HUMAN_TAKEOVER": {
       "TITLE": "Temporary human handoff (Personal WhatsApp)",
-      "DESCRIPTION": "When the owner or an agent replies in a Personal WhatsApp direct chat (groups are ignored), the AI stays quiet for the period below, then resumes by itself. The conversation status is not changed. Inboxes can override this default.",
+      "DESCRIPTION": "When the owner or an agent replies in an unassigned Personal WhatsApp direct chat (group chats and agent-assigned conversations are ignored), the AI stays quiet for the period below, then returns to AI automatically after that pause period ends. Inboxes can override this default.",
       "ENABLED": "Pause the AI after a human reply",
       "MINUTES": "Pause period (minutes)",
       "KEYWORD": "Resume keyword",
       "AUTO_RETURN": "Move an open conversation back to Pending after the quiet period (unassigns the agent)",
       "SAVE": "Save temporary handoff",
       "SAVED": "Temporary handoff saved.",
-      "HINT": "On by default, 1 hour. Setting the conversation back to Pending, or the owner sending the resume keyword in the chat, ends the pause immediately."
+      "HINT": "On by default, 1 hour. Setting the conversation back to Pending, or an incoming message with the resume keyword, ends the pause immediately and assigns the conversation back to AI."
     },
     "SPOKE_ROUTING": {
       "TITLE": "API routing (faster tool matching)",
@@ -682,6 +683,7 @@
       "SPEND": "AI spend (superadmin only): ${cost} across {count} analyses, {credits} credit(s) charged.",
       "FIX_ENABLED": "Enable knowledge gap fix",
       "AUTO_FIX_ENABLED": "Allow auto fix",
+      "LLM_SIMILARITY": "Use AI to detect similar keyword rules when approving gap fixes",
       "APPROVE_CHARGE": "Credits charged when approving an AI suggested fix (0 = free)",
       "SECTION_ANALYSIS": "AI analysis",
       "SECTION_DEEP": "Deep research",
@@ -872,8 +874,8 @@
       "PLACEHOLDER": "Leave blank to keep the current key"
     },
     "GLOBAL_VARS": {
-      "TITLE": "AI Global Vars",
-      "DESCRIPTION": "Shared values available to API spokes. Values can be plain strings or JSON.",
+      "TITLE": "AI Settings",
+      "DESCRIPTION": "Manage account AI settings and shared values available to API spokes. Values can be plain strings or JSON.",
       "SINGULAR": "global variable"
     },
     "KNOWLEDGE_GAPS": {
@@ -1259,6 +1261,13 @@
       "MODE_CYCLE": "Monthly allowance",
       "MODE_CREDIT": "Prepaid AI credits",
       "EXPIRY_DAYS": "Credit expiry (days)",
+      "BILLING_CYCLE_DAY": "Billing cycle day (1-28)",
+      "BILLING_TIMEZONE": "Billing timezone",
+      "BILLING_CYCLE_ANCHOR": "Exact next cycle reset date",
+      "BILLING_CYCLE_ANCHOR_HINT": "Sets the exact next reset date. This overrides the billing cycle day; clear it to use the day above.",
+      "BILLING_CYCLE_HINT": "Monthly allowance resets on this day at 00:00 in the selected timezone.",
+      "CREDIT_EXPIRES_ON": "Existing credits expire on",
+      "CREDIT_EXPIRES_ON_HINT": "Updates the expiry date of all remaining credits. Leave unchanged to keep the current expiry.",
       "EXPIRY_PLACEHOLDER": "Blank = never expires",
       "TOPUP_EXPIRY_PLACEHOLDER": "Blank = account default",
       "UNLIMITED_HINT": "For quota fields, leave blank or set to 0 for unlimited. Indexing tokens per AI credit defaults to {default} when blank; set to 0 to not charge knowledge base indexing.",

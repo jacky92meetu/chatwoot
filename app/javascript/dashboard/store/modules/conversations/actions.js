@@ -334,6 +334,20 @@ const actions = {
     commit(types.ASSIGN_AGENT, { conversationId, assignee, assigneeType });
   },
 
+  assignToAi: async ({ dispatch, commit }, conversationId) => {
+    const { data } = await ConversationApi.assignToAi({ conversationId });
+    dispatch('setCurrentChatAssignee', {
+      conversationId,
+      assignee: null,
+      assigneeType: null,
+    });
+    commit(types.CHANGE_CONVERSATION_STATUS, {
+      conversationId,
+      status: data.status,
+      snoozedUntil: null,
+    });
+  },
+
   assignTeam: async ({ dispatch }, { conversationId, teamId }) => {
     try {
       const response = await ConversationApi.assignTeam({

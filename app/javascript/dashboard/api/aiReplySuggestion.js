@@ -10,8 +10,10 @@ class AiReplySuggestionAPI extends ApiClient {
     return axios.get(`${this.url}/${conversationId}/ai_reply_suggestion`);
   }
 
-  generate(conversationId) {
-    return axios.post(`${this.url}/${conversationId}/ai_reply_suggestion`);
+  generate(conversationId, instruction = '') {
+    return axios.post(`${this.url}/${conversationId}/ai_reply_suggestion`, {
+      instruction,
+    });
   }
 }
 

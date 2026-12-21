@@ -351,7 +351,8 @@ module Ai
       def gap_fields
         group = 'Knowledge gap AI'
         bools = { 'fullVerify' => 'Full verify', 'deepResearch' => 'Deep research',
-                  'draftTestSkipIntent' => 'Draft tests skip intent' }
+                  'draftTestSkipIntent' => 'Draft tests skip intent',
+                  'llmKeywordRuleSimilarity' => 'Use AI to detect similar keyword rules' }
         ints = { 'maxAnalysesPerQuestion' => ['Max analyses per question (0 = unlimited)', 0],
                  'maxFaqTests' => ['Max FAQ tests', 3], 'maxSpokeTests' => ['Max spoke tests', 5],
                  'approveChargeCredits' => ['Credits charged on approve (0 = free)', 0],

@@ -13,6 +13,7 @@ module Ai
       @reply = options[:reply].to_s.strip
       @description = options[:description].to_s.strip
       @name = sanitize_name(options[:name])
+      @auto = options[:auto] == true
     end
 
     def call
@@ -21,10 +22,13 @@ module Ai
       rule = nil
       ActiveRecord::Base.transaction do
         rule = @rule_id ? append_keywords! : create_rule!
-        @query.update!(fix_status: 'approved', fix_approved_at: Time.current, fix_approved_by_id: @user&.id,
-                       ai_analysis: @query.ai_analysis.to_h.merge(
-                         'approved_keywords' => @keywords, 'approved_keyword' => @keywords.first, 'approved_rule' => rule.name
-                       ))
+        attrs = { fix_status: 'approved', fix_approved_at: Time.current, fix_approved_by_id: @user&.id,
+                  ai_analysis: @query.ai_analysis.to_h.merge(
+                    'approved_keywords' => @keywords, 'approved_keyword' => @keywords.first, 'approved_rule' => rule.name
+                  ) }
+        attrs[:fix_auto_approved] = true if @auto
+        @query.update!(attrs)
+        mark_covered_gaps!(rule)
       end
       @query
     rescue Ai::GapApprovalCharge::Error => e
@@ -66,6 +70,11 @@ module Ai
     end
 
     def create_rule!
+      matcher = Ai::GapKeywordRuleMatcher.new(@account_id)
+      draft = { 'name' => @name, 'description' => @description, 'keywords' => @keywords, 'reply' => @reply }
+      similar = matcher.find(draft)
+      return matcher.merge!(similar, draft) if similar
+
       N8n::Limits.check!(@account_id, 'keyword_rules')
       N8nAiIntentRule.create!(account_id: @account_id, name: unique_name, reply: @reply, keywords: @keywords,
                               description: @description.presence || "Created from a knowledge gap: #{@query.question}".first(500))
@@ -73,6 +82,18 @@ module Ai
       raise Error, e.message
     rescue ActiveRecord::RecordInvalid => e
       raise Error, e.record.errors.full_messages.to_sentence
+    end
+
+    def mark_covered_gaps!(rule)
+      N8nAiUnansweredQuery.where(account_id: @account_id, status: 'open')
+                          .where.not(id: @query.id)
+                          .where(fix_status: [nil, 'ready', 'queued'])
+                          .find_each do |gap|
+        hits = Ai::GapRuleCoverage.matching_keywords(rule, gap.question)
+        next if hits.empty?
+
+        Ai::GapRuleCoverage.mark_covered!(gap, rule, hits, covered_by_gap_id: @query.id, auto: @auto)
+      end
     end
 
     def sanitize_name(value)

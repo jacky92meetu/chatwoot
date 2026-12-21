@@ -19,6 +19,7 @@ const { t } = useI18n();
 
 const status = ref(null);
 const suggestion = ref('');
+const extraContext = ref('');
 const isOpen = ref(false);
 const isLoading = ref(false);
 
@@ -45,7 +46,10 @@ const generate = async () => {
   isLoading.value = true;
   isOpen.value = true;
   try {
-    const { data } = await aiReplySuggestionAPI.generate(props.conversationId);
+    const { data } = await aiReplySuggestionAPI.generate(
+      props.conversationId,
+      extraContext.value.trim()
+    );
     suggestion.value = data.suggestion;
     status.value = { ...status.value, reply_suggestion_daily: data.daily };
     notifyAiUsageChanged();
@@ -64,7 +68,7 @@ const generate = async () => {
 
 const onButtonClick = () => {
   if (isLoading.value) return;
-  generate();
+  isOpen.value = !isOpen.value;
 };
 
 const useSuggestion = () => {
@@ -76,6 +80,7 @@ watch(
   () => props.conversationId,
   () => {
     suggestion.value = '';
+    extraContext.value = '';
     isOpen.value = false;
     loadStatus();
   }
@@ -106,16 +111,27 @@ onMounted(loadStatus);
     />
     <div
       v-if="isOpen"
-      class="absolute bottom-full start-0 z-50 mb-2 w-80 p-3 border rounded-lg shadow-lg bg-n-alpha-3 backdrop-blur-[100px] border-n-weak"
+      class="absolute bottom-full start-0 z-50 w-96 max-w-[calc(100vw-2rem)] max-h-[70vh] p-3 mb-2 overflow-y-auto border rounded-lg shadow-lg bg-n-alpha-3 backdrop-blur-[100px] border-n-weak"
     >
       <p v-if="isLoading" class="mb-0 text-sm text-n-slate-11">
         {{ t('CONVERSATION.REPLYBOX.AI_SUGGESTION.GENERATING') }}
       </p>
       <template v-else>
-        <p class="mb-2 text-sm whitespace-pre-wrap text-n-slate-12">
+        <p
+          v-if="suggestion"
+          class="mb-2 text-sm whitespace-pre-wrap text-n-slate-12"
+        >
           {{ suggestion }}
         </p>
-        <div class="flex items-center justify-between gap-2">
+        <textarea
+          v-model="extraContext"
+          rows="2"
+          class="w-full p-2 text-sm text-n-slate-12 rounded-lg resize-y outline outline-1 outline-n-weak bg-n-alpha-black2"
+          :placeholder="
+            t('CONVERSATION.REPLYBOX.AI_SUGGESTION.EXTRA_PLACEHOLDER')
+          "
+        />
+        <div class="flex flex-col gap-2 mt-2">
           <span class="text-xs text-n-slate-11">
             <template v-if="daily.limit > 0">
               {{
@@ -133,16 +149,21 @@ onMounted(loadStatus);
               }}
             </template>
           </span>
-          <div class="flex gap-2">
+          <div class="flex justify-end gap-2">
             <NextButton
               sm
               slate
               faded
               :disabled="limitReached"
-              :label="t('CONVERSATION.REPLYBOX.AI_SUGGESTION.REGENERATE')"
+              :label="
+                suggestion
+                  ? t('CONVERSATION.REPLYBOX.AI_SUGGESTION.REGENERATE')
+                  : t('CONVERSATION.REPLYBOX.AI_SUGGESTION.GENERATE')
+              "
               @click="generate"
             />
             <NextButton
+              v-if="suggestion"
               sm
               :label="t('CONVERSATION.REPLYBOX.AI_SUGGESTION.USE')"
               @click="useSuggestion"

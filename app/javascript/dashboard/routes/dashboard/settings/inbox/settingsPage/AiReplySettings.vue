@@ -53,6 +53,12 @@ const inboundOptions = computed(() => [
   })),
 ]);
 
+const parseChatIds = value =>
+  (Array.isArray(value) ? value : [value])
+    .flatMap(item => String(item || '').split(/[\n,]/))
+    .map(item => item.trim())
+    .filter(Boolean);
+
 const resetForm = () => {
   const settings = props.inbox.ai_reply_settings || {};
   form.reply_in_direct =
@@ -60,9 +66,7 @@ const resetForm = () => {
   form.reply_in_groups =
     settings.reply_in_groups === true || settings.reply_in_groups === 'true';
   form.inbound_selected = settings.inbound_mode === 'selected';
-  form.inbound_chat_ids = Array(settings.inbound_chat_ids || [])
-    .map(String)
-    .filter(Boolean);
+  form.inbound_chat_ids = parseChatIds(settings.inbound_chat_ids);
   form.reply_to_customer =
     settings.reply_to_customer === true ||
     settings.reply_to_customer === 'true';
@@ -91,9 +95,7 @@ const resetForm = () => {
   form.human_takeover_resume_keyword =
     settings.human_takeover_resume_keyword || '';
   form.keyword = settings.keyword || '';
-  form.group_ids = Array(settings.group_ids || [])
-    .map(String)
-    .filter(Boolean);
+  form.group_ids = parseChatIds(settings.group_ids);
 };
 
 const loadAudience = async () => {
@@ -127,7 +129,7 @@ const save = async () => {
         reply_in_groups: form.reply_in_groups,
         inbound_mode: form.inbound_selected ? 'selected' : 'all',
         inbound_chat_ids: form.inbound_selected
-          ? form.inbound_chat_ids.filter(Boolean)
+          ? parseChatIds(form.inbound_chat_ids)
           : [],
         reply_to_customer: form.reply_to_customer,
         reply_to_self: form.reply_to_self,
@@ -140,7 +142,7 @@ const save = async () => {
         human_takeover_resume_keyword:
           form.human_takeover_resume_keyword.trim(),
         keyword: form.keyword.trim(),
-        group_ids: form.group_ids.filter(Boolean),
+        group_ids: parseChatIds(form.group_ids),
       },
     });
     useAlert(t('INBOX_MGMT.AI_REPLY_SETTINGS.SAVED'));

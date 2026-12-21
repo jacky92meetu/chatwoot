@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
-import { n8nAssistantSettingsAPI } from 'dashboard/api/n8nSettings';
+import { n8nAiAssistantAPI } from 'dashboard/api/n8nSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const { t } = useI18n();
@@ -28,7 +28,7 @@ const apply = data => {
 const load = async () => {
   isLoading.value = true;
   try {
-    const { data } = await n8nAssistantSettingsAPI.getSettings();
+    const { data } = await n8nAiAssistantAPI.getSettings();
     apply(data);
   } catch (error) {
     useAlert(apiError(error));
@@ -40,7 +40,7 @@ const load = async () => {
 const save = async () => {
   isSaving.value = true;
   try {
-    const { data } = await n8nAssistantSettingsAPI.updateSettings({
+    const { data } = await n8nAiAssistantAPI.updateSettings({
       show_name: showName.value,
       global_system_prompt: globalPrompt.value,
       rag_answer_rules: ragRules.value,

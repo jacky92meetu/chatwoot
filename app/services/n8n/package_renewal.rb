@@ -12,12 +12,15 @@ module N8n
     LOCK_TTL = 30.seconds.to_i
     IDEMPOTENCY_TTL = 60.seconds.to_i
 
-    def initialize(account, actor: nil)
+    def initialize(account, actor: nil, renewal_date: nil)
       @account = account
       @actor = actor
+      @renewal_date = parse_renewal_date(renewal_date)
     end
 
     def perform
+      raise Error, 'Renewal date must be in the future.' if @renewal_date && @renewal_date <= today_in_billing_zone
+
       lock_key = "n8n-ai-package-renewal:#{@account.id}"
       idempotency_key = "n8n-ai-package-renewal-idempotency:#{@account.id}"
       if recently_renewed?(idempotency_key)
@@ -38,6 +41,7 @@ module N8n
     private
 
     def renew_cycle
+      apply_cycle_anchor! if @renewal_date
       quota = N8n::AiQuota.status(@account.id)
       period_start = parse_time(quota[:period_start])
       period_end = parse_time(quota[:period_end])
@@ -94,12 +98,14 @@ module N8n
         credits_after = if source.reason == 'manual_set'
                           N8n::AiQuota.set_credits!(
                             @account.id, target: amount, actor_id: @actor&.id,
-                                         note: 'Renewal reset to manual target'
+                                         note: 'Renewal reset to manual target',
+                                         expires_at: renewal_expires_at
                           )
                         else
                           N8n::AiQuota.add_credits!(
                             @account.id, amount: amount, actor_id: @actor&.id,
-                                         expires_in_days: credit_expiry_days, note: 'Early renewal top-up'
+                                         expires_in_days: credit_expiry_days, note: 'Early renewal top-up',
+                                         expires_at: renewal_expires_at
                           )
                         end
         create_credit_renewal(source, amount, credits_before, credits_after, renewal_time, reason)
@@ -150,6 +156,36 @@ module N8n
 
     def package_snapshot
       N8n::Limits.setting_values(@account.id)
+    end
+
+    def apply_cycle_anchor!
+      values = N8n::Limits.setting_values(@account.id).merge('billing_cycle_anchor_on' => @renewal_date.iso8601)
+      Ai::HubSettingStore.write_value!(@account.id, N8n::Limits::SETTING_NAME, values,
+                                       description: 'Per-account package limits. 0 or blank means unlimited.')
+    end
+
+    def renewal_expires_at
+      return nil unless @renewal_date
+
+      billing_zone.local(@renewal_date.year, @renewal_date.month, @renewal_date.day, 23, 59, 59)
+    end
+
+    def billing_zone
+      zone_name = N8n::Limits.setting_values(@account.id)['billing_timezone'].to_s
+      ActiveSupport::TimeZone[zone_name] || ActiveSupport::TimeZone['UTC']
+    end
+
+    def today_in_billing_zone
+      Time.current.in_time_zone(billing_zone).to_date
+    end
+
+    def parse_renewal_date(value)
+      raw = value.to_s.strip
+      return nil if raw.blank?
+
+      Date.iso8601(raw)
+    rescue ArgumentError
+      raise Error, 'Renewal date must be a valid date (YYYY-MM-DD).'
     end
 
     def parse_time(value)
