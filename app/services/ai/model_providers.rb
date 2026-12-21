@@ -22,7 +22,7 @@ class Ai::ModelProviders
       rag = engine(account_id)
       {
         roles: ROLES.index_with { |role| public_entry(account_id, role, current[role].to_h, rag) },
-        engine: rag.slice('embeddingModel', 'chatModel', 'topK'),
+        engine: rag.slice('embeddingModel', 'chatModel', 'topK').merge(Ai::RagRetrievalSettings.resolve(rag)),
         providers: PROVIDERS, routing: ROUTING
       }
     end
@@ -142,7 +142,10 @@ class Ai::ModelProviders
         value[key] = model
       end
       value['topK'] = top_k(input['topK']) if input.key?('topK')
+      value = Ai::RagRetrievalSettings.apply(value, input) if input.keys.any? { |key| Ai::RagRetrievalSettings::KEYS.include?(key.to_s) }
       row.update!(value: value)
+    rescue Ai::RagRetrievalSettings::InvalidError => e
+      raise InvalidError, e.message
     end
 
     def save_gap_model!(account_id, entry)

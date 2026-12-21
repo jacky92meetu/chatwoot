@@ -19,6 +19,8 @@ module Ai
       'spoke_reply_pct' => 100, 'spoke_reply_input_tokens' => 1000, 'spoke_reply_output_tokens' => 300,
       'gap_input_tokens' => 3000, 'gap_output_tokens' => 500,
       'rerank_pct' => 0, 'rerank_tokens' => 1500, 'rerank_price' => 0.0, 'rerank_request_price' => 0.0,
+      'rag_rerank_enabled' => 0, 'rag_rerank_candidates' => 10, 'rag_rerank_tokens' => 3000,
+      'rag_expansion_enabled' => 0, 'rag_expansion_input_tokens' => 500, 'rag_expansion_output_tokens' => 80,
       'vision_images' => 10, 'vision_input_tokens' => 800, 'vision_output_tokens' => 150
     }.freeze
 
@@ -142,8 +144,14 @@ module Ai
         money_detail('reply_rerank', 'Spoke rerank cost / reply',
                      "rerank_pct% × ((rerank_tokens × rerank_price) ÷ 1,000,000 + rerank_request_price) = #{n(i('rerank_pct'))}% × ((#{n(i('rerank_tokens'))} × #{n(i('rerank_price'))}) ÷ 1,000,000 + #{n(i('rerank_request_price'))})",
                      rerank_cost),
+        money_detail('rag_rerank', 'RAG rerank cost / reply',
+                     "enabled × ((rag_rerank_tokens × rerank_price) ÷ 1,000,000 + rerank_request_price) = #{n(rag_rerank_cost_each)}",
+                     rag_rerank_cost_each),
+        money_detail('rag_expansion', 'RAG query expansion cost / reply',
+                     "enabled × (rag_expansion_input_tokens × input_price + rag_expansion_output_tokens × output_price) ÷ 1,000,000 = #{n(rag_expansion_cost_each)}",
+                     rag_expansion_cost_each),
         money_detail('reply_per_reply', 'Total reply cost / reply',
-                     "after-cache LLM + embedding + intent + spoke reply + rerank = #{n(cache_adjusted)} + #{n(i('embedding_cost'))} + #{n(intent_cost)} + #{n(spoke_reply_cost)} + #{n(rerank_cost)}",
+                     "after-cache LLM + embedding + intent + spoke reply + rerank + RAG rerank + expansion = #{n(cache_adjusted)} + #{n(i('embedding_cost'))} + #{n(intent_cost)} + #{n(spoke_reply_cost)} + #{n(rerank_cost)} + #{n(rag_rerank_cost_each)} + #{n(rag_expansion_cost_each)}",
                      reply_per_each),
         detail('replies', 'Replies / credits used (cycle = package_size; credit = package_size − RAG credits − gap credits)',
                "cycle: package_size = #{n(i('package_size'))}; credit: max(#{n(i('package_size'))} − #{n(credit_result['rag_credits'])} − #{n(credit_result['gap_credits'])}, 0)",
@@ -305,7 +313,20 @@ module Ai
 
     def reply_cost_each
       llm = tokens_cost('input_tokens', 'output_tokens', 'input_price', 'output_price')
-      (llm * (1 - ([i('cache_hit_pct'), 100].min / 100.0))) + i('embedding_cost') + intent_cost + spoke_reply_cost + rerank_cost
+      (llm * (1 - ([i('cache_hit_pct'), 100].min / 100.0))) + i('embedding_cost') + intent_cost + spoke_reply_cost + rerank_cost +
+        rag_rerank_cost_each + rag_expansion_cost_each
+    end
+
+    def rag_rerank_cost_each
+      return 0.0 unless i('rag_rerank_enabled').positive?
+
+      ((i('rag_rerank_tokens') * i('rerank_price').to_f) / 1_000_000.0) + i('rerank_request_price').to_f
+    end
+
+    def rag_expansion_cost_each
+      return 0.0 unless i('rag_expansion_enabled').positive?
+
+      tokens_cost('rag_expansion_input_tokens', 'rag_expansion_output_tokens', 'input_price', 'output_price')
     end
 
     # Spoke reranking on the share of replies that use it; a model bills either per token or per request.
@@ -439,7 +460,9 @@ module Ai
 
     def n(value)
       number = value.to_f
-      number == number.to_i ? number.to_i.to_s : number.round(6).to_s
+      return number.to_i.to_s if number == number.to_i
+
+      format('%.6f', number.round(6)).sub(/0+\z/, '').sub(/\.\z/, '')
     end
   end
 end

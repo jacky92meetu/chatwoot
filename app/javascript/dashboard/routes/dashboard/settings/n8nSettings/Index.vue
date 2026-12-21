@@ -386,7 +386,13 @@ const saveRecord = async values => {
     if (data?.upload) messageKey = 'N8N_SETTINGS.RAG_UPLOAD.QUEUED';
     else if (selectedRecord.value)
       messageKey = 'N8N_SETTINGS.API.UPDATE_SUCCESS';
-    useAlert(t(messageKey));
+    if (data?.sources?.length)
+      useAlert(
+        t('N8N_SETTINGS.RAG_UPLOAD.QUEUED_MANY', {
+          count: data.sources.length,
+        })
+      );
+    else useAlert(t(messageKey));
     closeForm();
     await fetchRecords({ silent: true });
     if (isRag.value) uploadPanel.value?.refresh();

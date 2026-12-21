@@ -14,11 +14,23 @@ class Ai::GapAnalysisJob < ApplicationJob
       return
     end
 
-    coverage = Ai::GapRuleCoverage.rule_for(query.account_id, query.question)
-    if coverage
-      rule, hits = coverage
-      Ai::GapRuleCoverage.mark_covered!(query, rule, hits, auto: auto)
+    if auto && query.question_occurrences >= Ai::GapAutoFix::STOP_AFTER_REPEATS
+      Ai::GapAutoFix.stop_auto_fix!(query)
       return
+    end
+
+    if auto && query.question_occurrences >= 2 && Ai::GapAutoFix.previous_llm_fix?(query)
+      Ai::GapAutoFix.stop_auto_fix!(query, note: Ai::GapAutoFix::LLM_ANALYSIS_STOP_NOTE)
+      return
+    end
+
+    unless Ai::GapAutoFix.retry_after_failed_fix?(query)
+      coverage = Ai::GapRuleCoverage.rule_for(query.account_id, query.question)
+      if coverage
+        rule, hits = coverage
+        Ai::GapRuleCoverage.mark_covered!(query, rule, hits, auto: auto)
+        return
+      end
     end
 
     amount = suggestion_amount(query)

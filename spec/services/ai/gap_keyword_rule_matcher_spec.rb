@@ -44,21 +44,32 @@ RSpec.describe Ai::GapKeywordRuleMatcher do
       allow(Ai::LlmClients).to receive(:for).and_return(client)
     end
 
-    it 'uses the rule id chosen by the LLM' do
+    it 'skips the LLM when deterministic matching already finds a similar rule' do
+      rule
+      expect(client).not_to receive(:chat)
+
+      expect(described_class.new(account.id).find(draft)).to eq(rule)
+    end
+
+    it 'uses the rule id chosen by the LLM when deterministic matching finds nothing' do
       other = N8nAiIntentRule.create!(account_id: account.id, name: 'random_topic', description: 'Something else.',
                                       keywords: %w[random])
       rule
+      unrelated_draft = { 'name' => 'delivery_policy', 'description' => 'Shipping and delivery terms.',
+                          'keywords' => %w[shipping delivery] }
       allow(client).to receive(:chat).and_return({ 'choices' => [{ 'message' => { 'content' => "{\"rule_id\": #{rule.id}}" } }] })
 
-      expect(described_class.new(account.id).find(draft)).to eq(rule)
-      expect(described_class.new(account.id).find(draft)).not_to eq(other)
+      expect(described_class.new(account.id).find(unrelated_draft)).to eq(rule)
+      expect(described_class.new(account.id).find(unrelated_draft)).not_to eq(other)
     end
 
-    it 'falls back to deterministic matching when the LLM response is invalid' do
+    it 'returns nil when the LLM response is invalid and no deterministic match exists' do
       rule
+      unrelated_draft = { 'name' => 'delivery_policy', 'description' => 'Shipping and delivery terms.',
+                          'keywords' => %w[shipping delivery] }
       allow(client).to receive(:chat).and_return({ 'choices' => [{ 'message' => { 'content' => 'not json' } }] })
 
-      expect(described_class.new(account.id).find(draft)).to eq(rule)
+      expect(described_class.new(account.id).find(unrelated_draft)).to be_nil
     end
   end
 end

@@ -456,12 +456,12 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     require 'csv'
     CSV.generate do |csv|
       csv << ['Account ID', 'Account', 'Replies', 'Credits charged', 'Action credits', 'Gap suggest credits', 'Gap approve credits', 'Gap test credits', 'Spoke AI credits', 'Playground credits', 'LLM calls', 'Input tokens', 'Output tokens',
-              'Reply LLM cost USD', 'RAG index cost USD', 'Gap analysis cost USD', 'Gap tests cost USD', 'Vision image cost USD', 'AI playground cost USD', 'Spoke AI generate cost USD', 'Total cost USD',
+              'Reply LLM cost USD', 'Rerank/expansion cost USD', 'RAG index cost USD', 'Gap analysis cost USD', 'Gap tests cost USD', 'Vision image cost USD', 'AI playground cost USD', 'Spoke AI generate cost USD', 'Total cost USD',
               'Package credits', 'Package total cost min USD', 'Package total cost avg USD', 'Package total cost max USD']
       (@report.rows + [@report.totals]).each do |r|
         csv << [r.account_id, r.account_name, r.replies, r.credits, r.action_credits_total, r.gap_suggest_credits, r.gap_approve_credits,
                 r.gap_test_credits, r.spoke_credits, r.playground_credits, r.llm_calls, r.input_tokens, r.output_tokens,
-                r.reply_cost.round(6), r.rag_cost.round(6), r.gap_cost.round(6), r.gap_test_cost.round(6), r.vision_cost.round(6), r.playground_cost.to_f.round(6),
+                r.reply_cost.round(6), r.rerank_cost.round(6), r.rag_cost.round(6), r.gap_cost.round(6), r.gap_test_cost.round(6), r.vision_cost.round(6), r.playground_cost.to_f.round(6),
                 r.spoke_cost.to_f.round(6), r.total_cost.round(6),
                 r.package_unlimited ? 'unlimited' : r.package_credits,
                 *%i[min avg max].map { |sc| r.package_total_cost(sc)&.round(6) }]

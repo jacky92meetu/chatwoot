@@ -338,12 +338,13 @@ RSpec.describe Ai::HubRouter do
   end
 
   describe '#rag_search_query' do
-    it 'uses the keyword rule name and description instead of the message' do
+    it 'keeps the message and adds the keyword rule name and description' do
+      router.instance_variable_set(:@question, 'what is the salary?')
       router.instance_variable_set(:@intent_source, 'keyword')
       router.instance_variable_set(:@keyword_intent, 'salary_enquiry')
       allow(router).to receive(:intents).and_return([{ 'name' => 'salary_enquiry', 'description' => 'Salary and pay questions' }])
 
-      expect(router.send(:rag_search_query)).to eq('salary enquiry: Salary and pay questions')
+      expect(router.send(:rag_search_query)).to eq('what is the salary? salary enquiry: Salary and pay questions')
     end
 
     it 'keeps the customer question without a keyword match' do

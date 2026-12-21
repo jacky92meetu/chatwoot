@@ -81,55 +81,79 @@ const resetForm = () => {
   props.resourceConfig.fields.forEach(field => {
     form[field.key] = initialValue(field);
   });
+  form.files = [];
 };
+
+const isMultiFileCreate = () =>
+  !props.record &&
+  form.source_type === 'file' &&
+  Array.isArray(form.files) &&
+  form.files.length > 1;
 
 watch(() => props.record, resetForm, { immediate: true });
 
-const handleFile = (field, event) => {
-  const file = event.target.files?.[0];
-  if (!file) return;
+const handleFile = async (field, event) => {
+  const selected = Array.from(event.target.files || []);
+  if (!selected.length) return;
+  const files = props.record ? selected.slice(0, 1) : selected;
 
   const clearFile = () => {
     form[field.key] = '';
     form.filename = '';
     form.content_type = '';
     form.byte_size = '';
+    form.files = [];
   };
 
   const maxBytes = props.uploadMaxBytes || field.maxBytes || 2097152;
-  if (file.size > maxBytes) {
-    clearFile();
-    errors[field.key] = t('N8N_SETTINGS.VALIDATION.FILE_TOO_LARGE');
-    return;
-  }
-
-  const name = (file.name || '').toLowerCase();
   const accepted = (field.accept || '')
     .split(',')
     .map(extension => extension.trim().toLowerCase())
     .filter(Boolean);
-  if (
-    accepted.length &&
-    !accepted.some(extension => name.endsWith(extension))
-  ) {
-    clearFile();
-    errors[field.key] = t('N8N_SETTINGS.VALIDATION.FILE_TYPE');
-    return;
+
+  for (const file of files) {
+    if (file.size > maxBytes) {
+      clearFile();
+      errors[field.key] = t('N8N_SETTINGS.VALIDATION.FILE_TOO_LARGE');
+      return;
+    }
+    const name = (file.name || '').toLowerCase();
+    if (
+      accepted.length &&
+      !accepted.some(extension => name.endsWith(extension))
+    ) {
+      clearFile();
+      errors[field.key] = t('N8N_SETTINGS.VALIDATION.FILE_TYPE');
+      return;
+    }
   }
 
-  const reader = new FileReader();
-  reader.onload = () => {
-    form[field.key] = String(reader.result || '');
-    form.filename = file.name;
-    form.content_type = file.type || '';
-    form.byte_size = file.size;
+  try {
+    const read = file =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          resolve({
+            filename: file.name,
+            content_type: file.type || '',
+            byte_size: file.size,
+            file_data: String(reader.result || ''),
+          });
+        reader.onerror = () => reject(new Error('read failed'));
+        reader.readAsDataURL(file);
+      });
+    const results = await Promise.all(files.map(read));
+    form.files = results;
+    const first = results[0];
+    form[field.key] = first.file_data;
+    form.filename = first.filename;
+    form.content_type = first.content_type;
+    form.byte_size = first.byte_size;
     delete errors[field.key];
-  };
-  reader.onerror = () => {
+  } catch {
     clearFile();
     errors[field.key] = t('N8N_SETTINGS.VALIDATION.FILE_READ');
-  };
-  reader.readAsDataURL(file);
+  }
 };
 
 const parseField = field => {
@@ -165,7 +189,11 @@ const parseField = field => {
   }
 
   if (field.type === 'textFile') {
-    if (!String(value).trim() && !props.record?.has_content) {
+    if (
+      !String(value).trim() &&
+      !props.record?.has_content &&
+      !(form.files && form.files.length)
+    ) {
       errors[field.key] = t('N8N_SETTINGS.VALIDATION.FILE_REQUIRED');
       return { valid: false };
     }
@@ -177,6 +205,9 @@ const parseField = field => {
   }
 
   if (field.required && !String(value).trim()) {
+    if (field.key === 'name' && isMultiFileCreate()) {
+      return { valid: true, value: '' };
+    }
     errors[field.key] = t('N8N_SETTINGS.VALIDATION.REQUIRED');
     return { valid: false };
   }
@@ -213,6 +244,9 @@ const submit = () => {
     if (result.valid) payload[field.key] = result.value;
   });
 
+  if (valid && form.files?.length && !props.record) {
+    payload.files = form.files;
+  }
   if (valid) emit('submit', payload);
 };
 </script>
@@ -242,9 +276,16 @@ const submit = () => {
           <input
             type="file"
             :accept="field.accept"
+            :multiple="!record"
             class="block w-full text-sm text-n-slate-11 file:mr-3 file:rounded-md file:border-0 file:bg-n-alpha-2 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-n-slate-12"
             @change="handleFile(field, $event)"
           />
+          <p
+            v-if="!record && form.files && form.files.length > 1"
+            class="mb-0 text-xs text-n-slate-11"
+          >
+            {{ form.files.length }} files selected
+          </p>
           <p v-if="errors[field.key]" class="mb-0 text-xs text-n-ruby-9">
             {{ errors[field.key] }}
           </p>

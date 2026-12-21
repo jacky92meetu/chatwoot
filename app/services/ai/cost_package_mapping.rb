@@ -16,7 +16,9 @@ module Ai
       'rag_reindexes' => 'reindex_max_runs_per_day',
       'gap_fixes' => 'gap_max_analyses_per_day',
       'gap_credits' => 'gap.approveChargeCredits',
-      'gap_llm_similarity' => 'gap.llmKeywordRuleSimilarity'
+      'gap_llm_similarity' => 'gap.llmKeywordRuleSimilarity',
+      'rag_rerank_enabled' => 'rag_rerank_enabled',
+      'rag_rerank_candidates' => 'rag_rerank_candidates'
     }.freeze
     MODELS = {
       'chat_model' => 'model.chat.model',

@@ -42,7 +42,7 @@ module Ai
 
     def keyword_rule_eligible?
       draft = keyword_rule_draft
-      return false unless @analysis['fix_type'] == 'add_keyword_rule' && draft.present? && Array(draft['keywords']).any?
+      return false unless draft.present? && Array(draft['keywords']).any?
       return false if draft['reply'].present? && !@analysis['answer_found']
 
       true

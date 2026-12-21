@@ -17,11 +17,14 @@ module Ai
       draft = (draft || {}).to_h
       return nil if draft.blank?
 
+      deterministic = deterministic_match(draft)
+      return deterministic if deterministic
+
       if Ai::GapSettings.for(@account_id)['llmKeywordRuleSimilarity'] == true
         found, resolved = llm_match(draft)
         return found if resolved
       end
-      deterministic_match(draft)
+      nil
     end
 
     def merge!(rule, draft)

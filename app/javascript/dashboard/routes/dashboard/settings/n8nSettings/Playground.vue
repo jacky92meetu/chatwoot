@@ -236,6 +236,23 @@ const clearChat = () => {
                       }}{{ t('N8N_SETTINGS.PLAYGROUND.SEPARATOR') }}
                       {{ message.trace.spoke_routing }}
                     </span>
+                    <span v-if="message.trace.rag_rerank">
+                      RAG rerank{{ t('N8N_SETTINGS.PLAYGROUND.SEPARATOR') }}
+                      {{ message.trace.rag_rerank }}
+                      <template v-if="message.trace.rag_rerank_candidates">
+                        ({{ message.trace.rag_rerank_candidates }})
+                      </template>
+                    </span>
+                    <span v-if="message.trace.rag_best_score !== undefined">
+                      RAG confidence{{ t('N8N_SETTINGS.PLAYGROUND.SEPARATOR') }}
+                      score {{ message.trace.rag_best_score }}
+                      <template v-if="message.trace.rag_margin !== undefined">
+                        · margin {{ message.trace.rag_margin }}
+                      </template>
+                    </span>
+                    <span v-if="message.trace.rag_query_expanded">
+                      RAG query expansion{{ t('N8N_SETTINGS.PLAYGROUND.SEPARATOR') }}yes
+                    </span>
                     <span>
                       {{ t('N8N_SETTINGS.PLAYGROUND.HANDOFF')
                       }}{{ t('N8N_SETTINGS.PLAYGROUND.SEPARATOR') }}

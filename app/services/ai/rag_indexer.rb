@@ -11,8 +11,9 @@ module Ai
     TIMEOUT_MS = 20
     DEFAULT_MAX_PAGES = 300
     MAX_SITEMAPS = 50
-    CHUNK_SIZE = 480
-    CHUNK_OVERLAP = 80
+    CHUNK_SIZE = 1200
+    CHUNK_OVERLAP = 200
+    CHUNKER_VERSION = 2
     MIN_CHUNK_CHARS = 10
     EMBED_BATCH = 64
     CRAWL_CONCURRENCY = 4
@@ -27,6 +28,9 @@ module Ai
       @account_id = account.id
       @cfg = HubConfig.load(@account_id)
       @rag = @cfg[:n8n_rag]
+      retrieval = Ai::RagRetrievalSettings.resolve(@rag.to_h)
+      @chunk_size = retrieval['chunkSize']
+      @chunk_overlap = retrieval['chunkOverlap']
     end
 
     # Indexes one uploaded file immediately, without touching website/URL docs.
@@ -867,7 +871,7 @@ module Ai
     # Includes chunker + embedding model + image settings in the hash, so changing any of them
     # forces a re-embed instead of reusing embeddings that no longer match.
     def content_hash(text, model, image_settings, media_settings = nil)
-      Digest::SHA256.hexdigest([text, CHUNK_SIZE, CHUNK_OVERLAP, model, image_signature(image_settings),
+      Digest::SHA256.hexdigest([text, @chunk_size, @chunk_overlap, CHUNKER_VERSION, model, image_signature(image_settings),
                                 media_signature(media_settings || {})].join("\u0000"))
     end
 
@@ -1092,14 +1096,16 @@ module Ai
       out = []
       cur = []
       len = 0
+      size = @chunk_size
+      overlap = @chunk_overlap
       words.each do |w|
-        piece = w.length > CHUNK_SIZE ? w.slice(0, CHUNK_SIZE) : w
-        if len + piece.length + 1 > CHUNK_SIZE && cur.any?
+        piece = w.length > size ? w.slice(0, size) : w
+        if len + piece.length + 1 > size && cur.any?
           out << cur.join(' ')
           keep = []
           k = 0
           (cur.length - 1).downto(0) do |i|
-            break unless k + cur[i].length + 1 <= CHUNK_OVERLAP
+            break unless k + cur[i].length + 1 <= overlap
 
             keep.unshift(cur[i])
             k += cur[i].length + 1

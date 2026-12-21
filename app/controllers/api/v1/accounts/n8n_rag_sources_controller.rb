@@ -18,6 +18,9 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
   end
 
   def create
+    files = requested_files
+    return create_multiple(files) if files.any?
+
     N8n::Limits.check!(Current.account.id, 'rag_sources')
     return render json: { error: "You can add up to #{MAX_SOURCES} sources." }, status: :unprocessable_entity if record_scope.count >= MAX_SOURCES
 
@@ -30,6 +33,47 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     Ai::RagFileProcessJob.perform_later(content_uploaded.id) if content_uploaded.is_a?(N8nRagUpload)
     Ai::RagFileIndexJob.perform_later(Current.account.id, @record.id) if content_uploaded == true
     render_record(status: content_uploaded.is_a?(N8nRagUpload) ? :accepted : :created)
+  rescue N8n::Limits::LimitError => e
+    render json: { error: e.message }, status: :unprocessable_entity
+  rescue ActiveRecord::RecordInvalid => e
+    render json: { error: e.record.errors.full_messages.to_sentence }, status: :unprocessable_entity
+  end
+
+  def create_multiple(files)
+    raw = params.require(:n8n_rag_source).to_unsafe_h.with_indifferent_access
+    return render json: { error: 'Multiple file upload is only supported for local file sources.' }, status: :unprocessable_entity unless raw[:source_type].to_s == 'file'
+
+    if record_scope.count + files.length > MAX_SOURCES
+      return render json: { error: "You can add up to #{MAX_SOURCES} sources." }, status: :unprocessable_entity
+    end
+
+    jobs = []
+    created = []
+    uploads = []
+    N8nRagSource.transaction do
+      files.each do |file|
+        N8n::Limits.check!(Current.account.id, 'rag_sources')
+        filename = File.basename(file[:filename].to_s.tr('\\', '/').presence || 'uploaded.txt')
+        name = files.length == 1 ? raw[:name].to_s.strip.presence : nil
+        name ||= File.basename(filename, File.extname(filename)).presence || filename
+        attrs = build_attributes(nil, raw_override: raw.except('files').merge('name' => name))
+        record = record_scope.create!(attrs)
+        result = save_uploaded_file!(record, file_data: file[:file_data].to_s, plain_text: '', filename: filename,
+                                            content_type: file[:content_type].to_s)
+        created << record
+        if result.is_a?(N8nRagUpload)
+          uploads << result
+          jobs << [Ai::RagFileProcessJob, result.id]
+        elsif result == true
+          jobs << [Ai::RagFileIndexJob, Current.account.id, record.id]
+        end
+      end
+    end
+    jobs.each do |job, *args|
+      job == Ai::RagFileIndexJob ? job.perform_later(*args) : job.perform_later(args.first)
+    end
+    render json: { sources: created.map { |record| serialize(record) }, uploads: uploads.map { |upload| upload_json(upload) } },
+           status: (uploads.any? ? :accepted : :created)
   rescue N8n::Limits::LimitError => e
     render json: { error: e.message }, status: :unprocessable_entity
   rescue ActiveRecord::RecordInvalid => e
@@ -178,9 +222,22 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
     value.to_s.strip.downcase.sub(%r{\A(https?://)www\.}, '\1').sub(%r{/+\z}, '')
   end
 
-  # Keeps keys this form does not manage (e.g. maxDepth) when editing an existing source.
-  def build_attributes(record)
+  def requested_files
     raw = params.require(:n8n_rag_source)
+    files = raw[:files]
+    return [] unless files.respond_to?(:to_ary) && source_type(raw.to_unsafe_h) == 'file'
+
+    files.to_ary.filter_map do |file|
+      file = file.respond_to?(:to_unsafe_h) ? file.to_unsafe_h.with_indifferent_access : file.to_h.with_indifferent_access
+      next if file[:file_data].to_s.blank?
+
+      file.slice(:filename, :content_type, :file_data)
+    end
+  end
+
+  # Keeps keys this form does not manage (e.g. maxDepth) when editing an existing source.
+  def build_attributes(record, raw_override: nil)
+    raw = raw_override || params.require(:n8n_rag_source)
     existing = record ? (record.value.presence || record.default_value) : {}
     type = SOURCE_TYPES.include?(raw[:source_type].to_s) ? raw[:source_type].to_s : source_type(existing)
     config = existing.merge(
@@ -219,6 +276,15 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
       raise ActiveRecord::RecordInvalid, record
     end
 
+    filename = File.basename(raw[:filename].to_s.tr('\\', '/').presence || record.rag_file&.filename || 'uploaded.txt')
+    result = save_uploaded_file!(record, file_data: file_data, plain_text: plain_text,
+                                         filename: filename, content_type: raw[:content_type].to_s)
+    @upload = result if result.is_a?(N8nRagUpload)
+    result
+  end
+
+  # Validates one file's size/type and stores it as a queued upload or editable text file.
+  def save_uploaded_file!(record, file_data:, plain_text:, filename:, content_type:)
     limits = Ai::RagUploadSettings.settings_for(record.account_id)
     bytes = file_data.present? ? decode_file_data!(file_data, record) : nil
     if bytes && bytes.bytesize > limits['max_file_bytes']
@@ -226,25 +292,23 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
       raise ActiveRecord::RecordInvalid, record
     end
 
-    filename = File.basename(raw[:filename].to_s.tr('\\', '/').presence || record.rag_file&.filename || 'uploaded.txt')
     unless N8nRagFile.text_filename?(filename)
       record.errors.add(:base, 'Unsupported file type. Upload a PDF, DOC, DOCX, PPTX, XLSX, ODT, TXT, MD, CSV, JSON, XML, YAML, LOG, HTML or audio/video file.')
       raise ActiveRecord::RecordInvalid, record
     end
 
     if bytes
-      @upload = N8nRagUpload.create!(account_id: record.account_id, source_id: record.id,
-                                     filename: filename, content_type: raw[:content_type].to_s.presence,
-                                     byte_size: bytes.bytesize, raw_content: bytes,
-                                     status: 'queued', stage: 'queued', progress: 0, total: 1)
-      return @upload
+      return N8nRagUpload.create!(account_id: record.account_id, source_id: record.id,
+                                  filename: filename, content_type: content_type.presence,
+                                  byte_size: bytes.bytesize, raw_content: bytes,
+                                  status: 'queued', stage: 'queued', progress: 0, total: 1)
     end
 
     text = plain_text
     text = text.encode('UTF-8', invalid: :replace, undef: :replace, replace: '') unless text.valid_encoding?
     file = record.rag_file || record.build_rag_file
     file.assign_attributes(account_id: record.account_id, filename: filename,
-                           content_type: raw[:content_type].to_s.presence,
+                           content_type: content_type.presence,
                            byte_size: text.bytesize, content: text)
     file.save!
     true

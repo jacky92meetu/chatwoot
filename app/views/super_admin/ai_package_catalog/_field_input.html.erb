@@ -6,6 +6,8 @@
   <%= select_tag name, options_for_select([['On', 'true'], ['Off', 'false']], value.to_s), class: css %>
 <% when :int %>
   <%= number_field_tag name, display_value, min: 0, step: field.unit.present? ? 'any' : 1, class: css %>
+<% when :float %>
+  <%= number_field_tag name, display_value, min: 0, step: 'any', class: css %>
 <% when :select %>
   <%= select_tag name, options_for_select(field.options, value), class: css %>
 <% when :secret %>

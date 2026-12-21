@@ -90,6 +90,7 @@ module Ai
         case field.type
         when :bool then ActiveModel::Type::Boolean.new.cast(value) == true
         when :int then value.to_s.strip.empty? ? 0 : value.to_i
+        when :float then value.to_s.strip.empty? ? 0.0 : value.to_f
         else value.to_s.strip
         end
       end
@@ -177,6 +178,27 @@ module Ai
 
       def reindex_fields
         [
+          field('rag_rerank_enabled', RAG_GROUP, 'RAG rerank retrieval chunks', :bool, false,
+                reader: ->(id) { Ai::RagRetrievalSettings.for(id)['rerankEnabled'] },
+                writer: ->(id, v) { Ai::RagRetrievalSettings.update!(id, 'rerankEnabled' => v) }),
+          field('rag_rerank_candidates', RAG_GROUP, 'RAG rerank candidates (2-30)', :int, 10,
+                reader: ->(id) { Ai::RagRetrievalSettings.for(id)['rerankCandidates'] },
+                writer: ->(id, v) { Ai::RagRetrievalSettings.update!(id, 'rerankCandidates' => v) }),
+          field('rag_chunk_size', RAG_GROUP, 'RAG chunk size (chars, 200-5000)', :int, 1200,
+                reader: ->(id) { Ai::RagRetrievalSettings.for(id)['chunkSize'] },
+                writer: ->(id, v) { Ai::RagRetrievalSettings.update!(id, 'chunkSize' => v) }),
+          field('rag_chunk_overlap', RAG_GROUP, 'RAG chunk overlap (chars)', :int, 200,
+                reader: ->(id) { Ai::RagRetrievalSettings.for(id)['chunkOverlap'] },
+                writer: ->(id, v) { Ai::RagRetrievalSettings.update!(id, 'chunkOverlap' => v) }),
+          field('rag_rerank_min_score', RAG_GROUP, 'RAG confidence minimum score (0-1)', :float, 0.6,
+                reader: ->(id) { Ai::RagRetrievalSettings.for(id)['minScore'] },
+                writer: ->(id, v) { Ai::RagRetrievalSettings.update!(id, 'minScore' => v) }),
+          field('rag_rerank_min_margin', RAG_GROUP, 'RAG confidence minimum margin (0-1)', :float, 0.02,
+                reader: ->(id) { Ai::RagRetrievalSettings.for(id)['minMargin'] },
+                writer: ->(id, v) { Ai::RagRetrievalSettings.update!(id, 'minMargin' => v) }),
+          field('rag_query_expansion_enabled', RAG_GROUP, 'RAG query expansion after NO_ANSWER', :bool, false,
+                reader: ->(id) { Ai::RagRetrievalSettings.for(id)['queryExpansionEnabled'] },
+                writer: ->(id, v) { Ai::RagRetrievalSettings.update!(id, 'queryExpansionEnabled' => v) }),
           field('reindex_cooldown_minutes', RAG_GROUP, 'Re-index: wait between runs (minutes)', :int,
                 Ai::ReindexCooldown::DEFAULT_MINUTES,
                 reader: ->(id) { Ai::ReindexCooldown.minutes(id) },
@@ -281,7 +303,7 @@ module Ai
                       ->(id) { role_entry(id, 'suggest')[:model] }, ->(id, v) { write_role(id, 'suggest', 'model' => v) }),
           model_field('model.vision.model', 'Vision (image understanding) model (blank = default)', false,
                       ->(id) { role_entry(id, 'vision')[:model] }, ->(id, v) { write_role(id, 'vision', 'model' => v) }),
-          field('model.top_k', 'Models', 'RAG top K (0 = leave as is)', :int, 0, unmanaged_blank: true,
+          field('model.top_k', 'Models', 'RAG top K (0 = leave as is)', :int, 6, unmanaged_blank: true,
                                                                                  reader: ->(id) { rag_engine(id)['topK'].to_i },
                                                                                  writer: ->(id, v) { v.to_i.zero? || write_engine(id, 'topK' => v) })
         ]

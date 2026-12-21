@@ -9,7 +9,7 @@ module Ai
                      :reply_cost, :rag_cost, :gap_cost, :gap_test_cost, :vision_cost, :roles, :package_credits, :package_unlimited,
                      :playground_cost, :playground_runs, :playground_limit, :days_in_month,
                      :peak_rate, :peak_run_cost, :low_rate, :low_run_cost, :spoke_cost, :spoke_runs, :spoke_models, :spoke_limit, :spoke_peak_cost, :spoke_low_cost,
-                     :action_credits, :gap_fix_credits, :feature_usage, keyword_init: true) do
+                     :action_credits, :gap_fix_credits, :feature_usage, :rerank_cost, keyword_init: true) do
       def action_credits_for(action)
         action_credits.to_h[action.to_s].to_i
       end
@@ -47,7 +47,7 @@ module Ai
 
       # Costs covered by package credits. Playground and spoke cost is included only when those actions charged credits.
       def credit_cost
-        reply_cost.to_f + rag_cost.to_f + gap_cost.to_f + gap_test_cost.to_f + vision_cost.to_f +
+        reply_cost.to_f + rerank_cost.to_f + rag_cost.to_f + gap_cost.to_f + gap_test_cost.to_f + vision_cost.to_f +
           (playground_credits.positive? ? playground_cost.to_f : 0) +
           (spoke_credits.positive? ? spoke_cost.to_f : 0)
       end
@@ -141,7 +141,8 @@ module Ai
         pkg_credits, unlimited = package_size(id, credits)
         Row.new(account_id: id, account_name: name, replies: replies[id].to_i, credits: credits,
                 llm_calls: llm[id]&.dig(:calls).to_i, input_tokens: llm[id]&.dig(:input).to_i,
-                output_tokens: llm[id]&.dig(:output).to_i, reply_cost: roles.values.sum,
+                output_tokens: llm[id]&.dig(:output).to_i, reply_cost: roles.except('rerank').values.sum,
+                rerank_cost: roles['rerank'].to_f,
                 rag_cost: rag_cost[id].to_f, gap_cost: gap_cost[id].to_f, gap_test_cost: gap_test_cost[id].to_f,
                 vision_cost: vision_cost[id].to_f, action_credits: action_credits[id] || {},
                 gap_fix_credits: gap_fix_credits[id].to_i, roles: roles,
@@ -161,6 +162,7 @@ module Ai
       @totals ||= Row.new(account_id: nil, account_name: 'Total', replies: rows.sum(&:replies), credits: rows.sum(&:credits),
                           llm_calls: rows.sum(&:llm_calls), input_tokens: rows.sum(&:input_tokens),
                           output_tokens: rows.sum(&:output_tokens), reply_cost: rows.sum(&:reply_cost),
+                          rerank_cost: rows.sum(&:rerank_cost),
                           rag_cost: rows.sum(&:rag_cost), gap_cost: rows.sum(&:gap_cost), gap_test_cost: rows.sum(&:gap_test_cost),
                           vision_cost: rows.sum(&:vision_cost), gap_fix_credits: rows.sum(&:gap_fix_credits),
                           action_credits: rows.each_with_object(Hash.new(0)) { |row, h| row.action_credits.to_h.each { |k, v| h[k] += v.to_i } },
@@ -237,7 +239,7 @@ module Ai
       @llm ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, { calls: r['calls'].to_i, input: r['i'].to_i, output: r['o'].to_i }] }
         SELECT account_id, count(*) AS calls, COALESCE(sum(input_tokens), 0) AS i, COALESCE(sum(output_tokens), 0) AS o
         FROM n8n_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
-        AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'reply_suggestion', 'gap_faq_test', 'gap_draft_test') GROUP BY 1
+        AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision', 'rerank') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'reply_suggestion', 'gap_faq_test', 'gap_draft_test', 'rag_query_expansion') GROUP BY 1
       SQL
     end
 
@@ -274,11 +276,14 @@ module Ai
     end
 
     def role_costs
-      @role_costs ||= query(<<~SQL.squish).each_with_object({}) { |r, h| (h[r['account_id'].to_i] ||= {})[r['role']] = r['cost'].to_f }
-        SELECT account_id, COALESCE(role, 'other') AS role, COALESCE(sum(cost_usd), 0) AS cost
+      @role_costs ||= query(<<~SQL.squish).each_with_object({}) do |r, h|
+        SELECT account_id, CASE WHEN COALESCE(role, '') = 'rerank' OR COALESCE(source, '') = 'rag_query_expansion' THEN 'rerank' ELSE COALESCE(role, 'other') END AS role,
+               COALESCE(sum(cost_usd), 0) AS cost
         FROM n8n_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
         AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'reply_suggestion', 'gap_faq_test', 'gap_draft_test') GROUP BY 1, 2
       SQL
+        (h[r['account_id'].to_i] ||= {})[r['role']] = r['cost'].to_f
+      end
     end
 
     # Playground replies that called the LLM; their calls are kept out of the reply-path queries above.

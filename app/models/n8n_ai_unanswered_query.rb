@@ -88,6 +88,15 @@ class N8nAiUnansweredQuery < ApplicationRecord
     ANALYZABLE_REASONS.include?(reason) && outcome != 'quota_blocked'
   end
 
+  def question_occurrences
+    self.class.where(account_id: account_id, question_normalized: question_normalized).count
+  end
+
+  def previous_approved_fix?
+    self.class.where(account_id: account_id, question_normalized: question_normalized)
+              .where.not(id: id).exists?(fix_status: 'approved')
+  end
+
   # An uncharged analysis may be repeated once the admin supplies a data URL, so a spoke can be suggested.
   # Whether another AI analysis may be queued. A superadmin cap of 0 means unlimited.
   def analysis_allowed?

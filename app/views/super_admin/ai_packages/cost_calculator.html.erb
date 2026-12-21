@@ -22,8 +22,12 @@
        ['intent_input_tokens', 'Intent input tokens / reply'], ['intent_output_tokens', 'Intent output tokens / reply'],
        ['gap_input_tokens', 'Gap fix input tokens / fix'], ['gap_output_tokens', 'Gap fix output tokens / fix']
      ]],
-     ['Spoke reranking (rerank model; token price or per-request price, whichever the model bills)', [
-       ['rerank_pct', 'Replies that run the reranker (%)'], ['rerank_tokens', 'Rerank tokens / run (question + candidates)'],
+     ['Spoke and RAG reranking (rerank model; token price or per-request price, whichever the model bills)', [
+       ['rerank_pct', 'Replies that run the spoke reranker (%)'], ['rerank_tokens', 'Spoke rerank tokens / run (question + candidates)'],
+       ['rag_rerank_enabled', 'Run RAG reranker per reply'],
+       ['rag_rerank_candidates', 'RAG rerank candidates'], ['rag_rerank_tokens', 'RAG rerank tokens / reply'],
+       ['rag_expansion_enabled', 'Run RAG query expansion per miss'],
+       ['rag_expansion_input_tokens', 'RAG expansion input tokens / miss'], ['rag_expansion_output_tokens', 'RAG expansion output tokens / miss'],
        ['rerank_price', 'Rerank price (USD / 1M tokens)'], ['rerank_request_price', 'Rerank price (USD / request)']
      ]],
      ['RAG re-index', [
@@ -39,7 +43,7 @@
        ['gap_faq_test_credits', 'Credits charged / FAQ test'], ['gap_faq_tests', 'FAQ tests / fix'],
        ['gap_draft_test_credits', 'Credits charged / draft test'], ['gap_draft_tests', 'Draft tests / fix'],
        ['gap_deep_pct', 'Fixes that also run deep research (%)'],
-       ['gap_llm_similarity', 'Run AI similar keyword-rule check per fix (1 = yes, 0 = no)'],
+       ['gap_llm_similarity', 'Run AI similar keyword-rule check per fix'],
        ['gap_similarity_input_tokens', 'Similarity check input tokens / fix'], ['gap_similarity_output_tokens', 'Similarity check output tokens / fix'],
        ['gap_cost', 'Provider LLM cost / fix (USD)']
      ]],
@@ -130,10 +134,16 @@
           <fieldset class="p-3 mb-4 border border-slate-200 rounded">
             <legend class="px-1 text-sm font-semibold"><%= title %></legend>
             <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <% boolean_keys = %w[gap_llm_similarity rag_rerank_enabled rag_expansion_enabled] %>
               <% fields.each do |key, label| %>
                 <label class="text-sm"><%= label %><br>
                   <% from = @calculator.sources[key] %>
-                  <% if (run = @calculator.derived[key]) || Ai::CostCalculator::RUN_COSTS.include?(key) %>
+                  <% if boolean_keys.include?(key) %>
+                    <select name="calc[<%= key %>]" class="w-full">
+                      <option value="0" <%= 'selected' unless inputs[key].to_f.positive? %>>Off</option>
+                      <option value="1" <%= 'selected' if inputs[key].to_f.positive? %>>On</option>
+                    </select>
+                  <% elsif (run = @calculator.derived[key]) || Ai::CostCalculator::RUN_COSTS.include?(key) %>
                     <input type="number" step="any" min="0" name="calc[<%= key %>]" value="<%= run ? '' : plain.call(inputs[key]) %>"
                            <% if run %>placeholder="<%= plain.call(inputs[key]) %> (from <%= @pricing.dig(run, :model) %> price)"<% end %> class="w-full">
                   <% elsif from %>

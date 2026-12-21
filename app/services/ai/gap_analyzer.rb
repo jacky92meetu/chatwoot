@@ -402,7 +402,8 @@ module Ai
       end
 
       draft.delete('reply') if draft['reply'].blank?
-      analysis.merge('keyword_rule_draft' => draft)
+      fix_type = analysis['fix_type'] == 'add_faq' ? 'add_faq' : 'add_keyword_rule'
+      analysis.merge('keyword_rule_draft' => draft, 'fix_type' => fix_type)
     end
 
     # The model does not always return a draft, so build one from the question and search aliases.

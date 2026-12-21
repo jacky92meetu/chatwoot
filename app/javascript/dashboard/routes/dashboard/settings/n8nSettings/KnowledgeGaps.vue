@@ -568,6 +568,43 @@ const showManualFix = record =>
   record.status === 'open' &&
   !['queued', 'analyzing', 'approved'].includes(record.fix_status);
 
+const approvedFixLines = record => {
+  const analysis = record.ai_analysis || {};
+  const lines = [];
+  if (analysis.covered_by_rule) {
+    lines.push(
+      t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.COVERED_BY_RULE') +
+        `: ${analysis.approved_rule || '—'}`
+    );
+  } else if (analysis.approved_rule) {
+    const keywords = Array(analysis.approved_keywords || analysis.approved_keyword)
+      .filter(Boolean)
+      .join(', ');
+    lines.push(
+      `${t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVED_RULE')}: ${analysis.approved_rule}` +
+        (keywords
+          ? ` · ${t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVED_RULE_KEYWORDS')}: ${keywords}`
+          : '')
+    );
+  }
+  if (analysis.approved_spoke) {
+    lines.push(
+      `${t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVED_SPOKE')}: ${analysis.approved_spoke}`
+    );
+  }
+  if (analysis.approved_question) {
+    lines.push(
+      `${t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVED_FAQ')}: ${analysis.approved_question}`
+    );
+  }
+  if (analysis.approved_url) {
+    lines.push(
+      `${t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVED_URL')}: ${analysis.approved_url}`
+    );
+  }
+  return lines;
+};
+
 const closeReview = () => {
   reviewRecord.value = null;
   showRuleForm.value = false;
@@ -1203,6 +1240,20 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                 class="mt-1 mb-0 text-xs text-n-ruby-11 [overflow-wrap:anywhere]"
               >
                 {{ record.ai_analysis.error }}
+              </p>
+              <div
+                v-if="record.fix_status === 'approved'"
+                class="mt-1 text-xs text-n-teal-11 [overflow-wrap:anywhere]"
+              >
+                <div v-for="line in approvedFixLines(record)" :key="line">
+                  {{ line }}
+                </div>
+              </div>
+              <p
+                v-if="record.ai_analysis?.auto_fix_stopped"
+                class="mt-1 mb-0 text-xs text-n-amber-11 [overflow-wrap:anywhere]"
+              >
+                {{ record.ai_analysis.auto_fix_note }}
               </p>
             </BaseTableCell>
 

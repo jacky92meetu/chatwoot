@@ -172,10 +172,29 @@ module Ai
       question.match?(/(?<![a-z0-9])#{Regexp.escape(k)}(?![a-z0-9])/i)
     end
 
+    # Prefer the rule whose matching keyword is the longest (most specific), so a generic rule
+    # such as a single word "joey" does not shadow a specific phrase rule.
+    def best_keyword_intent(question)
+      best = nil
+      best_length = -1
+      intents.each do |intent|
+        lengths = Array(intent['keywords']).select { |keyword| keyword_match?(question, keyword) }
+                                          .map { |keyword| keyword.to_s.strip.length }
+        next if lengths.empty?
+
+        length = lengths.max
+        if length > best_length
+          best = intent
+          best_length = length
+        end
+      end
+      best
+    end
+
     def classify_intent
       @pending_spoke = load_pending_spoke
       q = (@question_raw || @question).to_s.downcase
-      hit = intents.find { |i| (i['keywords'] || []).any? { |k| keyword_match?(q, k) } }
+      hit = best_keyword_intent(q)
       has_dynamic_spokes = @cfg[:spoke_configs].any?
       has_unkeyworded_special = intents.any? do |i|
         !i['default'] && (i['keywords'] || []).empty? && (i['direct'] || i['spoke'])
@@ -1170,7 +1189,9 @@ module Ai
     # Retrieval text: the matched rule's name and description replace the customer's wording.
     def rag_search_query
       hint = keyword_intent_description
-      hint ? "#{@keyword_intent.to_s.tr('_', ' ')}: #{hint}" : @question
+      return @question unless hint
+
+      "#{@question} #{@keyword_intent.to_s.tr('_', ' ')}: #{hint}".first(1200)
     end
 
     # Description of the keyword rule that matched; guides retrieval and the answer.
@@ -1196,20 +1217,42 @@ module Ai
     def rag_answer_with_retry(vector)
       attempt = 0
       widen = false
+      expanded = false
+      search_query = nil
       loop do
-        raw = ask_rag_llm(vector, widen: widen)
+        raw = ask_rag_llm(vector, widen: widen, search_query: search_query)
         result = normalize_rag_reply(raw, attempt)
-        if !result[:retry] && !widen && lexical_search_enabled? && raw.to_s.include?('NO_ANSWER')
-          # One wider retrieval (more chunks + keyword matches) before giving up; clear the gap recorded by the first miss.
-          widen = true
-          attempt += 1
-          @unanswered = nil
-          next
+        if !result[:retry] && raw.to_s.include?('NO_ANSWER')
+          if !expanded && !widen && rag_retrieval_settings['queryExpansionEnabled']
+            expanded_query = Ai::RagQueryExpander.new(cfg: @cfg, account_id: @account_id).call(question: rag_search_query)
+            expanded_embedding = embed_question(expanded_query) if expanded_query.present?
+            if expanded_embedding
+              vector = embedding_vector(expanded_embedding)
+              search_query = expanded_query
+              expanded = true
+              attempt += 1
+              @unanswered = nil
+              @trace[:rag_query_expanded] = true
+              next
+            end
+          end
+          if !widen && lexical_search_enabled?
+            # One wider retrieval (more chunks + keyword matches) before giving up; clear the gap recorded by the first miss.
+            widen = true
+            search_query = nil
+            attempt += 1
+            @unanswered = nil
+            next
+          end
         end
         return result unless result[:retry]
 
         attempt += 1
       end
+    end
+
+    def rag_retrieval_settings
+      @rag_retrieval_settings ||= Ai::RagRetrievalSettings.resolve(@cfg[:n8n_rag].to_h)
     end
 
     # Exact-term lexical matches are part of normal live retrieval so acronyms and
@@ -1219,8 +1262,8 @@ module Ai
       settings['ragLexicalSearch'] != false
     end
 
-    def ask_rag_llm(vector, widen: false)
-      rows = retrieve_context(vector, widen: widen)
+    def ask_rag_llm(vector, widen: false, search_query: nil)
+      rows = retrieve_context(vector, widen: widen, search_query: search_query)
       @trace[:rag_context_count] = rows.length
       context = ([@extra_context] + rows.map { |r| r['content'] }).reject(&:blank?).join("\n\n---\n\n")
       text = llm('chat').chat(build_rag_prompt(context)).dig('choices', 0, 'message', 'content').to_s
@@ -1228,32 +1271,67 @@ module Ai
       text
     end
 
-    def retrieve_context(vector, widen: false)
+    def retrieve_context(vector, widen: false, search_query: nil)
       table = @cfg[:n8n_rag]['table'].presence || 'n8n_docs'
-      top_k = @cfg[:n8n_rag]['topK'] || 4
+      top_k = @cfg[:n8n_rag]['topK'] || 6
       top_k = [top_k.to_i * 2, 8].max if widen
+      retrieval = rag_retrieval_settings
+      rerank_enabled = retrieval['rerankEnabled']
+      candidate_limit = rerank_enabled ? [top_k, retrieval['rerankCandidates']].max : top_k
       sites = @cfg[:sites].map { |s| s['source_key'].presence || s['url'].to_s }.reject(&:blank?)
-      sql = "SELECT \"pageContent\" AS content, metadata->>'source' AS source FROM #{connection.quote_table_name(table)} " \
-            'WHERE account_id = :a'
-      binds = { a: @account_id, vector: vector_literal(vector), k: top_k }
+      sql = "SELECT \"pageContent\" AS content, metadata->>'source' AS source, " \
+            '(embedding <=> :vector::vector) AS distance FROM ' \
+            "#{connection.quote_table_name(table)} WHERE account_id = :a"
+      binds = { a: @account_id, vector: vector_literal(vector), k: candidate_limit }
       if sites.any?
         sql += " AND metadata->>'site' = ANY(string_to_array(:sites, ','))"
         binds[:sites] = sites.join(',')
       end
       sql += ' ORDER BY embedding <=> :vector::vector LIMIT :k'
       rows = connection.select_all(sanitize(sql, binds)).to_a
-      rows = merge_keyword_rows(rows, table, sites) if lexical_search_enabled?
+      vector_rows = rows.dup
+
+      if lexical_search_enabled?
+        rows = merge_keyword_rows(rows, table, sites, search_query: search_query)
+      end
+
+      best_similarity = vector_rows.first && vector_rows.first['distance'] ? 1 - vector_rows.first['distance'].to_f : 0.0
+      second_similarity = vector_rows[1] && vector_rows[1]['distance'] ? 1 - vector_rows[1]['distance'].to_f : 0.0
+      margin = vector_rows.length > 1 ? best_similarity - second_similarity : 0.0
+      lexical_count = @trace[:rag_lexical_count].to_i
+      high_confidence = vector_rows.any? && best_similarity >= retrieval['minScore'] &&
+                        (vector_rows.length <= 1 || margin >= retrieval['minMargin'])
+      high_confidence ||= lexical_count.positive?
+      @trace[:rag_best_score] = best_similarity.round(4)
+      @trace[:rag_margin] = margin.round(4)
+
+      if rerank_enabled
+        @trace[:rag_rerank_candidates] = rows.length
+        if high_confidence
+          rows = rows.first(top_k)
+          @trace[:rag_rerank] = 'skipped_confident'
+        else
+          reranked = Ai::RagReranker.new(cfg: @cfg, account_id: @account_id).rerank(
+            question: search_query.presence || rag_search_query, rows: rows, top_k: top_k
+          )
+          rows = reranked[:rows]
+          @trace[:rag_rerank] = reranked[:failed] ? 'failed' : 'reranked'
+          @trace[:rag_rerank_model] = reranked[:model] if reranked[:model]
+          @trace[:rag_rerank_failed] = true if reranked[:failed]
+        end
+      end
       @trace[:rag_sources] = rows.map { |r| r['source'] }.compact.uniq
       rows
     end
 
     # Adds exact-keyword chunks that vector ranking missed (names, codes, numbers).
-    def merge_keyword_rows(rows, table, sites)
-      keyword = Ai::KeywordSearch.search(account_id: @account_id, question: rag_search_query, table: table, sites: sites, limit: 6)
+    def merge_keyword_rows(rows, table, sites, search_query: nil)
+      keyword = Ai::KeywordSearch.search(account_id: @account_id, question: search_query.presence || rag_search_query,
+                                        table: table, sites: sites, limit: 6)
       extra = keyword.reject { |r| rows.any? { |row| row['content'] == r['content'] } }.first(2)
       @trace[:rag_lexical_count] = keyword.length
       @trace[:rag_lexical_added] = extra.length
-      rows + extra.map { |r| r.slice('content', 'source') }
+      rows + extra.map { |r| r.slice('content', 'source').merge('lexical' => true) }
     end
 
     def build_rag_prompt(context)

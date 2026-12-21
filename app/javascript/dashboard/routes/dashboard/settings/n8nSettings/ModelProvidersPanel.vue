@@ -19,7 +19,16 @@ const ROLES = [
   'media',
 ];
 const roles = ref({});
-const engine = ref({ topK: 4 });
+const engine = ref({
+  topK: 6,
+  rerankEnabled: false,
+  rerankCandidates: 10,
+  minScore: 0.6,
+  minMargin: 0.02,
+  queryExpansionEnabled: false,
+  chunkSize: 1200,
+  chunkOverlap: 200,
+});
 const options = ref({ providers: ['openrouter'], routing: ['default'] });
 const DEFAULT_BASE_URLS = {
   openrouter: 'https://openrouter.ai/api/v1',
@@ -41,7 +50,16 @@ const hydrate = data => {
       { ...data.roles[role], api_key: '', clear_key: false },
     ])
   );
-  engine.value = { topK: data.engine.topK };
+  engine.value = {
+    topK: data.engine.topK,
+    rerankEnabled: !!data.engine.rerankEnabled,
+    rerankCandidates: data.engine.rerankCandidates ?? 10,
+    minScore: data.engine.minScore ?? 0.6,
+    minMargin: data.engine.minMargin ?? 0.02,
+    queryExpansionEnabled: !!data.engine.queryExpansionEnabled,
+    chunkSize: data.engine.chunkSize ?? 1200,
+    chunkOverlap: data.engine.chunkOverlap ?? 200,
+  };
   options.value = { providers: data.providers, routing: data.routing };
   saved.value = {
     embeddingModel: data.roles.embedding.model,
@@ -87,6 +105,13 @@ const save = async () => {
         topK: engine.value.topK,
         chatModel: roles.value.chat.model,
         embeddingModel: roles.value.embedding.model,
+        rerankEnabled: engine.value.rerankEnabled,
+        rerankCandidates: engine.value.rerankCandidates,
+        minScore: engine.value.minScore,
+        minMargin: engine.value.minMargin,
+        queryExpansionEnabled: engine.value.queryExpansionEnabled,
+        chunkSize: engine.value.chunkSize,
+        chunkOverlap: engine.value.chunkOverlap,
       },
     });
     hydrate(data);
@@ -230,6 +255,69 @@ onMounted(load);
           max="50"
           class="!mb-0 w-24"
         />
+      </label>
+      <label class="text-xs text-n-slate-11">
+        RAG chunk size (chars)
+        <input
+          v-model.number="engine.chunkSize"
+          type="number"
+          min="200"
+          max="5000"
+          class="!mb-0 w-28"
+        />
+      </label>
+      <label class="text-xs text-n-slate-11">
+        RAG chunk overlap (chars)
+        <input
+          v-model.number="engine.chunkOverlap"
+          type="number"
+          min="0"
+          class="!mb-0 w-28"
+        />
+      </label>
+      <label class="flex items-center gap-2 pb-1 text-xs text-n-slate-11">
+        <input v-model="engine.rerankEnabled" type="checkbox" class="!mb-0" />
+        RAG rerank retrieval chunks
+      </label>
+      <label class="text-xs text-n-slate-11">
+        RAG rerank candidates
+        <input
+          v-model.number="engine.rerankCandidates"
+          type="number"
+          min="2"
+          max="30"
+          class="!mb-0 w-20"
+        />
+      </label>
+      <label class="text-xs text-n-slate-11">
+        RAG min score (0-1)
+        <input
+          v-model.number="engine.minScore"
+          type="number"
+          min="0"
+          max="1"
+          step="0.01"
+          class="!mb-0 w-20"
+        />
+      </label>
+      <label class="text-xs text-n-slate-11">
+        RAG min margin (0-1)
+        <input
+          v-model.number="engine.minMargin"
+          type="number"
+          min="0"
+          max="1"
+          step="0.01"
+          class="!mb-0 w-20"
+        />
+      </label>
+      <label class="flex items-center gap-2 pb-1 text-xs text-n-slate-11">
+        <input
+          v-model="engine.queryExpansionEnabled"
+          type="checkbox"
+          class="!mb-0"
+        />
+        RAG query expansion after NO_ANSWER
       </label>
       <Button
         sm

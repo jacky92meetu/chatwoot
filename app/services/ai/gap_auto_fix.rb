@@ -14,11 +14,47 @@ module Ai
       false
     end
 
+    STOP_AFTER_REPEATS = 3
+
     def self.startable?(record)
-      return false unless record&.analyzable? && GapSettings.for(record.account_id)['autoFix']
+      return false unless record
+      if record.question_occurrences >= STOP_AFTER_REPEATS
+        stop_auto_fix!(record)
+        return false
+      end
+      if record.question_occurrences >= 2 && previous_llm_fix?(record)
+        stop_auto_fix!(record, note: LLM_ANALYSIS_STOP_NOTE)
+        return false
+      end
+      return false unless record.analyzable? && GapSettings.for(record.account_id)['autoFix']
       return false if record.conversation_id.present? && !conversation_resolved?(record)
+      return true if retry_after_failed_fix?(record)
 
       !duplicate?(record)
+    end
+
+    # A second occurrence means the previous approved fix did not answer the question, so allow another LLM analysis
+    # only when the previous fix was created without an LLM analysis (e.g. an existing keyword rule covered it).
+    def self.retry_after_failed_fix?(record)
+      record.question_occurrences >= 2 && record.previous_approved_fix? && !previous_llm_fix?(record)
+    end
+
+    def self.previous_llm_fix?(record)
+      N8nAiUnansweredQuery.where(account_id: record.account_id, question_normalized: record.question_normalized)
+                          .where.not(id: record.id).where(fix_status: 'approved')
+                          .where.not(analysed_at: nil).exists?
+    end
+
+    LLM_ANALYSIS_STOP_NOTE = 'Auto-fix stopped: LLM analysis was already attempted for this question and the fix did not solve it. Please review manually.'.freeze
+
+    def self.stop_auto_fix!(record, note: nil)
+      note ||= "Auto-fix stopped: this question repeated #{STOP_AFTER_REPEATS}+ times and previous fixes did not solve it. Please review manually."
+      record.update!(status: 'ignored', fix_status: nil,
+                     ai_analysis: record.ai_analysis.to_h.merge('auto_fix_stopped' => true, 'auto_fix_note' => note))
+      false
+    rescue StandardError => e
+      Rails.logger.warn("[Ai::GapAutoFix] stop failed: #{e.class}: #{e.message}")
+      false
     end
 
     # Queues every open gap of the conversation, and refreshes auto suggestions that predate the agents' latest replies.
