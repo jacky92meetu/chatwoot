@@ -51,6 +51,23 @@
     </tbody>
   </table>
 
+  <% package_tabs = [
+       ['limits', 'Limits'],
+       ['knowledge', 'RAG & spokes'],
+       ['models', 'Models'],
+       ['gaps', 'Gaps & charges'],
+       ['features', 'Features']
+     ] %>
+  <% package_group_tab = lambda do |group|
+       case group
+       when 'Package limits (0 = unlimited)', 'Account limits', 'Daily limits (0 = unlimited)' then 'limits'
+       when 'RAG settings', 'API spoke limits', 'API spoke routing' then 'knowledge'
+       when 'Models' then 'models'
+       when 'Knowledge gap AI', 'AI action credit charges (0 = free)' then 'gaps'
+       else 'features'
+       end
+     end %>
+
   <% @packages.each do |package| %>
     <% members = @members[package.id] %>
     <% member_ids = members.map { |m| m[:account].id } %>
@@ -75,13 +92,25 @@
             <%= submit_tag 'Save package', class: 'button' %>
           </div>
 
-          <% @groups.each do |group, fields| %>
-            <details class="mb-2" <%= 'open' if group.start_with?('Package limits') || group == 'RAG settings' %>>
-              <summary class="cursor-pointer font-semibold py-1"><%= group %></summary>
-              <div class="py-2">
-                <%= render 'super_admin/ai_package_catalog/group_fields', group: group, fields: fields, values: package.values, prefix: 'settings' %>
-              </div>
-            </details>
+          <div class="flex flex-wrap gap-1 mb-3 border-b border-slate-200" role="tablist">
+            <% package_tabs.each_with_index do |(tab_key, tab_label), index| %>
+              <button type="button" data-package-tab-target="<%= tab_key %>"
+                      class="px-3 py-1.5 text-sm rounded-t border-b-2 <%= index.zero? ? 'font-semibold border-blue-600 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800' %>"
+                      role="tab" aria-selected="<%= index.zero? %>"><%= tab_label %></button>
+            <% end %>
+          </div>
+          <% package_tabs.each_with_index do |(tab_key, _tab_label), index| %>
+            <div data-package-tab-panel="<%= tab_key %>" <%= 'hidden' unless index.zero? %>>
+              <% @groups.each do |group, fields| %>
+                <% next unless package_group_tab.call(group) == tab_key %>
+                <details class="mb-2" open>
+                  <summary class="cursor-pointer font-semibold py-1"><%= group %></summary>
+                  <div class="py-2">
+                    <%= render 'super_admin/ai_package_catalog/group_fields', group: group, fields: fields, values: package.values, prefix: 'settings' %>
+                  </div>
+                </details>
+              <% end %>
+            </div>
           <% end %>
         <% end %>
 
@@ -178,6 +207,27 @@
       button.addEventListener('click', function () {
         var dialog = button.closest('dialog');
         if (dialog) dialog.close();
+      });
+    });
+
+    document.querySelectorAll('dialog[id^="package-dialog-"]').forEach(function (dialog) {
+      var buttons = dialog.querySelectorAll('[data-package-tab-target]');
+      var panels = dialog.querySelectorAll('[data-package-tab-panel]');
+      buttons.forEach(function (button) {
+        button.addEventListener('click', function () {
+          buttons.forEach(function (other) {
+            var active = other === button;
+            other.classList.toggle('font-semibold', active);
+            other.classList.toggle('border-blue-600', active);
+            other.classList.toggle('text-slate-900', active);
+            other.classList.toggle('border-transparent', !active);
+            other.classList.toggle('text-slate-500', !active);
+            other.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          panels.forEach(function (panel) {
+            panel.hidden = panel.dataset.packageTabPanel !== button.dataset.packageTabTarget;
+          });
+        });
       });
     });
 

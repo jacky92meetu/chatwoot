@@ -2,7 +2,7 @@
 module Ai
   class PackageLimitSettings
     NAME = N8n::Limits::SETTING_NAME
-    NUMERIC_KEYS = %w[spokes spoke_imports rag_sources rag_pages keyword_rules ai_replies_month
+    NUMERIC_KEYS = %w[spokes rag_sources rag_pages keyword_rules ai_replies_month
                       rag_reindex_tokens_per_credit credit_expiry_days].freeze
     ZERO_ALLOWED_KEYS = %w[rag_reindex_tokens_per_credit keyword_rules].freeze
     CYCLE_KEYS = %w[billing_cycle_day billing_timezone].freeze
@@ -25,6 +25,7 @@ module Ai
         previous = N8n::Limits.setting_values(account_id)
         merged = previous.merge(input.slice('ai_quota_mode', *CYCLE_KEYS, *NUMERIC_KEYS))
         merged.delete('rag_reindex_attempts')
+        merged.delete('spoke_imports')
         merged['ai_quota_mode'] = merged['ai_quota_mode'].to_s == 'credit' ? 'credit' : 'cycle'
         NUMERIC_KEYS.each do |key|
           next unless merged.key?(key)

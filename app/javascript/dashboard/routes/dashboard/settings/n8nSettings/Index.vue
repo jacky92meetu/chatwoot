@@ -45,6 +45,7 @@ import AssistantSettingsPanel from './AssistantSettingsPanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
 import AiSettingsPanel from './AiSettingsPanel.vue';
 import AiHubPanels from './AiHubPanels.vue';
+import TabBar from 'dashboard/components-next/tabbar/TabBar.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
 import BulkActionBar from './BulkActionBar.vue';
 import { useAiSettingsUpdates } from './useAiSettingsUpdates';
@@ -102,6 +103,22 @@ const isHubConfigs = computed(() => resourceKey.value === 'hubConfigs');
 const isSpokeConfigs = computed(() => resourceKey.value === 'spokeConfigs');
 const isGlobalVars = computed(() => resourceKey.value === 'globalVars');
 const isRag = computed(() => resourceKey.value === 'ragSources');
+const activeGlobalTab = ref(0);
+const globalSettingTabs = computed(() => [
+  { key: 'assistant', label: t('N8N_SETTINGS.TABS.ASSISTANT_SAFETY') },
+  { key: 'gaps', label: t('N8N_SETTINGS.TABS.GAPS_REPLY_SUGGESTION') },
+  { key: 'variables', label: t('N8N_SETTINGS.TABS.GLOBAL_VARIABLES') },
+]);
+const activeGlobalKey = computed(
+  () => globalSettingTabs.value[activeGlobalTab.value]?.key || 'assistant'
+);
+const showGlobalVarsList = computed(
+  () => !isGlobalVars.value || activeGlobalKey.value === 'variables'
+);
+const onGlobalTabChange = tab => {
+  const index = globalSettingTabs.value.findIndex(item => item.key === tab.key);
+  if (index !== -1) activeGlobalTab.value = index;
+};
 const canCreate = computed(() => !isHubConfigs.value);
 const canDelete = computed(() => !isHubConfigs.value);
 
@@ -532,14 +549,16 @@ onMounted(() => {
         v-model:search-query="searchQuery"
         :title="t(resourceConfig.title)"
         :description="t(resourceConfig.description)"
-        :search-placeholder="isSpokeConfigs ? '' : t('N8N_SETTINGS.SEARCH')"
+        :search-placeholder="
+          isSpokeConfigs || !showGlobalVarsList ? '' : t('N8N_SETTINGS.SEARCH')
+        "
       >
-        <template #count>
+        <template v-if="showGlobalVarsList" #count>
           <span class="text-body-main text-n-slate-11">
             {{ t('N8N_SETTINGS.COUNT', { count: records.length }) }}
           </span>
         </template>
-        <template #actions>
+        <template v-if="showGlobalVarsList" #actions>
           <Button
             v-if="isSpokeConfigs"
             size="sm"
@@ -564,7 +583,7 @@ onMounted(() => {
           <QuotaPanel
             v-if="isSpokeConfigs"
             ref="quotaPanel"
-            :keys="['spokes', 'spoke_imports']"
+            :keys="['spokes']"
             show-describe
           />
           <QuotaPanel
@@ -573,10 +592,22 @@ onMounted(() => {
             :show-ai-usage="false"
             show-rag-usage
           />
-          <AssistantSettingsPanel v-if="isGlobalVars" />
-          <PiiGuardPanel v-if="isGlobalVars" />
-          <AiOnlyModePanel v-if="isGlobalVars" />
-          <AiSettingsPanel v-if="isGlobalVars" />
+          <template v-if="isGlobalVars">
+            <TabBar
+              class="mb-3"
+              :tabs="globalSettingTabs"
+              :initial-active-tab="activeGlobalTab"
+              @tab-changed="onGlobalTabChange"
+            />
+            <div v-show="activeGlobalKey === 'assistant'">
+              <AssistantSettingsPanel />
+              <PiiGuardPanel />
+              <AiOnlyModePanel />
+            </div>
+            <div v-show="activeGlobalKey === 'gaps'">
+              <AiSettingsPanel />
+            </div>
+          </template>
         </template>
       </BaseSettingsHeader>
     </template>
@@ -734,8 +765,9 @@ onMounted(() => {
     </template>
 
     <template #body>
-      <BulkActionBar
-        :count="selectedCount"
+      <template v-if="showGlobalVarsList">
+        <BulkActionBar
+          :count="selectedCount"
         :actions="bulkActions"
         :busy="bulkBusy"
         @action="runBulk"
@@ -849,11 +881,12 @@ onMounted(() => {
           </BaseTableRow>
         </template>
       </BaseTable>
-      <ListPaginationFooter
-        v-model:page="page"
-        v-model:per-page="perPage"
-        :total-items="totalItems"
-      />
+        <ListPaginationFooter
+          v-model:page="page"
+          v-model:per-page="perPage"
+          :total-items="totalItems"
+        />
+      </template>
     </template>
   </SettingsLayout>
 

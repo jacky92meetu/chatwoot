@@ -1,5 +1,4 @@
 class Api::V1::Accounts::N8nSpokeImportsController < Api::V1::Accounts::N8nSettingsController
-  before_action :check_import_limit, only: :create
   before_action :reject_while_describing, only: %i[create update destroy sync bulk] # rubocop:disable Rails/LexicallyScopedActionFilter
 
   def index
@@ -120,9 +119,4 @@ class Api::V1::Accounts::N8nSpokeImportsController < Api::V1::Accounts::N8nSetti
     render json: { error: 'AI generation is still running. Please wait until it finishes.' }, status: :locked
   end
 
-  def check_import_limit
-    N8n::Limits.check!(Current.account.id, 'spoke_imports')
-  rescue N8n::Limits::LimitError => e
-    render json: { error: e.message }, status: :unprocessable_entity
-  end
 end

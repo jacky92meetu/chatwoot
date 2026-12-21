@@ -15,7 +15,6 @@ import Button from 'dashboard/components-next/button/Button.vue';
 const { t } = useI18n();
 const LIMIT_KEYS = [
   'spokes',
-  'spoke_imports',
   'rag_sources',
   'rag_pages',
   'keyword_rules',

@@ -452,6 +452,18 @@
     "CONVERSATION_WORKFLOW": "Conversation Workflow"
   },
   "N8N_SETTINGS": {
+    "TABS": {
+      "USAGE": "Usage",
+      "ASSISTANT_BEHAVIOUR": "Assistant & behaviour",
+      "MODELS_PROVIDERS": "Models & providers",
+      "KNOWLEDGE_SPOKES": "Knowledge base & spokes",
+      "LIMITS_BILLING": "Limits & billing",
+      "GAPS_REPLIES": "Gaps & replies",
+      "FEATURES_ADVANCED": "Features & advanced",
+      "ASSISTANT_SAFETY": "Assistant & safety",
+      "GAPS_REPLY_SUGGESTION": "Knowledge gaps & replies",
+      "GLOBAL_VARIABLES": "Global variables"
+    },
     "BULK": {
       "SELECTED": "{count} selected",
       "CLEAR": "Clear selection",
@@ -1275,7 +1287,6 @@
       "TOPUP_AMOUNT_PLACEHOLDER": "100",
       "KEYS": {
         "spokes": "API spokes",
-        "spoke_imports": "OpenAPI/Swagger import URLs",
         "rag_sources": "Knowledge base sources",
         "rag_pages": "Indexed pages",
         "keyword_rules": "AI keyword rules",

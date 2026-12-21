@@ -34,7 +34,7 @@ module Ai
       # `row` is one account's report row (or the totals); `peak` uses the most expensive run instead of the average.
       def with_real_usage(params, row, peak: false)
         params = (params.respond_to?(:to_unsafe_h) ? params.to_unsafe_h : params.to_h).stringify_keys
-        params.merge(per_reply(row)).merge(per_run(row, peak))
+        params.merge(per_reply(row)).merge(per_run(row, peak)).merge(per_feature_tokens(row))
       end
 
       private
@@ -53,6 +53,26 @@ module Ai
           end
           if totals.spoke_runs.to_i.positive?
             h['spoke_cost'] = (peak ? totals.spoke_peak_cost : totals.spoke_cost.to_f / totals.spoke_runs).to_f.round(6)
+          end
+        end
+      end
+
+      def per_feature_tokens(totals)
+        usage = totals.respond_to?(:feature_usage) ? totals.feature_usage.to_h : {}
+        {}.tap do |h|
+          {
+            'intent' => %w[intent_input_tokens intent_output_tokens],
+            'gap' => %w[gap_input_tokens gap_output_tokens],
+            'suggest' => %w[suggest_input_tokens suggest_output_tokens],
+            'spoke' => %w[spoke_input_tokens spoke_output_tokens],
+            'vision' => %w[vision_input_tokens vision_output_tokens]
+          }.each do |feature, (input_key, output_key)|
+            entry = usage[feature].to_h
+            count = entry['count'].to_i
+            next unless count.positive?
+
+            h[input_key] = (entry['input'].to_f / count).round if entry['input'].to_f.positive?
+            h[output_key] = (entry['output'].to_f / count).round if entry['output'].to_f.positive?
           end
         end
       end
@@ -82,6 +102,105 @@ module Ai
 
     def result
       { 'cycle' => cycle, 'credit' => credit }
+    end
+
+    # Ordered calculation details with formulas and substituted input values.
+    def breakdown
+      cycle_result = cycle
+      credit_result = credit
+      reply_c = cycle_result['reply_cost']
+      reply_cr = credit_result['reply_cost']
+      per_reply_llm = tokens_cost('input_tokens', 'output_tokens', 'input_price', 'output_price')
+      cached_factor = 1 - ([i('cache_hit_pct'), 100].min / 100.0)
+      cache_adjusted = per_reply_llm * cached_factor
+      reply_per_each = reply_cost_each
+      rag_runs = rag_runs_month
+      gap_runs = gap_fixes_month
+      playground_runs = playground_runs_month
+      spoke_runs = spoke_runs_month
+      suggest_runs = suggest_runs_month
+      vision_images = i('vision_images') * rag_runs
+      gap_base = tokens_cost('gap_input_tokens', 'gap_output_tokens', 'gap_input_price', 'gap_output_price')
+      gap_similarity = i('gap_llm_similarity').positive? ? tokens_cost('gap_similarity_input_tokens', 'gap_similarity_output_tokens', 'gap_input_price', 'gap_output_price') : 0.0
+      gap_deep = @sources.key?('deep_input_price') ? i('gap_deep_pct').clamp(0, 100) / 100.0 * tokens_cost('gap_input_tokens', 'gap_output_tokens', 'deep_input_price', 'deep_output_price') : 0.0
+      vision_unit = tokens_cost('vision_input_tokens', 'vision_output_tokens', 'vision_input_price', 'vision_output_price')
+
+      [
+        money_detail('reply_token_cost', 'Reply token cost / reply',
+                     "(input_tokens × input_price + output_tokens × output_price) ÷ 1,000,000 = (#{n(i('input_tokens'))} × #{n(i('input_price'))} + #{n(i('output_tokens'))} × #{n(i('output_price'))}) ÷ 1,000,000",
+                     per_reply_llm),
+        money_detail('reply_cache_discount', 'Reply LLM cost after cache / reply',
+                     "reply token cost × (1 − cache_hit_pct ÷ 100) = #{n(per_reply_llm)} × (1 − #{n(i('cache_hit_pct'))} ÷ 100)",
+                     cache_adjusted),
+        money_detail('reply_embedding', 'Embedding cost / reply', "embedding_cost = #{n(i('embedding_cost'))}", i('embedding_cost')),
+        money_detail('reply_intent', 'Intent classification cost / reply',
+                     "(intent_input_tokens × intent_input_price + intent_output_tokens × intent_output_price) ÷ 1,000,000 = (#{n(i('intent_input_tokens'))} × #{n(i('intent_input_price'))} + #{n(i('intent_output_tokens'))} × #{n(i('intent_output_price'))}) ÷ 1,000,000",
+                     intent_cost),
+        money_detail('reply_spoke', 'Spoke reply extra LLM cost / reply',
+                     "spoke_reply_pct% × (spoke_reply_input_tokens × input_price + spoke_reply_output_tokens × output_price) ÷ 1,000,000 = #{n(i('spoke_reply_pct'))}% × (#{n(i('spoke_reply_input_tokens'))} × #{n(i('input_price'))} + #{n(i('spoke_reply_output_tokens'))} × #{n(i('output_price'))}) ÷ 1,000,000",
+                     spoke_reply_cost),
+        money_detail('reply_rerank', 'Spoke rerank cost / reply',
+                     "rerank_pct% × ((rerank_tokens × rerank_price) ÷ 1,000,000 + rerank_request_price) = #{n(i('rerank_pct'))}% × ((#{n(i('rerank_tokens'))} × #{n(i('rerank_price'))}) ÷ 1,000,000 + #{n(i('rerank_request_price'))})",
+                     rerank_cost),
+        money_detail('reply_per_reply', 'Total reply cost / reply',
+                     "after-cache LLM + embedding + intent + spoke reply + rerank = #{n(cache_adjusted)} + #{n(i('embedding_cost'))} + #{n(intent_cost)} + #{n(spoke_reply_cost)} + #{n(rerank_cost)}",
+                     reply_per_each),
+        detail('replies', 'Replies / credits used (cycle = package_size; credit = package_size − RAG credits − gap credits)',
+               "cycle: package_size = #{n(i('package_size'))}; credit: max(#{n(i('package_size'))} − #{n(credit_result['rag_credits'])} − #{n(credit_result['gap_credits'])}, 0)",
+               cycle_result['replies'], credit_result['replies'], :count),
+        detail('reply_cost', 'Reply LLM cost',
+               "replies × total reply cost / reply = #{n(cycle_result['replies'])} × #{n(reply_per_each)} (cycle); #{n(credit_result['replies'])} × #{n(reply_per_each)} (credit)",
+               reply_c, reply_cr, :money),
+        detail('rag_cost', 'RAG re-index cost',
+               "rag_tokens × rag_runs × rag_price ÷ 1,000,000 = #{n(i('rag_tokens'))} × #{n(rag_runs)} × #{n(i('rag_price'))} ÷ 1,000,000",
+               cycle_result['rag_cost'], credit_result['rag_cost'], :money),
+        detail('gap_cost', 'Knowledge gap fix cost',
+               "gap_runs × (gap token cost + similarity cost + deep research share) = #{n(gap_runs)} × (#{n(gap_base)} + #{n(gap_similarity)} + #{n(gap_deep)})",
+               cycle_result['gap_cost'], credit_result['gap_cost'], :money),
+        detail('vision_cost', 'Vision image understanding cost',
+               "vision_images × rag_runs × (vision_input_tokens × vision_input_price + vision_output_tokens × vision_output_price) ÷ 1,000,000 = #{n(vision_images)} × (#{n(i('vision_input_tokens'))} × #{n(i('vision_input_price'))} + #{n(i('vision_output_tokens'))} × #{n(i('vision_output_price'))}) ÷ 1,000,000",
+               cycle_result['vision_cost'], credit_result['vision_cost'], :money),
+        detail('playground_cost', 'Playground cost',
+               "playground_runs × playground_cost = #{n(playground_runs)} × #{n(i('playground_cost'))}",
+               cycle_result['playground_cost'], credit_result['playground_cost'], :money),
+        detail('spoke_cost', 'Spoke AI generate cost',
+               "spoke_runs × spoke_cost = #{n(spoke_runs)} × #{n(i('spoke_cost'))}",
+               cycle_result['spoke_cost'], credit_result['spoke_cost'], :money),
+        detail('suggest_cost', 'AI reply suggestion cost',
+               "suggest_runs × suggest_cost = #{n(suggest_runs)} × #{n(i('suggest_cost'))}",
+               cycle_result['suggest_cost'], credit_result['suggest_cost'], :money),
+        detail('total', 'Total provider cost',
+               "reply + RAG + gap + vision + playground + spoke + suggest = #{n(reply_c)} + #{n(cycle_result['rag_cost'])} + #{n(cycle_result['gap_cost'])} + #{n(cycle_result['vision_cost'])} + #{n(cycle_result['playground_cost'])} + #{n(cycle_result['spoke_cost'])} + #{n(cycle_result['suggest_cost'])} (cycle)",
+               cycle_result['total'], credit_result['total'], :money),
+        detail('cost_per_unit', 'Cost per reply / credit',
+               "total cost ÷ units = #{n(cycle_result['total'])} ÷ #{n(cycle_result['replies'])} (cycle); #{n(credit_result['total'])} ÷ #{n(credit_result['credits'])} (credit)",
+               cycle_result['cost_per_unit'], credit_result['cost_per_unit'], :money),
+        detail('price_per_unit', 'Price per reply / credit',
+               "price ÷ units = #{n(i('price'))} ÷ #{n(cycle_result['replies'])} (cycle); #{n(i('price'))} ÷ #{n(credit_result['credits'])} (credit)",
+               cycle_result['price_per_unit'], credit_result['price_per_unit'], :money),
+        detail('margin_per_unit', 'Margin per reply / credit',
+               "price per unit − cost per unit = #{n(cycle_result['price_per_unit'] || 0)} − #{n(cycle_result['cost_per_unit'] || 0)} (cycle)",
+               cycle_result['margin_per_unit'], credit_result['margin_per_unit'], :money),
+        detail('rag_credits', 'Credits charged: RAG re-index',
+               "ceil(rag_tokens × rag_runs ÷ rag_tokens_per_credit) = ceil(#{n(i('rag_tokens'))} × #{n(rag_runs)} ÷ #{n(i('rag_tokens_per_credit'))})",
+               cycle_result['rag_credits'], credit_result['rag_credits'], :count),
+        detail('gap_credits', 'Credits charged: gap fixes',
+               "ceil(gap_runs × credits per fix) = ceil(#{n(gap_runs)} × #{n(gap_credits_per_fix)})",
+               cycle_result['gap_credits'], credit_result['gap_credits'], :count),
+        detail('reply_charge', 'Charge for replies (share of price)',
+               "price × replies ÷ units = #{n(i('price'))} × #{n(cycle_result['replies'])} ÷ #{n(cycle_result['replies'])} (cycle)",
+               cycle_result['reply_charge'], credit_result['reply_charge'], :money),
+        detail('rag_charge', 'Charge for RAG re-index (share of price)',
+               "price × rag_credits ÷ units = #{n(i('price'))} × #{n(cycle_result['rag_credits'])} ÷ #{n(cycle_result['replies'])} (cycle); #{n(credit_result['rag_credits'])} ÷ #{n(credit_result['credits'])} (credit)",
+               cycle_result['rag_charge'], credit_result['rag_charge'], :money),
+        detail('gap_charge', 'Charge for gap fixes (share of price)',
+               "price × gap_credits ÷ units = #{n(i('price'))} × #{n(cycle_result['gap_credits'])} ÷ #{n(cycle_result['replies'])} (cycle); #{n(credit_result['gap_credits'])} ÷ #{n(credit_result['credits'])} (credit)",
+               cycle_result['gap_charge'], credit_result['gap_charge'], :money),
+        detail('revenue', 'Revenue (package price)', "price = #{n(i('price'))}", cycle_result['revenue'], credit_result['revenue'], :money),
+        detail('margin', 'Margin',
+               "price − total cost = #{n(i('price'))} − #{n(cycle_result['total'])}",
+               cycle_result['margin'], credit_result['margin'], :money)
+      ]
     end
 
     # Runs per month for each capped feature (see runs_month).
@@ -308,6 +427,19 @@ module Ai
 
     def share(price, part, units)
       units.to_f.positive? ? price * part / units : 0.0
+    end
+
+    def detail(key, label, formula, cycle_value, credit_value, kind)
+      { key: key, label: label, formula: formula, cycle: cycle_value, credit: credit_value, kind: kind }
+    end
+
+    def money_detail(key, label, formula, value)
+      detail(key, label, formula, value, value, :money)
+    end
+
+    def n(value)
+      number = value.to_f
+      number == number.to_i ? number.to_i.to_s : number.round(6).to_s
     end
   end
 end

@@ -15,6 +15,12 @@ module Ai
         Rails.cache.fetch(CACHE_KEY, expires_in: 1.hour, skip_nil: true) { fetch_catalog.presence }.to_h
       end
 
+      # Drops the cached catalog and fetches the latest prices immediately.
+      def refresh!
+        Rails.cache.delete(CACHE_KEY)
+        fetch_catalog.presence&.tap { |fresh| Rails.cache.write(CACHE_KEY, fresh, expires_in: 1.hour) }.to_h
+      end
+
       # Model ids already cached, never triggers a network call (used for suggestions).
       def cached_ids
         Rails.cache.read(CACHE_KEY).to_h.keys.sort

@@ -82,6 +82,6 @@ RSpec.describe N8n::Limits do
     N8nSpokeImport.create!(account_id: account.id, name: 'on', url: 'https://x.test/a.json', is_active: true)
     N8nSpokeImport.create!(account_id: account.id, name: 'off', url: 'https://x.test/b.json', is_active: false)
 
-    expect(described_class.usage(account.id).slice('spokes', 'spoke_imports')).to eq('spokes' => before_count + 2, 'spoke_imports' => 2)
+    expect(described_class.usage(account.id).slice('spokes')).to eq('spokes' => before_count + 2)
   end
 end

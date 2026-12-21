@@ -95,49 +95,83 @@
 </header>
 
 <section class="main-content__body">
-  <%= form_with url: cost_calculator_super_admin_ai_packages_path, method: :get, local: true, id: 'cost-calculator-form' do %>
-    <% groups.each do |title, fields| %>
-      <fieldset class="p-3 mb-4 border border-slate-200 rounded">
-        <legend class="px-1 text-sm font-semibold"><%= title %></legend>
-        <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
-          <% fields.each do |key, label| %>
-            <label class="text-sm"><%= label %><br>
-              <% from = @calculator.sources[key] %>
-              <% if (run = @calculator.derived[key]) || Ai::CostCalculator::RUN_COSTS.include?(key) %>
-                <input type="number" step="any" min="0" name="calc[<%= key %>]" value="<%= run ? '' : plain.call(inputs[key]) %>"
-                       <% if run %>placeholder="<%= plain.call(inputs[key]) %> (from <%= @pricing.dig(run, :model) %> price)"<% end %> class="w-full">
-              <% elsif from %>
-                <input type="text" value="<%= plain.call(inputs[key]) %>" readonly class="w-full bg-slate-100" title="Live price from the <%= from %> model">
-                <span class="text-xs text-slate-500"><%= @pricing.dig(from, :model) %> · live price</span>
-              <% else %>
-                <input type="number" step="any" min="0" name="calc[<%= key %>]" value="<%= plain.call(inputs[key]) %>" class="w-full">
-              <% end %>
-            </label>
-          <% end %>
-        </div>
-      </fieldset>
-    <% end %>
+  <% calc_tabs = [
+       ['package', 'Package'],
+       ['replies', 'Replies & intent'],
+       ['rag', 'RAG & vision'],
+       ['gaps', 'Knowledge gaps'],
+       ['suggestions', 'Playground & suggestions'],
+       ['models', 'Models & pricing']
+     ] %>
+  <% calc_group_tab = lambda do |title|
+       case title
+       when /\APackage\z/ then 'package'
+       when /\AReply LLM\z/, /\ASpoke at reply time/, /\AIntent and knowledge gap/, /\ASpoke reranking/ then 'replies'
+       when /\ARAG re-index\z/, /\ARAG vision/ then 'rag'
+       when /\AKnowledge gap AI fix\z/ then 'gaps'
+       when /\APlayground and spoke generate\z/, /\AAI reply suggestion/ then 'suggestions'
+       else 'suggestions'
+       end
+     end %>
 
-    <fieldset class="p-3 mb-4 border border-slate-200 rounded">
-      <legend class="px-1 text-sm font-semibold">LLM models (empty = system default, prices from OpenRouter)</legend>
-      <datalist id="model-suggestions">
-        <% Ai::ModelPricing.cached_ids.each do |id| %><option value="<%= id %>"><% end %>
-      </datalist>
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
-        <% model_roles.each do |role, label| %>
-          <% info = @pricing[role] %>
-          <label class="text-sm"><%= label %><br>
-            <input type="text" list="model-suggestions" name="calc[<%= role %>_model]" value="<%= @calculator.models[role] %>"
-                   placeholder="<%= info[:model].presence || 'not configured' %>" class="w-full">
-            <span class="text-xs text-slate-500">
-              <%= info[:source] == :set ? 'Selected' : 'Default' %>:
-              <%= info[:price] ? "#{info[:model]} · in $#{plain.call(info[:price]['input'])} / out $#{plain.call(info[:price]['output'])} per 1M#{info[:price]['request'].to_f.positive? ? " · $#{plain.call(info[:price]['request'])} per request" : ''}" : "#{info[:model].presence || '—'} · no live price, using manual/default values" %>
-            </span>
-          </label>
+  <%= form_with url: cost_calculator_super_admin_ai_packages_path, method: :get, local: true, id: 'cost-calculator-form' do %>
+    <nav class="flex flex-wrap gap-1 mb-3 border-b border-slate-200" role="tablist">
+      <% calc_tabs.each_with_index do |(tab_key, tab_label), index| %>
+        <button type="button" data-calc-tab-target="<%= tab_key %>"
+                class="px-3 py-1.5 text-sm rounded-t border-b-2 <%= index.zero? ? 'font-semibold border-blue-600 text-slate-900' : 'border-transparent text-slate-500 hover:text-slate-800' %>"
+                role="tab" aria-selected="<%= index.zero? %>"><%= tab_label %></button>
+      <% end %>
+    </nav>
+
+    <% calc_tabs.each_with_index do |(tab_key, _tab_label), index| %>
+      <div data-calc-tab-panel="<%= tab_key %>" <%= 'hidden' unless index.zero? %>>
+        <% groups.each do |title, fields| %>
+          <% next unless calc_group_tab.call(title) == tab_key %>
+          <fieldset class="p-3 mb-4 border border-slate-200 rounded">
+            <legend class="px-1 text-sm font-semibold"><%= title %></legend>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+              <% fields.each do |key, label| %>
+                <label class="text-sm"><%= label %><br>
+                  <% from = @calculator.sources[key] %>
+                  <% if (run = @calculator.derived[key]) || Ai::CostCalculator::RUN_COSTS.include?(key) %>
+                    <input type="number" step="any" min="0" name="calc[<%= key %>]" value="<%= run ? '' : plain.call(inputs[key]) %>"
+                           <% if run %>placeholder="<%= plain.call(inputs[key]) %> (from <%= @pricing.dig(run, :model) %> price)"<% end %> class="w-full">
+                  <% elsif from %>
+                    <input type="text" value="<%= plain.call(inputs[key]) %>" readonly class="w-full bg-slate-100" title="Live price from the <%= from %> model">
+                    <span class="text-xs text-slate-500"><%= @pricing.dig(from, :model) %> · live price</span>
+                  <% else %>
+                    <input type="number" step="any" min="0" name="calc[<%= key %>]" value="<%= plain.call(inputs[key]) %>" class="w-full">
+                  <% end %>
+                </label>
+              <% end %>
+            </div>
+          </fieldset>
+        <% end %>
+
+        <% if tab_key == 'models' %>
+          <fieldset class="p-3 mb-4 border border-slate-200 rounded">
+            <legend class="px-1 text-sm font-semibold">LLM models (empty = system default, prices from OpenRouter)</legend>
+            <datalist id="model-suggestions">
+              <% Ai::ModelPricing.cached_ids.each do |id| %><option value="<%= id %>"><% end %>
+            </datalist>
+            <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <% model_roles.each do |role, label| %>
+                <% info = @pricing[role] %>
+                <label class="text-sm"><%= label %><br>
+                  <input type="text" list="model-suggestions" name="calc[<%= role %>_model]" value="<%= @calculator.models[role] %>"
+                         placeholder="<%= info[:model].presence || 'not configured' %>" class="w-full">
+                  <span class="text-xs text-slate-500">
+                    <%= info[:source] == :set ? 'Selected' : 'Default' %>:
+                    <%= info[:price] ? "#{info[:model]} · in $#{plain.call(info[:price]['input'])} / out $#{plain.call(info[:price]['output'])} per 1M#{info[:price]['request'].to_f.positive? ? " · $#{plain.call(info[:price]['request'])} per request" : ''}" : "#{info[:model].presence || '—'} · no live price, using manual/default values" %>
+                  </span>
+                </label>
+              <% end %>
+            </div>
+            <button type="submit" name="refresh_prices" value="1" class="button mt-2">Fetch latest prices</button>
+          </fieldset>
         <% end %>
       </div>
-      <button type="submit" name="refresh_prices" value="1" class="button mt-2">Fetch latest prices</button>
-    </fieldset>
+    <% end %>
 
     <div class="grid grid-cols-1 gap-3 pb-6 lg:grid-cols-2">
       <div class="p-3 border rounded-lg border-slate-200">
@@ -185,6 +219,31 @@
     </div>
   <% end %>
 
+  <script>
+    (function () {
+      var form = document.getElementById('cost-calculator-form');
+      if (!form) return;
+      var buttons = form.querySelectorAll('[data-calc-tab-target]');
+      var panels = form.querySelectorAll('[data-calc-tab-panel]');
+      buttons.forEach(function (button) {
+        button.addEventListener('click', function () {
+          buttons.forEach(function (other) {
+            var active = other === button;
+            other.classList.toggle('font-semibold', active);
+            other.classList.toggle('border-blue-600', active);
+            other.classList.toggle('text-slate-900', active);
+            other.classList.toggle('border-transparent', !active);
+            other.classList.toggle('text-slate-500', !active);
+            other.setAttribute('aria-selected', active ? 'true' : 'false');
+          });
+          panels.forEach(function (panel) {
+            panel.hidden = panel.dataset.calcTabPanel !== button.dataset.calcTabTarget;
+          });
+        });
+      });
+    })();
+  </script>
+
   <% if @scenario %>
     <p class="text-sm text-slate-600">Loaded scenario: <strong><%= @scenario.name %></strong> (saved <%= @scenario.created_at.strftime('%Y-%m-%d %H:%M') %>)</p>
   <% end %>
@@ -209,6 +268,28 @@
       </tbody>
     </table>
   </div>
+
+  <details class="mb-6 border border-slate-200 rounded-lg p-3">
+    <summary class="text-sm font-semibold cursor-pointer">Calculation details (formulas)</summary>
+    <div class="overflow-x-auto mt-3">
+      <table class="w-full text-xs">
+        <thead>
+          <tr class="text-left"><th class="pr-3">Item</th><th class="pr-3">Formula</th><th class="text-right pr-3">Cycle mode</th><th class="text-right">Credit mode</th></tr>
+        </thead>
+        <tbody>
+          <% @calculator.breakdown.each do |row| %>
+            <tr>
+              <td class="pr-3 align-top"><%= row[:label] %></td>
+              <td class="pr-3 align-top text-slate-600"><%= row[:formula] %></td>
+              <% %i[cycle credit].each do |mode| %>
+                <td class="text-right align-top whitespace-nowrap"><%= row[:kind] == :money ? usd.call(row[mode]) : row[mode] %></td>
+              <% end %>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  </details>
 
   <h2 class="text-lg font-semibold">Saved scenarios</h2>
   <div class="flex flex-wrap items-end gap-3 pb-4">

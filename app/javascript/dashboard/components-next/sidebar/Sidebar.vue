@@ -803,12 +803,6 @@ const menuItems = computed(() => {
           to: accountScopedRoute('n8n_hub_global_vars'),
         },
         {
-          name: 'Settings AI Playground',
-          label: t('SIDEBAR.AI_PLAYGROUND'),
-          icon: 'i-lucide-message-circle',
-          to: accountScopedRoute('n8n_ai_playground'),
-        },
-        {
           name: 'Settings Spoke Configs',
           label: t('SIDEBAR.SPOKE_CONFIGS'),
           icon: 'i-lucide-network',
@@ -831,6 +825,12 @@ const menuItems = computed(() => {
           label: t('SIDEBAR.AI_INTENTS'),
           icon: 'i-lucide-route',
           to: accountScopedRoute('n8n_ai_intents'),
+        },
+        {
+          name: 'Settings AI Playground',
+          label: t('SIDEBAR.AI_PLAYGROUND'),
+          icon: 'i-lucide-message-circle',
+          to: accountScopedRoute('n8n_ai_playground'),
         },
         // {
         //   name: 'Settings Captain',

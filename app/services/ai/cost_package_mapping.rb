@@ -44,7 +44,7 @@ module Ai
           params[calc_key] = value == true ? 1 : (value == false ? 0 : value)
         end
         MODELS.each { |calc_key, key| params[calc_key] = values[key] }
-        params.compact
+        params.reject { |_, value| value.nil? || (value.is_a?(String) && value.strip.empty?) }
       end
 
       # Full settings for a package after pushing calculator values and package-settings edits into it.

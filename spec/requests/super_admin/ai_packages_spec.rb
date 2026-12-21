@@ -109,7 +109,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
                                            'pkg[model.top_k]', 'pkg[model.deep.model]', 'pkg[spoke_describe_enabled]', 'pkg[cache_enabled]',
                                            'pkg[reindex_max_runs_per_day]', 'pkg[gap_max_analyses_per_day]',
                                            'pkg[reindex_cooldown_minutes]', 'pkg[reindex_schedule]',
-                                           'pkg[spokes]', 'pkg[spoke_imports]', 'pkg[rag_sources]', 'pkg[rag_pages]', 'pkg[spoke_limit.maxRequestChars]')
+                                           'pkg[spokes]', 'pkg[rag_sources]', 'pkg[rag_pages]', 'pkg[spoke_limit.maxRequestChars]')
       expect(response.body).to include('calc[deep_model]', 'calc[rag_reindexes]', 'calc[gap_fixes]')
     end
 

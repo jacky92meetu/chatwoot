@@ -170,7 +170,15 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
 
       get '/super_admin/ai_packages/cost_calculator', params: { package_id: starter.id, load: '1', calc: { package_size: '5' } }
 
-      expect(response.body).to include('value="777"', 'value="vendor/chat"', 'Save to package')
+      expect(response.body).to include('value="777"', 'value="vendor/chat"', 'Save to package', 'Calculation details (formulas)')
+    end
+
+    it 'keeps submitted calculator inputs not provided by the package when loading a package' do
+      get '/super_admin/ai_packages/cost_calculator',
+          params: { package_id: starter.id, load: '1',
+                    calc: { input_tokens: '4321', output_tokens: '321', cache_hit_pct: '25' } }
+
+      expect(response.body).to include('value="4321"', 'value="321"', 'value="25"')
     end
 
     it 'saves calculator values, models, price and package settings to a package without syncing accounts' do

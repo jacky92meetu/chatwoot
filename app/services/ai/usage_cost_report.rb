@@ -9,7 +9,7 @@ module Ai
                      :reply_cost, :rag_cost, :gap_cost, :gap_test_cost, :vision_cost, :roles, :package_credits, :package_unlimited,
                      :playground_cost, :playground_runs, :playground_limit, :days_in_month,
                      :peak_rate, :peak_run_cost, :low_rate, :low_run_cost, :spoke_cost, :spoke_runs, :spoke_models, :spoke_limit, :spoke_peak_cost, :spoke_low_cost,
-                     :action_credits, :gap_fix_credits, keyword_init: true) do
+                     :action_credits, :gap_fix_credits, :feature_usage, keyword_init: true) do
       def action_credits_for(action)
         action_credits.to_h[action.to_s].to_i
       end
@@ -152,7 +152,8 @@ module Ai
                 peak_run_cost: playground[id]&.dig(:peak).to_f, low_run_cost: playground[id]&.dig(:low).to_f,
                 spoke_cost: spoke[id]&.dig(:cost).to_f, spoke_runs: spoke[id]&.dig(:runs).to_i, spoke_models: spoke[id]&.dig(:models) || [],
                 spoke_limit: Ai::SpokeDescribeFeature.max_per_day(id),
-                spoke_peak_cost: spoke[id]&.dig(:peak).to_f, spoke_low_cost: spoke[id]&.dig(:low).to_f)
+                spoke_peak_cost: spoke[id]&.dig(:peak).to_f, spoke_low_cost: spoke[id]&.dig(:low).to_f,
+                feature_usage: feature_usage[id] || {})
       end.select { |r| active?(r) }.sort_by { |r| -r.total_cost }
     end
 
@@ -169,7 +170,15 @@ module Ai
                           peak_run_cost: rows.map { |r| r.peak_run_cost.to_f }.max.to_f, spoke_peak_cost: rows.map { |r| r.spoke_peak_cost.to_f }.max.to_f,
                           spoke_cost: rows.sum(&:spoke_cost), spoke_runs: rows.sum(&:spoke_runs),
                           spoke_models: rows.flat_map(&:spoke_models).uniq,
-                          roles: rows.flat_map { |r| r.roles.to_a }.each_with_object(Hash.new(0)) { |(k, v), h| h[k] += v })
+                          roles: rows.flat_map { |r| r.roles.to_a }.each_with_object(Hash.new(0)) { |(k, v), h| h[k] += v },
+                          feature_usage: rows.each_with_object({}) do |row, totals|
+                            row.feature_usage.to_h.each do |feature, data|
+                              bucket = (totals[feature] ||= { 'input' => 0, 'output' => 0, 'count' => 0 })
+                              bucket['input'] += data['input'].to_i
+                              bucket['output'] += data['output'].to_i
+                              bucket['count'] += data['count'].to_i
+                            end
+                          end)
     end
 
     def package_total_sum(scenario = :max)
@@ -230,6 +239,38 @@ module Ai
         FROM n8n_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
         AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'reply_suggestion', 'gap_faq_test', 'gap_draft_test') GROUP BY 1
       SQL
+    end
+
+    # Token totals grouped by calculator feature (reply, intent, gap, suggest, spoke, vision).
+    def feature_usage
+      @feature_usage ||= query(<<~SQL.squish).each_with_object({}) do |r, all|
+        SELECT account_id, role, source, count(*) AS n,
+               COALESCE(sum(input_tokens), 0) AS i, COALESCE(sum(output_tokens), 0) AS o
+        FROM n8n_ai_llm_usages
+        WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
+        GROUP BY 1, 2, 3
+      SQL
+        feature = feature_category(r['role'].to_s, r['source'].to_s)
+        next unless feature
+
+        bucket = ((all[r['account_id'].to_i] ||= {})[feature] ||= { 'input' => 0, 'output' => 0, 'count' => 0 })
+        bucket['input'] += r['i'].to_i
+        bucket['output'] += r['o'].to_i
+        bucket['count'] += r['n'].to_i
+      end
+    end
+
+    def feature_category(role, source)
+      return 'intent' if role == 'intent'
+      return 'vision' if role == 'vision'
+      return 'spoke' if source == 'spoke_describe'
+      return 'suggest' if source == 'reply_suggestion'
+      return if %w[embedding playground gap_faq_test gap_draft_test].include?(role) ||
+                %w[playground gap_faq_test gap_draft_test].include?(source)
+      return 'gap' if role == 'gap'
+      return unless %w[chat suggest intent].include?(role) || role.blank?
+
+      'reply'
     end
 
     def role_costs

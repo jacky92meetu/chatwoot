@@ -7,7 +7,6 @@ module N8n
     SETTING_NAME = 'package_limit'.freeze
     KEYS = {
       'spokes' => 'API spokes',
-      'spoke_imports' => 'OpenAPI/Swagger imports',
       'rag_sources' => 'Knowledge base sources',
       'rag_pages' => 'Indexed pages',
       'keyword_rules' => 'AI keyword rules',
@@ -33,7 +32,6 @@ module N8n
     def self.usage_for(account_id, key)
       case key.to_s
       when 'spokes' then N8nSpokeConfig.where(account_id: account_id).count
-      when 'spoke_imports' then N8nSpokeImport.where(account_id: account_id).count
       when 'rag_sources' then N8nRagSource.where(account_id: account_id).count
       when 'rag_pages' then rag_pages_used(account_id)
       when 'keyword_rules' then N8nAiIntentRule.where(account_id: account_id).count

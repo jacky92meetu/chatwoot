@@ -33,9 +33,11 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   end
 
   def cost_calculator
-    Rails.cache.delete(Ai::ModelPricing::CACHE_KEY) if params[:refresh_prices] == '1'
+    refreshing_prices = params[:refresh_prices] == '1'
+    Ai::ModelPricing.refresh! if refreshing_prices
     scenario = N8nAiCostScenario.find_by(id: params[:scenario_id]) if params[:scenario_id].present?
     source = calculator_source(scenario)
+    source = plain_hash(source).except(*Ai::CostCalculator::RUN_COSTS) if refreshing_prices
     source = real_usage_source(source) if params[:real] == '1' && !scenario
     @calculator = build_calculator(source)
     @result = @calculator.result
@@ -382,8 +384,16 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def calculator_source(scenario)
     return scenario.inputs if scenario
 
+    calc = plain_hash(params.fetch(:calc, {}))
     package = N8nAiPackage.find_by(id: params[:package_id]) if params[:package_id].present? && (params[:calc].blank? || params[:load] == '1')
-    package ? Ai::CostPackageMapping.calculator_params(package) : params.fetch(:calc, {})
+    return calc unless package
+
+    package_params = Ai::CostPackageMapping.calculator_params(package)
+    params[:load] == '1' ? calc.merge(package_params) : package_params
+  end
+
+  def plain_hash(value)
+    value.respond_to?(:to_unsafe_h) ? value.to_unsafe_h : value.to_h
   end
 
   def package_values_for(scenario)
