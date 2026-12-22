@@ -170,6 +170,9 @@ class N8nRagSourcesAPI extends N8nSettingsAPI {
 export const n8nSpokeConfigsAPI = new N8nSpokeConfigsAPI('n8n_spoke_configs');
 export const n8nSpokeImportsAPI = new N8nSpokeImportsAPI('n8n_spoke_imports');
 export const n8nRagSourcesAPI = new N8nRagSourcesAPI('n8n_rag_sources');
+export const n8nAiGapFaqEntriesAPI = new N8nSettingsAPI(
+  'n8n_ai_gap_faq_entries'
+);
 export const n8nRagRunsAPI = new N8nSettingsAPI('n8n_rag_runs');
 export const n8nRagUploadsAPI = new N8nSettingsAPI('n8n_rag_uploads');
 export const n8nLimitsAPI = new N8nSettingsAPI('n8n_limits');

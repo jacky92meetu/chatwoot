@@ -182,8 +182,8 @@ onBeforeUnmount(stopPolling);
       class="p-3 mb-0 text-xs rounded-lg outline outline-1 outline-n-weak text-n-slate-12"
     >
       {{
-        t('N8N_SETTINGS.REINDEX_COOLDOWN.DAILY_REMAINING', {
-          remaining: Math.max(dailyLimit.limit - dailyLimit.used, 0),
+        t('N8N_SETTINGS.REINDEX_COOLDOWN.DAILY_USAGE', {
+          used: dailyLimit.used || 0,
           limit: dailyLimit.limit,
         })
       }}

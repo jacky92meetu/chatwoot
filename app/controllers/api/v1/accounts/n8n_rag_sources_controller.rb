@@ -143,7 +143,8 @@ class Api::V1::Accounts::N8nRagSourcesController < Api::V1::Accounts::N8nSetting
       enabled: config['enabled'] != false, exclude: Array(config['exclude']),
       reindex_enabled: config['reindex_enabled'] != false,
       max_pages: config['maxPages'], selector: config['selector'].to_s,
-      pages: page_counts.fetch(record.id, 0), updated_at: record.updated_at
+      pages: page_counts.fetch(record.id, 0), updated_at: record.updated_at,
+      virtual_source: record.name == Ai::GapFaqWriter::ENTRY_SOURCE_NAME
     }.merge(editable ? { content: editable.content, editable_text: true } : {})
   end
 

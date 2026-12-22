@@ -106,8 +106,8 @@
               <% if row.credit_mode? %>
                 Balance: <strong><%= quota[:remaining].to_i %></strong>
               <% else %>
-                <%= quota[:used].to_i %> / <%= quota[:limit] || '∞' %>
-                <div class="text-xs text-slate-500"><%= quota[:remaining].nil? ? 'Unlimited' : "#{quota[:remaining]} left" %></div>
+                <%= quota[:used].to_i %> / <%= quota[:limit] || '∞' %> used
+                <div class="text-xs text-slate-500"><%= quota[:remaining].nil? ? 'Unlimited' : 'Used this cycle' %></div>
               <% end %>
               <div class="text-xs text-slate-500">
                 Gap fixes: <%= row.gap_fix_credits_used %> · actions: <%= row.action_credits_used %> ·

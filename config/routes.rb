@@ -344,6 +344,7 @@ Rails.application.routes.draw do
               get :upload_limits
             end
           end
+          resources :n8n_ai_gap_faq_entries, only: [:index, :create, :update, :destroy]
           resources :n8n_rag_runs, only: [:index, :create]
           resources :n8n_rag_uploads, only: [:index, :show]
           resources :n8n_spoke_configs, only: [:index, :show, :create, :update, :destroy] do

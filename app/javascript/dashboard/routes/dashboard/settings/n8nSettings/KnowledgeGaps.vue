@@ -421,18 +421,10 @@ const analysisSeconds = computed(
   () => meta.value.daily_analysis?.seconds_until_available || 0
 );
 const analysisCountdown = useCountdown(analysisSeconds, () => fetchRecords());
-const dailyAnalysisRemaining = computed(() =>
-  Math.max(
-    (meta.value.daily_analysis?.limit || 0) -
-      (meta.value.daily_analysis?.used || 0),
-    0
-  )
-);
 const dailyAnalysisPercent = computed(() => {
   const limit = meta.value.daily_analysis?.limit || 0;
-  return limit
-    ? Math.min(100, Math.round((dailyAnalysisRemaining.value / limit) * 100))
-    : 0;
+  const used = meta.value.daily_analysis?.used || 0;
+  return limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
 });
 
 const loadSettings = async () => {
@@ -939,7 +931,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                       >
                         {{
                           t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_COUNTER', {
-                            remaining: dailyAnalysisRemaining,
+                            used: meta.daily_analysis.used || 0,
                             limit: meta.daily_analysis.limit,
                           })
                         }}
@@ -948,7 +940,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                     <div
                       class="w-full h-2 mt-1 rounded bg-n-alpha-2"
                       role="progressbar"
-                      :aria-valuenow="dailyAnalysisRemaining"
+                      :aria-valuenow="meta.daily_analysis.used || 0"
                       :aria-valuemax="meta.daily_analysis.limit"
                       :aria-label="
                         t('N8N_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_LABEL')

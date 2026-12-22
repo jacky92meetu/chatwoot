@@ -89,7 +89,6 @@ const dailyMeter = computed(() => {
   if (props.feature !== 'playground' || !(daily?.limit > 0)) return null;
   return {
     ...daily,
-    remaining: Math.max(daily.limit - daily.used, 0),
     percent: Math.min(100, Math.round((daily.used / daily.limit) * 100)),
   };
 });
@@ -125,21 +124,24 @@ const title = computed(() =>
       <div class="flex items-center justify-between gap-2">
         <span>{{ t('N8N_SETTINGS.PLAYGROUND_LIMIT.METER_LABEL') }}</span>
         <span :class="dailyMeter.reached ? 'text-n-amber-11' : ''">
-          {{ dailyMeter.remaining }} / {{ dailyMeter.limit }}
+          {{ dailyMeter.used }} / {{ dailyMeter.limit }}
         </span>
       </div>
       <div
         class="w-full h-2 mt-1 rounded bg-n-alpha-2"
         role="progressbar"
-        :aria-valuenow="dailyMeter.remaining"
+        :aria-valuenow="dailyMeter.used"
         :aria-valuemax="dailyMeter.limit"
       >
         <div
           class="h-2 transition-all duration-500 rounded"
           :class="dailyMeter.reached ? 'bg-n-ruby-9' : 'bg-n-brand'"
-          :style="{ width: `${100 - dailyMeter.percent}%` }"
+          :style="{ width: `${dailyMeter.percent}%` }"
         />
       </div>
+      <p class="mt-1 mb-0">
+        {{ t('N8N_SETTINGS.PLAYGROUND_LIMIT.METER_HINT') }}
+      </p>
     </div>
     <slot :usage="usage" />
     <div
@@ -147,24 +149,40 @@ const title = computed(() =>
       class="text-xs text-n-slate-11"
     >
       <div v-if="!feature" class="mt-1">
-        {{
-          t('N8N_SETTINGS.AI_USAGE.CREDITS', {
-            credits: (usage.credits_charged || 0).toLocaleString(),
-          })
-        }}
         <template
           v-if="
-            !usage.credits_unlimited &&
-            usage.credits_remaining !== null &&
-            usage.credits_remaining !== undefined
+            usage.credits_limit !== null &&
+            usage.credits_limit !== undefined &&
+            !usage.credits_unlimited
           "
         >
-          ·
           {{
-            t('N8N_SETTINGS.LIMITS.CREDITS_REMAINING', {
-              count: usage.credits_remaining,
+            t('N8N_SETTINGS.AI_USAGE.CREDITS_USED', {
+              used: (usage.credits_charged || 0).toLocaleString(),
+              limit: Number(usage.credits_limit).toLocaleString(),
             })
           }}
+        </template>
+        <template v-else>
+          {{
+            t('N8N_SETTINGS.AI_USAGE.CREDITS', {
+              credits: (usage.credits_charged || 0).toLocaleString(),
+            })
+          }}
+          <template
+            v-if="
+              !usage.credits_unlimited &&
+              usage.credits_remaining !== null &&
+              usage.credits_remaining !== undefined
+            "
+          >
+            ·
+            {{
+              t('N8N_SETTINGS.LIMITS.CREDIT_BALANCE_VALUE', {
+                count: usage.credits_remaining,
+              })
+            }}
+          </template>
         </template>
       </div>
       <div class="mt-2 overflow-x-auto">

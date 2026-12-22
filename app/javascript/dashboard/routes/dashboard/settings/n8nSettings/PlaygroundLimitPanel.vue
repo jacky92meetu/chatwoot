@@ -114,8 +114,8 @@ onMounted(() => {
       :class="daily.reached ? 'text-n-amber-11' : 'text-n-slate-11'"
     >
       {{
-        t('N8N_SETTINGS.PLAYGROUND_LIMIT.DAILY_REMAINING', {
-          remaining: Math.max(daily.limit - daily.used, 0),
+        t('N8N_SETTINGS.PLAYGROUND_LIMIT.DAILY_USAGE', {
+          used: daily.used || 0,
           limit: daily.limit,
         })
       }}

@@ -56,7 +56,9 @@ const percent = limit => {
 const isCredit = limit => limit.mode === 'credit';
 const usedLabel = limit =>
   isCredit(limit)
-    ? t('N8N_SETTINGS.LIMITS.CREDITS_REMAINING', { count: limit.remaining })
+    ? t('N8N_SETTINGS.LIMITS.CREDIT_BALANCE_VALUE', {
+        count: limit.remaining,
+      })
     : `${limit.used} / ${limit.limit}`;
 
 const load = async ({ silent = false } = {}) => {

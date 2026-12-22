@@ -615,7 +615,7 @@
       "MAX_PER_DAY": "Max generations per day (0 = unlimited)",
       "SAVE": "Save",
       "SAVED": "Saved",
-      "DAILY_REMAINING": "{remaining} of {limit} generations left in the last 24 hours."
+      "DAILY_USAGE": "Generations used in the last 24 hours: {used} / {limit}. Each generation becomes available again 24 hours after use."
     },
     "REPLY_SUGGESTION": {
       "TITLE": "AI reply suggestion",
@@ -624,14 +624,15 @@
       "MAX_PER_DAY": "Max suggestions per day (0 = unlimited)",
       "SAVE": "Save",
       "SAVED": "Saved",
-      "DAILY_REMAINING": "{remaining} of {limit} suggestions left in the last 24 hours."
+      "DAILY_USAGE": "Suggestions used in the last 24 hours: {used} / {limit}. Each suggestion becomes available again 24 hours after use."
     },
     "PLAYGROUND_LIMIT": {
-      "METER_LABEL": "AI playground runs available",
+      "METER_LABEL": "AI playground runs used",
       "TITLE": "AI playground limit",
       "DESCRIPTION": "Caps how many AI playground replies that call the AI (and so cost money) can be used per day. Replies served from the cache, keyword rules or APIs are free and not counted.",
       "MAX_REPLIES": "Max playground AI runs per day (0 = unlimited)",
-      "DAILY_REMAINING": "Playground AI runs available: {remaining} of {limit} (rolling 24 hours).",
+      "DAILY_USAGE": "Playground AI runs used: {used} / {limit}. Each playground run becomes available again 24 hours after use.",
+      "METER_HINT": "Each playground run becomes available again 24 hours after use.",
       "NEXT_IN": "Next available in {time}.",
       "SAVE": "Save playground limit",
       "SAVED": "Playground limit saved."
@@ -680,7 +681,7 @@
       "DESCRIPTION": "Wait time: minutes an account must wait after a re-index run starts before \"Start indexing\" can start another one. Use 0 for no wait.",
       "MINUTES": "Wait time between runs (minutes)",
       "MAX_RUNS": "Max re-index runs per day (0 = no limit)",
-      "DAILY_REMAINING": "Re-index runs available: {remaining} of {limit}. Each one comes back 24 hours after you use it.",
+      "DAILY_USAGE": "Re-index runs used: {used} / {limit}. Each one becomes available again 24 hours after use.",
       "NEXT_REINDEX_IN": "Next re-index available in {time}.",
       "WAIT_REINDEX": "You can re-index again in {time}.",
       "DAILY_LIMIT_REACHED": "Daily re-index limit reached ({used} of {limit} runs in the last 24 hours). New runs, manual or scheduled, are paused until usage drops below the limit. Contact support to raise it."
@@ -740,6 +741,7 @@
       "TITLE": "AI usage and credits this period",
       "SETTING_TITLE": "Usage for this setting",
       "CREDITS": "{credits} AI credits charged",
+      "CREDITS_USED": "{used} / {limit} AI credits used",
       "COST": "Provider cost: ${cost}",
       "COST_VALUE": "${cost}",
       "BREAKDOWN": "By action: {breakdown}",
@@ -951,9 +953,9 @@
         "AUTO_APPROVE": "Auto-approve confident fixes",
         "REPLY_SUGGESTION": "AI reply suggestion in conversations",
         "ROW_CREDITS": "{count} credit(s)",
-        "DAILY_REMAINING": "AI analyses available: {remaining} of {limit}. Each one comes back 24 hours after you use it.",
-        "DAILY_LABEL": "AI analyses available",
-        "DAILY_COUNTER": "{remaining} / {limit}",
+        "DAILY_USAGE": "AI analyses used: {used} / {limit}. Each one becomes available again 24 hours after use.",
+        "DAILY_LABEL": "AI analyses used",
+        "DAILY_COUNTER": "{used} / {limit} used",
         "DAILY_RESET_HINT": "Each analysis becomes available again 24 hours after use.",
         "NEXT_ANALYSIS_IN": "Next analysis available in {time}.",
         "DAILY_LIMIT_REACHED": "Daily AI analysis limit reached ({used} of {limit} in the last 24 hours). New gap analyses, manual or automatic, are paused until usage drops below the limit. Contact support to raise it.",
@@ -1161,7 +1163,7 @@
         "GENERATE": "Generate all AI instructions",
         "GENERATING": "Generating...",
         "HINT": "Drafts the routing intent, missing-value question and reply instruction from the API details and verified response. Nothing is saved until you click Save.",
-        "USED": "Generations used in the last 24 hours: {used} of {limit}",
+        "USED": "Generations used in the last 24 hours: {used} / {limit}. Each generation becomes available again 24 hours after use.",
         "USED_UNLIMITED": "Generations used in the last 24 hours: {used} (no daily limit)",
         "NEED_VERIFY": "Not verified yet: the output instruction is drafted from the API details only. Run Verify this API for a more accurate result.",
         "LIMIT_REACHED": "Daily limit reached ({limit} generations). Try again tomorrow.",
@@ -1250,7 +1252,7 @@
     "LIMITS": {
       "USAGE_TITLE": "Usage and limits",
       "SPOKE_AI_GENERATE": "Generate with AI (last 24 hours)",
-      "SPOKE_AI_GENERATE_HINT": "Used by the Generate with AI button on the API spoke form. Charged to AI credits only when an AI action charge is configured.",
+      "SPOKE_AI_GENERATE_HINT": "Used by the Generate with AI button on the API spoke form. Charged to AI credits only when an AI action charge is configured. Each generation becomes available again 24 hours after use.",
       "SPOKE_AI_GENERATE_USAGE": "AI Spoke/APIs Generate credits charged this cycle",
       "AI_USAGE": "AI credits this period: {credits} charged · {remaining} remaining",
       "AI_USAGE_UNLIMITED": "AI credits this period: {credits} charged",
@@ -1275,6 +1277,7 @@
       "SET_CREDITS_PLACEHOLDER": "0",
       "SET_CREDITS_SAVED": "Credit balance updated.",
       "CREDIT_BALANCE": "Current AI credit balance: {count}",
+      "CREDIT_BALANCE_VALUE": "Balance: {count}",
       "CREDITS_REMAINING": "{count} AI credits remaining",
       "MODE": "AI plan type",
       "MODE_CYCLE": "Monthly allowance",
@@ -1308,6 +1311,7 @@
       "SINGULAR": "source",
       "SOURCE_TYPE": "Source type",
       "SOURCE_TYPE_HINT": "Website crawl, a direct cloud/document URL, or a local document/text file. Images are not supported.",
+      "GAP_SOURCE_TYPE": "Auto-managed (Knowledge Gaps)",
       "URL": "Website / document URL",
       "URL_HINT": "Public http(s) address. For a website, crawling starts here; for a cloud document, the URL must return text or HTML.",
       "MAX_PAGES": "Max pages",
@@ -1367,6 +1371,32 @@
         "STAGE_DONE": "Done",
         "STAGE_FAILED": "Failed"
       }
+    },
+    "GAP_FAQ_ENTRIES": {
+      "TITLE": "Knowledge Gap Answers",
+      "DESCRIPTION": "Approved answers from Knowledge Gaps. Each entry is indexed separately into the knowledge base. Saving an entry re-indexes it.",
+      "ADD": "Add answer",
+      "EDIT": "Edit",
+      "DELETE": "Delete",
+      "SAVE": "Save",
+      "CANCEL": "Cancel",
+      "QUESTION": "Question",
+      "ANSWER": "Answer",
+      "SOURCE": "Source",
+      "ACTIONS": "Actions",
+      "QUESTION_PLACEHOLDER": "What does the customer ask?",
+      "ANSWER_PLACEHOLDER": "Write the answer the AI should give.",
+      "LOADING": "Loading answers...",
+      "EMPTY": "No saved answers yet. Approve a gap fix or add one here.",
+      "SAVED": "Answer saved and queued for indexing.",
+      "DELETED": "Answer deleted.",
+      "DELETE_CONFIRM": "Delete this saved answer? This also removes it from the knowledge base.",
+      "ORIGINS": {
+        "ai": "AI",
+        "agent": "Agent reply",
+        "manual": "Manual"
+      },
+      "AUTO_APPROVED": "Auto-approved"
     },
     "FIELDS": {
       "NAME": "Name",

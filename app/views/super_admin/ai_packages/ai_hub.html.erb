@@ -32,7 +32,7 @@
       <div class="text-xs uppercase text-slate-500">AI credits</div>
       <div class="text-lg">
         <% if @row.credit_mode? %>
-          <%= quota[:remaining].to_i %> credits available
+          Balance: <%= quota[:remaining].to_i %> credits
         <% else %>
           <%= quota[:used].to_i %> / <%= quota[:limit] || '∞' %> used
         <% end %>
@@ -50,7 +50,7 @@
       <div class="text-xs text-slate-500"><%= @row.credit_mode? ? 'this month' : 'this period' %> · suggest <%= @row.gap_suggest_credits_used %>, tests <%= @row.gap_test_credits_used %></div>
       <% if gap_daily[:limit].positive? %>
         <div class="text-xs <%= gap_daily[:reached] ? 'text-amber-700' : 'text-slate-500' %>">
-          <%= [gap_daily[:limit] - gap_daily[:used], 0].max %> of <%= gap_daily[:limit] %> analyses available (rolling 24 hours)
+          <%= gap_daily[:used] %> / <%= gap_daily[:limit] %> analyses used (rolling 24 hours; each use frees up 24 hours later)
         <% if gap_daily[:reached] %>· next in <span data-countdown="<%= gap_daily[:seconds_until_available] %>"></span><% end %>
         </div>
       <% end %>
@@ -60,7 +60,7 @@
       <div class="text-lg"><%= rag[:tokens_used].to_i %> tokens</div>
       <% if reindex_daily[:limit].positive? %>
         <div class="text-xs <%= reindex_daily[:reached] ? 'text-amber-700' : 'text-slate-500' %>">
-          <%= [reindex_daily[:limit] - reindex_daily[:used], 0].max %> of <%= reindex_daily[:limit] %> re-index runs available (rolling 24 hours)
+          <%= reindex_daily[:used] %> / <%= reindex_daily[:limit] %> re-index runs used (rolling 24 hours; each use frees up 24 hours later)
           <% if reindex_daily[:reached] %>· next in <span data-countdown="<%= reindex_daily[:seconds_until_available] %>"></span><% end %>
         </div>
       <% end %>
@@ -75,10 +75,16 @@
     </div>
     <div class="p-3 border border-slate-200 rounded">
       <div class="text-xs uppercase text-slate-500">AI playground</div>
-      <div class="text-lg"><%= playground_used %> runs (rolling 24 hours)</div>
+      <div class="text-lg">
+        <% if playground_daily[:limit].positive? %>
+          <%= playground_used %> / <%= playground_daily[:limit] %> runs used
+        <% else %>
+          <%= playground_used %> runs (rolling 24 hours)
+        <% end %>
+      </div>
       <div class="text-xs <%= playground_daily[:reached] ? 'text-amber-700' : 'text-slate-500' %>">
         <% if playground_daily[:limit].positive? %>
-          <%= [playground_daily[:limit] - playground_used, 0].max %> of <%= playground_daily[:limit] %> available
+          Rolling 24 hours; each use frees up 24 hours later
         <% else %>
           No daily limit
         <% end %>
@@ -87,10 +93,16 @@
     </div>
     <div class="p-3 border border-slate-200 rounded">
       <div class="text-xs uppercase text-slate-500">Spoke AI generate</div>
-      <div class="text-lg"><%= spoke_daily[:used] %> runs (rolling 24 hours)</div>
+      <div class="text-lg">
+        <% if spoke_daily[:limit].positive? %>
+          <%= spoke_daily[:used] %> / <%= spoke_daily[:limit] %> runs used
+        <% else %>
+          <%= spoke_daily[:used] %> runs (rolling 24 hours)
+        <% end %>
+      </div>
       <div class="text-xs <%= spoke_daily[:reached] ? 'text-amber-700' : 'text-slate-500' %>">
         <% if spoke_daily[:limit].positive? %>
-          <%= [spoke_daily[:limit] - spoke_daily[:used], 0].max %> of <%= spoke_daily[:limit] %> available
+          Rolling 24 hours; each use frees up 24 hours later
         <% else %>
           No daily limit
         <% end %>

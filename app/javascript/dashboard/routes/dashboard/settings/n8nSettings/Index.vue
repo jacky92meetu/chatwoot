@@ -45,6 +45,7 @@ import AssistantSettingsPanel from './AssistantSettingsPanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
 import AiSettingsPanel from './AiSettingsPanel.vue';
 import AiHubPanels from './AiHubPanels.vue';
+import GapFaqEntriesModal from './GapFaqEntriesModal.vue';
 import TabBar from 'dashboard/components-next/tabbar/TabBar.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
 import BulkActionBar from './BulkActionBar.vue';
@@ -93,6 +94,7 @@ const togglingId = ref(null);
 const selectedRecord = ref(null);
 const recordToDelete = ref(null);
 const showForm = ref(false);
+const showGapEntries = ref(false);
 const importPanel = ref(null);
 const quotaPanel = ref(null);
 const showDeleteConfirmation = ref(false);
@@ -405,9 +407,11 @@ const saveRecord = async values => {
 
 const TOGGLE_KEYS = ['is_active', 'enabled', 'reindex_enabled'];
 
-const isToggleColumn = column =>
+const isToggleColumn = (column, record) =>
   column.type === 'spokeStatus' ||
-  (column.type === 'boolean' && TOGGLE_KEYS.includes(column.key));
+  (column.type === 'boolean' &&
+    TOGGLE_KEYS.includes(column.key) &&
+    !(column.key === 'reindex_enabled' && record?.source_type === 'file'));
 
 const toggleKey = column =>
   column.type === 'spokeStatus' ? 'is_active' : column.key;
@@ -486,7 +490,11 @@ const displayValue = (record, column) => {
     if (value === null || value === undefined) return '—';
     return typeof value === 'string' ? value : formatJson(value);
   }
-  if (column.key === 'source_type') return sourceTypeLabel(record.source_type);
+  if (column.key === 'source_type') {
+    return record.virtual_source
+      ? t('N8N_SETTINGS.RAG.GAP_SOURCE_TYPE')
+      : sourceTypeLabel(record.source_type);
+  }
   if (
     (column.type === 'effectiveJson' || column.type === 'json') &&
     record.config_type === 'setting' &&
@@ -806,7 +814,7 @@ onMounted(() => {
               class="align-top"
             >
               <button
-                v-if="isToggleColumn(column)"
+                v-if="isToggleColumn(column, record)"
                 v-tooltip.top="t('N8N_SETTINGS.TOGGLE_HINT')"
                 type="button"
                 class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium cursor-pointer hover:opacity-80 disabled:opacity-50 disabled:cursor-wait"
@@ -826,6 +834,15 @@ onMounted(() => {
                     : t(booleanLabel(record, column))
                 }}
               </button>
+              <span
+                v-else-if="
+                  column.key === 'reindex_enabled' &&
+                  record.source_type === 'file'
+                "
+                class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium bg-n-slate-3 text-n-slate-11"
+              >
+                —
+              </span>
               <span
                 v-else-if="column.type === 'boolean'"
                 class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium"
@@ -867,6 +884,15 @@ onMounted(() => {
                   @click="testSpoke(record)"
                 />
                 <Button
+                  v-if="record.virtual_source"
+                  v-tooltip.top="t('N8N_SETTINGS.GAP_FAQ_ENTRIES.TITLE')"
+                  icon="i-lucide-list"
+                  slate
+                  sm
+                  @click="showGapEntries = true"
+                />
+                <Button
+                  v-else
                   v-tooltip.top="t('N8N_SETTINGS.EDIT')"
                   icon="i-woot-edit-pen"
                   slate
@@ -874,7 +900,7 @@ onMounted(() => {
                   @click="openEditForm(record)"
                 />
                 <Button
-                  v-if="canDelete"
+                  v-if="canDelete && !record.virtual_source"
                   v-tooltip.top="t('N8N_SETTINGS.DELETE')"
                   icon="i-woot-bin"
                   ruby
@@ -926,6 +952,11 @@ onMounted(() => {
       @submit="saveRecord"
     />
   </woot-modal>
+
+  <GapFaqEntriesModal
+    v-model:show="showGapEntries"
+    @changed="fetchRecords({ silent: true })"
+  />
 
   <woot-delete-modal
     v-model:show="showDeleteConfirmation"
