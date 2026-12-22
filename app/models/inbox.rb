@@ -85,7 +85,7 @@ class Inbox < ApplicationRecord
   after_destroy :delete_round_robin_agents
 
   after_create_commit :dispatch_create_event
-  after_create_commit :provision_n8n_bot
+  after_create_commit :provision_ai_tools_bot
   after_update_commit :dispatch_update_event
   after_update_commit :sync_whatsapp_connection, if: :saved_change_to_name?
   after_destroy_commit :invalidate_filtered_unread_counts_after_destroy
@@ -349,8 +349,8 @@ class Inbox < ApplicationRecord
     channel.email.split('@').first.parameterize.titleize
   end
 
-  def provision_n8n_bot
-    N8n::ProvisionAccountJob.perform_later(account, self)
+  def provision_ai_tools_bot
+    AiTools::ProvisionAccountJob.perform_later(account, self)
   end
 
   def sync_whatsapp_connection

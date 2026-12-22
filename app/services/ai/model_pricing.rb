@@ -39,7 +39,7 @@ module Ai
 
       # The model a role uses while no override is set (same source the per-account AI page shows as default).
       def default_model(role)
-        engine = N8nHubConfig.where(config_type: 'rag_engine', is_active: true).order(:account_id).first
+        engine = AiToolsHubConfig.where(config_type: 'rag_engine', is_active: true).order(:account_id).first
         engine_default = engine&.default_value.to_h
         case role.to_s
         when 'chat', 'gap', 'deep', 'suggest' then engine_default['chatModel'].to_s
@@ -67,7 +67,7 @@ module Ai
       private
 
       def intent_default_model
-        rows = N8nHubConfig.where(config_type: 'model', is_active: true).order(:account_id)
+        rows = AiToolsHubConfig.where(config_type: 'model', is_active: true).order(:account_id)
         rule = rows.map { |r| (r.value.presence || r.default_value).to_h }.find { |m| m['role'] == 'intent' && m['enabled'] != false }
         Array(rule.to_h['models']).first.to_s
       end

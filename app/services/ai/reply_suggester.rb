@@ -72,13 +72,13 @@ class Ai::ReplySuggester
   end
 
   def suggest_model(cfg)
-    cfg[:model_providers].to_h['suggest'].to_h['model'].presence || (cfg[:n8n_rag] || {})['chatModel']
+    cfg[:model_providers].to_h['suggest'].to_h['model'].presence || (cfg[:ai_tools_rag] || {})['chatModel']
   end
 
   def retrieve(cfg, question)
-    rag = cfg[:n8n_rag] || {}
+    rag = cfg[:ai_tools_rag] || {}
     sites = Array(cfg[:sites]).map { |site| site['source_key'].presence || site['url'].to_s }.reject(&:blank?)
-    table = rag['table'].presence || 'n8n_docs'
+    table = rag['table'].presence || 'ai_tools_docs'
     vector_rows = vector_matches(cfg, rag, table, sites, search_text(question))
     keyword_rows = Ai::KeywordSearch.search(account_id: @account_id, question: question, table: table, sites: sites, limit: KEYWORD_LIMIT)
     (vector_rows + keyword_rows).uniq { |row| row['content'] }.first(VECTOR_LIMIT + KEYWORD_LIMIT)

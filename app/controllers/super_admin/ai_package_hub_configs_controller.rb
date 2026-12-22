@@ -33,7 +33,7 @@ class SuperAdmin::AiPackageHubConfigsController < SuperAdmin::ApplicationControl
   end
 
   def hub_configs
-    N8nHubConfig.where(account_id: @account.id).where.not(id: N8nHubConfig.where(config_type: 'setting', name: Ai::ModelProviders::NAME).select(:id))
+    AiToolsHubConfig.where(account_id: @account.id).where.not(id: AiToolsHubConfig.where(config_type: 'setting', name: Ai::ModelProviders::NAME).select(:id))
   end
 
   def set_hub_config
@@ -45,7 +45,7 @@ class SuperAdmin::AiPackageHubConfigsController < SuperAdmin::ApplicationControl
   end
 
   def permitted_params
-    raw = params.require(:n8n_hub_config)
+    raw = params.require(:ai_tools_hub_config)
     permitted = raw.permit(%i[config_type name description is_active])
     %i[value default_value].each do |field|
       permitted[field] = normalize_json_param(raw[field]) if raw.key?(field)

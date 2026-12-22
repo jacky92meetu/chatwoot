@@ -7,12 +7,12 @@ RSpec.describe Ai::GapAutoApprove do
       'faq_question' => 'What is RON?', 'faq_answer' => 'RON is fuel.' }
   end
   let(:gap) do
-    N8nAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?',
                                  reason: 'model_no_answer', fix_status: 'ready', fix_auto: true, ai_analysis: analysis)
   end
 
   before do
-    N8nAiIntentRule.where(account_id: account.id).delete_all
+    AiToolsAiIntentRule.where(account_id: account.id).delete_all
     allow(Ai::GapFeature).to receive(:auto_approve_active?).and_return(true)
     allow(Ai::GapFeature).to receive(:fix_enabled?).and_return(true)
   end
@@ -49,16 +49,16 @@ RSpec.describe Ai::GapAutoApprove do
     it 'auto-approves a confident keyword rule fix' do
       expect(described_class.call(gap)).to be(true)
 
-      rule = N8nAiIntentRule.find_by!(account_id: account.id, name: 'sugar_glider_meal_sets')
+      rule = AiToolsAiIntentRule.find_by!(account_id: account.id, name: 'sugar_glider_meal_sets')
       expect(rule.keywords).to contain_exactly('set', 'meal plan')
       expect(rule.reply).to eq('Use 2 High Ca + 1 High Ph.')
       expect(gap.reload).to have_attributes(fix_status: 'approved', fix_auto_approved: true, status: 'resolved')
     end
 
     it 'marks other open gaps covered by the approved keyword rule' do
-      covered = N8nAiUnansweredQuery.create!(account: account, question: 'Show me 5 set', question_normalized: 'show me 5 set',
+      covered = AiToolsAiUnansweredQuery.create!(account: account, question: 'Show me 5 set', question_normalized: 'show me 5 set',
                                              reason: 'model_no_answer', status: 'open')
-      unrelated = N8nAiUnansweredQuery.create!(account: account, question: 'Where is the office?',
+      unrelated = AiToolsAiUnansweredQuery.create!(account: account, question: 'Where is the office?',
                                                question_normalized: 'where is the office?', reason: 'model_no_answer',
                                                status: 'open')
 
@@ -76,7 +76,7 @@ RSpec.describe Ai::GapAutoApprove do
 
       gap.update!(ai_analysis: keyword_analysis.merge('answer_found' => false))
       expect(described_class.call(gap)).to be(false)
-      expect(N8nAiIntentRule.where(account_id: account.id, name: 'sugar_glider_meal_sets')).to be_empty
+      expect(AiToolsAiIntentRule.where(account_id: account.id, name: 'sugar_glider_meal_sets')).to be_empty
     end
 
     it 'combines similar keyword-rule drafts into one rule and clears the fixed reply' do
@@ -95,7 +95,7 @@ RSpec.describe Ai::GapAutoApprove do
 
       expect(described_class.call(second)).to be(true)
 
-      rules = N8nAiIntentRule.where(account_id: account.id).where("name LIKE 'sugar_glider_%'")
+      rules = AiToolsAiIntentRule.where(account_id: account.id).where("name LIKE 'sugar_glider_%'")
       expect(rules.count).to eq(1)
       expect(rules.first.keywords).to include('set', 'meal plan', 'ratio', 'high calcium')
       expect(rules.first.reply).to be_blank
@@ -109,7 +109,7 @@ RSpec.describe Ai::GapAutoApprove do
 
     allow(Ai::GapFeature).to receive(:auto_approve_active?).and_return(true)
     allow(Ai::GapSettings).to receive(:for).and_return('autoApproveMaxPerDay' => 1, 'autoApproveMinConfidence' => 80)
-    N8nAiUnansweredQuery.create!(account: account, question: 'Z', question_normalized: 'z', reason: 'no_context',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'Z', question_normalized: 'z', reason: 'no_context',
                                  fix_auto_approved: true, fix_approved_at: 1.hour.ago)
     expect(described_class.call(gap)).to be(false)
   end

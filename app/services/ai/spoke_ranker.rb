@@ -29,7 +29,7 @@ module Ai
 
     # [[name, similarity]] best first, or nil when some spoke has no current vector (an embed run is queued).
     def embedding_scores(question, spoke_configs)
-      model = @cfg[:n8n_rag].to_h['embeddingModel'].to_s
+      model = @cfg[:ai_tools_rag].to_h['embeddingModel'].to_s
       return nil if model.blank?
 
       vector = query_vector(model, question)
@@ -49,12 +49,12 @@ module Ai
     end
 
     def fetch_scores(vector, names)
-      sql = N8nSpokeConfig.sanitize_sql_array([<<~SQL.squish, "[#{vector.join(',')}]", @account_id, names])
+      sql = AiToolsSpokeConfig.sanitize_sql_array([<<~SQL.squish, "[#{vector.join(',')}]", @account_id, names])
         SELECT name, intent_embedding_digest AS digest, 1 - (intent_embedding <=> ?::vector) AS score
-        FROM n8n_spoke_configs
+        FROM ai_tools_spoke_configs
         WHERE account_id = ? AND name IN (?) AND intent_embedding IS NOT NULL
       SQL
-      N8nSpokeConfig.connection.select_all(sql).to_a
+      AiToolsSpokeConfig.connection.select_all(sql).to_a
     end
 
     def rerank(question, top, spoke_configs)

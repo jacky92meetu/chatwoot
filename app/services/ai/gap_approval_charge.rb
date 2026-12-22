@@ -5,14 +5,14 @@ module Ai
 
     def self.charge!(query)
       amount = GapSettings.charge_credits(GapSettings.for(query.account_id))
-      return 0 if amount.zero? || !N8n::AiQuota.active?(query.account_id)
+      return 0 if amount.zero? || !AiTools::AiQuota.active?(query.account_id)
 
-      result = N8n::AiQuota.consume!(query.account_id, amount: amount, reason: 'knowledge_gap_fix')
+      result = AiTools::AiQuota.consume!(query.account_id, amount: amount, reason: 'knowledge_gap_fix')
       raise Error, "Not enough AI credits to approve this fix (#{amount} required)." unless result[:ok]
 
       query.update!(fix_credits_charged: query.fix_credits_charged + amount)
       ActionCharges.record_charge!(query.account_id, 'gap_approve', amount, result[:mode],
-                                   { type: 'N8nAiUnansweredQuery', id: query.id })
+                                   { type: 'AiToolsAiUnansweredQuery', id: query.id })
       amount
     end
   end

@@ -18,7 +18,7 @@ module Ai
 
       # Returns [rule, matched_keywords] for the first active rule matching the question, or nil.
       def rule_for(account_id, question)
-        N8nAiIntentRule.where(account_id: account_id, is_active: true).order(:id).each do |rule|
+        AiToolsAiIntentRule.where(account_id: account_id, is_active: true).order(:id).each do |rule|
           hits = matching_keywords(rule, question)
           return [rule, hits] if hits.any?
         end

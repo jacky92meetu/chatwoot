@@ -113,17 +113,17 @@ module Ai
       end
 
       def limit_fields
-        labels = N8n::Limits::KEYS.merge('rag_reindex_tokens_per_credit' => 'RAG re-index tokens per credit (credit mode; 0 = default)')
+        labels = AiTools::Limits::KEYS.merge('rag_reindex_tokens_per_credit' => 'RAG re-index tokens per credit (credit mode; 0 = default)')
         labels.map do |key, label|
-          field(key, 'Package limits (0 = unlimited)', label, :int, N8n::Limits.default_for(key),
-                reader: ->(id) { N8n::Limits.limit_for(id, key).to_i },
+          field(key, 'Package limits (0 = unlimited)', label, :int, AiTools::Limits.default_for(key),
+                reader: ->(id) { AiTools::Limits.limit_for(id, key).to_i },
                 writer: ->(id, v) { write_limit(id, key, v) })
         end
       end
 
       def write_limit(account_id, key, value)
-        row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: LIMIT_SETTING)
-        values = N8n::Limits.setting_values(account_id).merge(key => value, 'ai_quota_mode' => 'cycle')
+        row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: LIMIT_SETTING)
+        values = AiTools::Limits.setting_values(account_id).merge(key => value, 'ai_quota_mode' => 'cycle')
         config = { 'name' => LIMIT_SETTING, 'type' => 'setting', 'value' => values }
         row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
       end
@@ -415,14 +415,14 @@ module Ai
       end
 
       def hub_value(account_id, name, default)
-        row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: name, is_active: true)
+        row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: name, is_active: true)
         return default unless row
 
         (row.value.presence || row.default_value).to_h.fetch('value', default)
       end
 
       def write_hub(account_id, name, value)
-        row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: name)
+        row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: name)
         config = { 'name' => name, 'type' => 'setting', 'value' => value }
         row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
       end

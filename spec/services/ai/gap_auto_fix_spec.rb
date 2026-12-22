@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe Ai::GapAutoFix do
   let(:account) { create(:account) }
   let(:record) do
-    N8nAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?',
                                  reason: 'model_no_answer', outcome: 'fallback_reply')
   end
 
@@ -25,14 +25,14 @@ RSpec.describe Ai::GapAutoFix do
     expect(described_class.enqueue(record)).to be(false)
 
     record.update!(reason: 'model_no_answer')
-    N8nAiUnansweredQuery.create!(account: account, question: 'what is ron?', question_normalized: 'what is ron?',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'what is ron?', question_normalized: 'what is ron?',
                                  reason: 'no_context', fix_status: 'ready')
     expect(described_class.enqueue(record)).to be(false)
   end
 
   it 'respects the daily cap across manual and auto analyses' do
     Ai::GapSettings.update!(account.id, 'autoFix' => true, 'maxAnalysesPerDay' => 1)
-    N8nAiUnansweredQuery.create!(account: account, question: 'Other', question_normalized: 'other', reason: 'no_context',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'Other', question_normalized: 'other', reason: 'no_context',
                                  fix_status: 'ready', fix_queued_at: 1.hour.ago)
 
     expect(described_class.enqueue(record)).to be(false)
@@ -41,7 +41,7 @@ RSpec.describe Ai::GapAutoFix do
   describe 'conversation gaps' do
     let(:conversation) { create(:conversation, account: account, status: :open) }
     let(:gap) do
-      N8nAiUnansweredQuery.create!(account: account, conversation_id: conversation.display_id, question: 'What is RON?',
+      AiToolsAiUnansweredQuery.create!(account: account, conversation_id: conversation.display_id, question: 'What is RON?',
                                    question_normalized: 'what is ron?', reason: 'model_no_answer')
     end
 

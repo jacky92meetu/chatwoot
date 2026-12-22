@@ -9,7 +9,7 @@ RSpec.describe V2::Reports::AiUsageBuilder do
   end
 
   before do
-    N8nTenantRoute.create!(
+    AiToolsTenantRoute.create!(
       account_id: account.id,
       chatwoot_api_workflow_id: SecureRandom.uuid,
       bot_api_token: 'bot-token',
@@ -17,20 +17,20 @@ RSpec.describe V2::Reports::AiUsageBuilder do
       chatwoot_base_url: 'http://chatwoot:3000',
       is_active: true
     )
-    N8nHubConfig.create!(
+    AiToolsHubConfig.create!(
       account_id: account.id,
       config_type: 'setting',
       name: 'package_limit',
       default_value: { 'name' => 'package_limit', 'type' => 'setting', 'value' => { 'ai_quota_mode' => 'credit', 'credit_expiry_days' => 30 } }
     )
-    N8nAiCreditAccount.create!(account_id: account.id, balance: 7)
+    AiToolsAiCreditAccount.create!(account_id: account.id, balance: 7)
   end
 
   it 'reports knowledge gap fix credits separately and includes them in credits used' do
-    N8nAiCreditTransaction.create!(account_id: account.id, delta: -3, balance_after: 7, reason: 'knowledge_gap_fix', created_at: Time.utc(2026, 12, 3, 10))
-    N8nAiCreditTransaction.create!(account_id: account.id, delta: -1, balance_after: 6, reason: 'usage', created_at: Time.utc(2026, 12, 3, 11))
+    AiToolsAiCreditTransaction.create!(account_id: account.id, delta: -3, balance_after: 7, reason: 'knowledge_gap_fix', created_at: Time.utc(2026, 12, 3, 10))
+    AiToolsAiCreditTransaction.create!(account_id: account.id, delta: -1, balance_after: 6, reason: 'usage', created_at: Time.utc(2026, 12, 3, 11))
 
-    N8nAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
                                  fix_credits_charged: 3, analysed_at: Time.utc(2026, 12, 3, 10))
 
     summary = described_class.new(account, params).build[:summary]
@@ -39,11 +39,11 @@ RSpec.describe V2::Reports::AiUsageBuilder do
   end
 
   it 'uses the current cycle counter for reply credits only when the selected range covers the cycle' do
-    allow(N8n::AiQuota).to receive(:status).and_return(
+    allow(AiTools::AiQuota).to receive(:status).and_return(
       mode: 'cycle', enabled: true, unlimited: true, used: 30, limit: nil, remaining: nil,
       period_start: Time.utc(2026, 12, 1).iso8601, period_end: Time.utc(2027, 1, 1).iso8601
     )
-    N8nAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
                                  fix_credits_charged: 5, analysed_at: Time.utc(2026, 12, 3, 10))
 
     covered = described_class.new(account, params.merge(until: Time.utc(2027, 1, 2).to_i.to_s)).build[:summary]
@@ -54,8 +54,8 @@ RSpec.describe V2::Reports::AiUsageBuilder do
   end
 
   it 'reports knowledge gap fix credits in cycle mode, where there is no credit ledger' do
-    N8nHubConfig.where(account_id: account.id, name: 'package_limit').destroy_all
-    N8nAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
+    AiToolsHubConfig.where(account_id: account.id, name: 'package_limit').destroy_all
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
                                  fix_credits_charged: 2, analysed_at: Time.utc(2026, 12, 4, 10))
 
     result = described_class.new(account, params).build
@@ -65,11 +65,11 @@ RSpec.describe V2::Reports::AiUsageBuilder do
   end
 
   it 'reports usage breakdown counts and credits without provider costs' do
-    N8nAiActionCharge.create!(account_id: account.id, action: 'playground', credits: 2, mode: 'cycle', created_at: Time.utc(2026, 12, 3, 10))
-    N8nAiActionCharge.create!(account_id: account.id, action: 'gap_faq_test', credits: 1, mode: 'cycle', created_at: Time.utc(2026, 12, 3, 10))
-    N8nAiPlaygroundRun.create!(account_id: account.id, cost_usd: 0.01, llm_calls: 1, created_at: Time.utc(2026, 12, 3, 10))
-    N8nAiLlmUsage.create!(account_id: account.id, role: 'chat', source: 'spoke_describe', cost_usd: 0.02, created_at: Time.utc(2026, 12, 3, 10))
-    N8nAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
+    AiToolsAiActionCharge.create!(account_id: account.id, action: 'playground', credits: 2, mode: 'cycle', created_at: Time.utc(2026, 12, 3, 10))
+    AiToolsAiActionCharge.create!(account_id: account.id, action: 'gap_faq_test', credits: 1, mode: 'cycle', created_at: Time.utc(2026, 12, 3, 10))
+    AiToolsAiPlaygroundRun.create!(account_id: account.id, cost_usd: 0.01, llm_calls: 1, created_at: Time.utc(2026, 12, 3, 10))
+    AiToolsAiLlmUsage.create!(account_id: account.id, role: 'chat', source: 'spoke_describe', cost_usd: 0.02, created_at: Time.utc(2026, 12, 3, 10))
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
                                  fix_credits_charged: 1, analysed_at: Time.utc(2026, 12, 3, 10))
 
     summary = described_class.new(account, params).build[:summary]
@@ -86,19 +86,19 @@ RSpec.describe V2::Reports::AiUsageBuilder do
   end
 
   it 'summarizes credit activity and AI replies for the selected range' do
-    N8nAiCreditTransaction.create!(account_id: account.id, delta: 10, balance_after: 10, reason: 'grant', created_at: Time.utc(2026, 12, 2, 10))
-    N8nAiCreditTransaction.create!(account_id: account.id, delta: -1, balance_after: 9, reason: 'usage', created_at: Time.utc(2026, 12, 3, 10))
-    N8nAiCreditTransaction.create!(account_id: account.id, delta: -2, balance_after: 7, reason: 'expiry', created_at: Time.utc(2026, 12, 4, 10))
-    N8nAiUsagePeriod.create!(account_id: account.id, period_start: Time.utc(2026, 12, 1), period_end: Time.utc(2027, 1, 1), used: 1)
-    N8nRagRun.connection.execute(
-      N8nRagRun.sanitize_sql_array([
-                                     "INSERT INTO n8n_chat_history (account_id, conversation_id, role, content, created_at) VALUES (:a, 1, 'assistant', 'hello', :t)",
+    AiToolsAiCreditTransaction.create!(account_id: account.id, delta: 10, balance_after: 10, reason: 'grant', created_at: Time.utc(2026, 12, 2, 10))
+    AiToolsAiCreditTransaction.create!(account_id: account.id, delta: -1, balance_after: 9, reason: 'usage', created_at: Time.utc(2026, 12, 3, 10))
+    AiToolsAiCreditTransaction.create!(account_id: account.id, delta: -2, balance_after: 7, reason: 'expiry', created_at: Time.utc(2026, 12, 4, 10))
+    AiToolsAiUsagePeriod.create!(account_id: account.id, period_start: Time.utc(2026, 12, 1), period_end: Time.utc(2027, 1, 1), used: 1)
+    AiToolsRagRun.connection.execute(
+      AiToolsRagRun.sanitize_sql_array([
+                                     "INSERT INTO ai_tools_chat_history (account_id, conversation_id, role, content, created_at) VALUES (:a, 1, 'assistant', 'hello', :t)",
                                      { a: account.id, t: Time.utc(2026, 12, 3, 11) }
                                    ])
     )
-    N8nRagRun.connection.execute(
-      N8nRagRun.sanitize_sql_array([
-                                     "INSERT INTO n8n_chat_history (account_id, conversation_id, role, content, created_at) VALUES (:a, 2, 'assistant', 'hello', :t)",
+    AiToolsRagRun.connection.execute(
+      AiToolsRagRun.sanitize_sql_array([
+                                     "INSERT INTO ai_tools_chat_history (account_id, conversation_id, role, content, created_at) VALUES (:a, 2, 'assistant', 'hello', :t)",
                                      { a: account.id, t: Time.utc(2026, 12, 4, 11) }
                                    ])
     )

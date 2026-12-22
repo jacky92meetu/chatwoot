@@ -2,21 +2,21 @@ require 'rails_helper'
 
 RSpec.describe Ai::SpokeRanker do
   let!(:account) { create(:account) }
-  let(:template) { N8n::SpokeTemplate.build(method: 'GET', url: 'https://api.test/items', headers: {}, body: nil) }
-  let(:cfg) { { n8n_rag: { 'embeddingModel' => 'emb-model' }, model_providers: {} } }
+  let(:template) { AiTools::SpokeTemplate.build(method: 'GET', url: 'https://api.test/items', headers: {}, body: nil) }
+  let(:cfg) { { ai_tools_rag: { 'embeddingModel' => 'emb-model' }, model_providers: {} } }
   let(:embedder) { instance_double(Ai::OpenRouter) }
-  let(:spokes) { N8nSpokeConfig.where(account_id: account.id, name: %w[order_status refund store_hours]).to_h { |s| [s.name, s.attributes] } }
+  let(:spokes) { AiToolsSpokeConfig.where(account_id: account.id, name: %w[order_status refund store_hours]).to_h { |s| [s.name, s.attributes] } }
 
   def unit_vector(index)
     Array.new(4, 0.0).tap { |v| v[index] = 1.0 }
   end
 
   before do
-    allow(N8n::SpokeUrlGuard).to receive_messages(allowed?: true, template_error: nil)
+    allow(AiTools::SpokeUrlGuard).to receive_messages(allowed?: true, template_error: nil)
     allow(Ai::SpokeEmbedJob).to receive(:enqueue)
     { 'order_status' => 'Use when asking about orders', 'refund' => 'Use when asking about refunds',
       'store_hours' => 'Use when asking opening hours' }.each do |name, intent|
-      N8nSpokeConfig.create!(account: account, name: name, api_template: template, ai_intent_instruction: intent)
+      AiToolsSpokeConfig.create!(account: account, name: name, api_template: template, ai_intent_instruction: intent)
     end
     allow(Ai::LlmClients).to receive(:for).and_return(embedder)
     allow(embedder).to receive(:embeddings) do |_model, input|
@@ -52,7 +52,7 @@ RSpec.describe Ai::SpokeRanker do
   end
 
   it 'falls back (nil) and queues an embed run when a spoke has no current vector' do
-    N8nSpokeConfig.where(account_id: account.id, name: 'refund').update_all(intent_embedding_digest: 'old') # rubocop:disable Rails/SkipsModelValidations
+    AiToolsSpokeConfig.where(account_id: account.id, name: 'refund').update_all(intent_embedding_digest: 'old') # rubocop:disable Rails/SkipsModelValidations
     expect(Ai::SpokeEmbedJob).to receive(:enqueue).with(account.id)
     expect(ranker.rank('where is my order', spokes)).to be_nil
   end

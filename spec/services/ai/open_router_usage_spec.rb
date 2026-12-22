@@ -12,13 +12,13 @@ RSpec.describe Ai::OpenRouter do
   it 'records usage with account and role' do
     client = described_class.new(api_key: 'k', account_id: 7, role: 'chat')
 
-    expect { client.chat(model: 'm/x', messages: []) }.to change(N8nAiLlmUsage, :count).by(1)
-    row = N8nAiLlmUsage.last
+    expect { client.chat(model: 'm/x', messages: []) }.to change(AiToolsAiLlmUsage, :count).by(1)
+    row = AiToolsAiLlmUsage.last
     expect([row.account_id, row.role, row.input_tokens, row.output_tokens, row.cost_usd.to_f]).to eq([7, 'chat', 10, 4, 0.0007])
   end
 
   it 'does not fail the call when recording fails' do
-    allow(N8nAiLlmUsage).to receive(:create!).and_raise(StandardError, 'boom')
+    allow(AiToolsAiLlmUsage).to receive(:create!).and_raise(StandardError, 'boom')
 
     expect(described_class.new(api_key: 'k').chat(model: 'm', messages: [])['model']).to eq('m/x')
   end
@@ -30,6 +30,6 @@ RSpec.describe Ai::OpenRouter do
     client = described_class.new(api_key: 'k', account_id: 7, role: 'rerank', routing: 'nitro')
 
     expect(client.rerank('cohere/rerank-5-fast', 'q', %w[a b], top_n: 2)).to eq([{ index: 1, score: 0.9 }, { index: 0, score: 0.1 }])
-    expect(N8nAiLlmUsage.last).to have_attributes(kind: 'rerank', role: 'rerank', input_tokens: 40)
+    expect(AiToolsAiLlmUsage.last).to have_attributes(kind: 'rerank', role: 'rerank', input_tokens: 40)
   end
 end

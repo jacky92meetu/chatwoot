@@ -4,7 +4,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
   let!(:super_admin) { create(:super_admin) }
   let!(:account) { create(:account) }
   let(:tenant) do
-    N8nTenantRoute.create!(
+    AiToolsTenantRoute.create!(
       account_id: account.id,
       chatwoot_api_workflow_id: SecureRandom.uuid,
       bot_api_token: 'bot-token',
@@ -17,7 +17,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
   before do
     tenant
     allow(Whatsapp::EvolutionClient).to receive(:configured?).and_return(false)
-    N8nHubConfig.create!(
+    AiToolsHubConfig.create!(
       account_id: account.id,
       config_type: 'setting',
       name: 'package_limit',
@@ -46,7 +46,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
   end
 
   describe 'AI cost calculator' do
-    let(:starter) { N8n::PackageCatalog.packages.find { |p| p.slug == 'starter' } }
+    let(:starter) { AiTools::PackageCatalog.packages.find { |p| p.slug == 'starter' } }
 
     before do
       sign_in(super_admin, scope: :super_admin)
@@ -119,22 +119,22 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
       expect do
         post '/super_admin/ai_packages/save_cost_scenario', params: { name: 'Starter', calc: { package_size: 250 } }
-      end.to change(N8nAiCostScenario, :count).by(1)
-      scenario = N8nAiCostScenario.last
+      end.to change(AiToolsAiCostScenario, :count).by(1)
+      scenario = AiToolsAiCostScenario.last
       expect(scenario.result['cycle']['replies']).to eq(250)
 
       get '/super_admin/ai_packages/cost_calculator', params: { scenario_id: scenario.id }
       expect(response.body).to include('Starter', 'value="250"')
 
-      expect { delete "/super_admin/ai_packages/cost_scenarios/#{scenario.id}" }.to change(N8nAiCostScenario, :count).by(-1)
+      expect { delete "/super_admin/ai_packages/cost_scenarios/#{scenario.id}" }.to change(AiToolsAiCostScenario, :count).by(-1)
     end
 
     it 'updates the scenario with the same name instead of creating a new one' do
       post '/super_admin/ai_packages/save_cost_scenario', params: { name: 'Starter', calc: { package_size: 250 } }
       expect do
         post '/super_admin/ai_packages/save_cost_scenario', params: { name: ' starter ', calc: { package_size: 400 } }
-      end.not_to change(N8nAiCostScenario, :count)
-      expect(N8nAiCostScenario.last.result['cycle']['replies']).to eq(400)
+      end.not_to change(AiToolsAiCostScenario, :count)
+      expect(AiToolsAiCostScenario.last.result['cycle']['replies']).to eq(400)
     end
 
     it 'saves and loads the deep research model through the package model role' do
@@ -149,13 +149,13 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
     it 'does not save a scenario without a name' do
       expect { post '/super_admin/ai_packages/save_cost_scenario', params: { calc: { package_size: 1 } } }
-        .not_to change(N8nAiCostScenario, :count)
+        .not_to change(AiToolsAiCostScenario, :count)
     end
   end
 
   it 'renders the usage & cost report and CSV for super admins' do
     sign_in(super_admin, scope: :super_admin)
-    N8nAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.0123, created_at: Time.current)
+    AiToolsAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.0123, created_at: Time.current)
 
     get '/super_admin/ai_packages/usage_report', params: { price: 0.05 }
     expect(response).to have_http_status(:success)
@@ -170,10 +170,10 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     sign_in(super_admin, scope: :super_admin)
     start = Time.current.beginning_of_month
     ActiveRecord::Base.connection.execute(
-      "INSERT INTO n8n_ai_usage_periods (account_id, period_start, period_end, used, created_at, updated_at) " \
+      "INSERT INTO ai_tools_ai_usage_periods (account_id, period_start, period_end, used, created_at, updated_at) " \
       "VALUES (#{account.id}, '#{start.utc.iso8601}', '#{start.next_month.utc.iso8601}', 2, now(), now())"
     )
-    N8nAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.02, created_at: Time.current)
+    AiToolsAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.02, created_at: Time.current)
 
     row = Ai::UsageCostReport.new.rows.find { |r| r.account_id == account.id }
 
@@ -187,14 +187,14 @@ RSpec.describe 'Super Admin AI packages', type: :request do
   it 'uses the most expensive daily cost per credit for the full package estimate' do
     first_day = Time.current.beginning_of_month + 2.hours
     ActiveRecord::Base.connection.execute(
-      "INSERT INTO n8n_ai_usage_periods (account_id, period_start, period_end, used, created_at, updated_at) " \
+      "INSERT INTO ai_tools_ai_usage_periods (account_id, period_start, period_end, used, created_at, updated_at) " \
       "VALUES (#{account.id}, '#{first_day.utc.iso8601}', '#{first_day.next_month.utc.iso8601}', 2, now(), now())"
     )
-    N8nAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.01, created_at: first_day)
-    N8nAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.04, created_at: first_day + 1.day)
+    AiToolsAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.01, created_at: first_day)
+    AiToolsAiLlmUsage.create!(account_id: account.id, role: 'chat', cost_usd: 0.04, created_at: first_day + 1.day)
     [first_day, first_day, first_day + 1.day].each do |at|
       ActiveRecord::Base.connection.execute(
-        "INSERT INTO n8n_chat_history (account_id, conversation_id, role, content, created_at) VALUES (#{account.id}, 1, 'assistant', 'a', '#{at.utc.iso8601}')"
+        "INSERT INTO ai_tools_chat_history (account_id, conversation_id, role, content, created_at) VALUES (#{account.id}, 1, 'assistant', 'a', '#{at.utc.iso8601}')"
       )
     end
 
@@ -205,7 +205,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
   it 'returns the AI usage summary as JSON for one account' do
     sign_in(super_admin, scope: :super_admin)
-    N8nAiActionCharge.create!(account_id: account.id, action: 'spoke_describe', credits: 2, mode: 'cycle', created_at: Time.current)
+    AiToolsAiActionCharge.create!(account_id: account.id, action: 'spoke_describe', credits: 2, mode: 'cycle', created_at: Time.current)
 
     get "/super_admin/ai_packages/#{account.id}/ai_usage"
 
@@ -240,7 +240,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
     expect do
       post "/super_admin/ai_packages/#{account.id}/renew"
-    end.to change(N8nAiPackageRenewal, :count).by(1)
+    end.to change(AiToolsAiPackageRenewal, :count).by(1)
 
     expect(response).to redirect_to(super_admin_ai_packages_path)
     expect(flash[:notice]).to include('usage reset')
@@ -254,7 +254,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
     expect(response).to redirect_to(super_admin_ai_packages_path)
     expect(flash[:notice]).to include("New cycle resets #{renewal_date}")
-    expect(N8n::Limits.setting_values(account.id)['billing_cycle_anchor_on']).to eq(renewal_date)
+    expect(AiTools::Limits.setting_values(account.id)['billing_cycle_anchor_on']).to eq(renewal_date)
   end
 
   it 'renders the account-specific AI Hub settings page' do
@@ -278,7 +278,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
   end
 
   it 'keeps RAG sources out of Hub Configs' do
-    N8nRagSource.create!(account: account, name: 'main_site',
+    AiToolsRagSource.create!(account: account, name: 'main_site',
                          default_value: { 'type' => 'rag_site', 'url' => 'https://example.com' })
     sign_in(super_admin, scope: :super_admin)
 
@@ -288,12 +288,12 @@ RSpec.describe 'Super Admin AI packages', type: :request do
   end
 
   it 'updates account Hub Configs through the Super Admin API' do
-    config = N8nHubConfig.find_by!(account_id: account.id, name: 'package_limit')
+    config = AiToolsHubConfig.find_by!(account_id: account.id, name: 'package_limit')
     sign_in(super_admin, scope: :super_admin)
     value = { name: 'package_limit', type: 'setting', value: { ai_quota_mode: 'credit' } }
 
     patch "/super_admin/ai_packages/#{account.id}/hub_configs/#{config.id}",
-          params: { n8n_hub_config: { description: 'Managed from AI Packages', value: value } }, as: :json
+          params: { ai_tools_hub_config: { description: 'Managed from AI Packages', value: value } }, as: :json
 
     expect(response).to have_http_status(:success)
     expect(config.reload.description).to eq('Managed from AI Packages')
@@ -301,7 +301,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
   end
 
   it 'updates the allowed API hosts setting and the SSRF allowlist' do
-    setting = N8nHubConfig.create!(
+    setting = AiToolsHubConfig.create!(
       account_id: account.id,
       config_type: 'setting',
       name: 'spokeAllowedHosts',
@@ -311,18 +311,18 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     allowed = { name: 'spokeAllowedHosts', type: 'setting', value: ['openapi-test-api'] }
 
     patch "/super_admin/ai_packages/#{account.id}/hub_configs/#{setting.id}",
-          params: { n8n_hub_config: { value: allowed, default_value: allowed } }, as: :json
+          params: { ai_tools_hub_config: { value: allowed, default_value: allowed } }, as: :json
 
     expect(response).to have_http_status(:success)
     expect(setting.reload.value['value']).to eq(['openapi-test-api'])
-    expect(N8n::SpokeUrlGuard.allowed?('http://openapi-test-api:8080/openapi.json',
+    expect(AiTools::SpokeUrlGuard.allowed?('http://openapi-test-api:8080/openapi.json',
                                        account_id: account.id)).to be(true)
 
     empty = { name: 'spokeAllowedHosts', type: 'setting', value: [] }
     patch "/super_admin/ai_packages/#{account.id}/hub_configs/#{setting.id}",
-          params: { n8n_hub_config: { value: empty, default_value: empty } }, as: :json
+          params: { ai_tools_hub_config: { value: empty, default_value: empty } }, as: :json
 
-    expect(N8n::SpokeUrlGuard.allowed?('http://openapi-test-api:8080/openapi.json',
+    expect(AiTools::SpokeUrlGuard.allowed?('http://openapi-test-api:8080/openapi.json',
                                        account_id: account.id)).to be(false)
   end
 
@@ -360,11 +360,11 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
     expect do
       post "/super_admin/ai_packages/#{account.id}/set_credits", params: { target_balance: -5 }
-    end.to change(N8nAiCreditTransaction, :count).by(1)
+    end.to change(AiToolsAiCreditTransaction, :count).by(1)
 
     expect(response).to redirect_to(super_admin_ai_packages_path)
-    expect(N8nAiCreditAccount.find_by(account_id: account.id).balance).to eq(-5)
-    expect(N8nAiCreditTransaction.last).to have_attributes(reason: 'manual_set', target_balance: -5,
+    expect(AiToolsAiCreditAccount.find_by(account_id: account.id).balance).to eq(-5)
+    expect(AiToolsAiCreditTransaction.last).to have_attributes(reason: 'manual_set', target_balance: -5,
                                                            balance_after: -5)
   end
 
@@ -383,7 +383,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     let(:feature_url) { "/super_admin/ai_packages/#{account.id}/gap_feature" }
 
     before do
-      N8nHubConfig.where(account_id: account.id, name: %w[gapFixEnabled gapAutoFixEnabled knowledge_gap_ai]).delete_all
+      AiToolsHubConfig.where(account_id: account.id, name: %w[gapFixEnabled gapAutoFixEnabled knowledge_gap_ai]).delete_all
       sign_in(super_admin, scope: :super_admin)
     end
 
@@ -395,7 +395,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     end
 
     it 'shows the AI spend to the superadmin' do
-      N8nAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_context',
+      AiToolsAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_context',
                                    analysis_cost_usd: 0.5, analysed_at: Time.current, fix_credits_charged: 2)
 
       get feature_url
@@ -477,9 +477,9 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     let(:cache_url) { "/super_admin/ai_packages/#{account.id}/ai_cache" }
 
     before do
-      N8nHubConfig.where(account_id: account.id, name: %w[cacheEnabled cacheExpiryHours]).delete_all
+      AiToolsHubConfig.where(account_id: account.id, name: %w[cacheEnabled cacheExpiryHours]).delete_all
       ActiveRecord::Base.connection.execute(
-        "INSERT INTO n8n_qa_cache (account_id, question_hash, question_text, answer) VALUES (#{account.id}, 'h', 'q', 'answer')"
+        "INSERT INTO ai_tools_qa_cache (account_id, question_hash, question_text, answer) VALUES (#{account.id}, 'h', 'q', 'answer')"
       )
       sign_in(super_admin, scope: :super_admin)
     end
@@ -512,7 +512,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
   describe 'model providers' do
     before do
-      N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+      AiToolsHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
                            default_value: { 'embeddingModel' => 'm1', 'chatModel' => 'm2', 'topK' => 4 })
     end
 
@@ -580,16 +580,16 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
   describe 'AI Hub labelled settings' do
     before do
-      N8nHubConfig.create!(account: account, config_type: 'setting', name: 'aiBotEnabled',
+      AiToolsHubConfig.create!(account: account, config_type: 'setting', name: 'aiBotEnabled',
                            default_value: { 'name' => 'aiBotEnabled', 'type' => 'setting', 'value' => true })
-      N8nHubConfig.create!(account: account, config_type: 'instruction', name: 'global_system_prompt',
+      AiToolsHubConfig.create!(account: account, config_type: 'instruction', name: 'global_system_prompt',
                            default_value: { 'name' => 'global_system_prompt', 'type' => 'instruction', 'text' => 'Old prompt' })
-      N8nHubConfig.create!(account: account, config_type: 'instruction', name: 'rag_answer_rules',
+      AiToolsHubConfig.create!(account: account, config_type: 'instruction', name: 'rag_answer_rules',
                            default_value: { 'name' => 'rag_answer_rules', 'type' => 'instruction', 'text' => 'Old RAG rules' })
-      N8nHubConfig.create!(account: account, config_type: 'message', name: 'greeting',
+      AiToolsHubConfig.create!(account: account, config_type: 'message', name: 'greeting',
                            default_value: { 'name' => 'greeting', 'type' => 'message', 'intent' => 'Old instruction',
                                             'fallback' => 'Old fallback' })
-      N8nHubConfig.create!(account: account, config_type: 'intent', name: 'greeting',
+      AiToolsHubConfig.create!(account: account, config_type: 'intent', name: 'greeting',
                            default_value: { 'name' => 'greeting', 'type' => 'intent', 'description' => 'Old greeting',
                                             'keywords' => ['hi'], 'directMessage' => 'greeting' })
       sign_in(super_admin, scope: :super_admin)
@@ -667,7 +667,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     end
 
     it 'reads and updates debug logging' do
-      N8nHubConfig.create!(account: account, config_type: 'setting', name: 'is_debug',
+      AiToolsHubConfig.create!(account: account, config_type: 'setting', name: 'is_debug',
                            default_value: { 'name' => 'is_debug', 'type' => 'setting', 'value' => false })
 
       get "/super_admin/ai_packages/#{account.id}/debug_settings", as: :json
@@ -683,7 +683,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
   describe 'rag image settings' do
     before do
-      N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+      AiToolsHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
                            default_value: { 'embeddingModel' => 'm1', 'chatModel' => 'm2', 'topK' => 4 })
     end
 
@@ -716,16 +716,16 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
   describe 'RAG settings are config-only' do
     before do
-      N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+      AiToolsHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
                            default_value: { 'embeddingModel' => 'm1', 'chatModel' => 'm2', 'topK' => 4 })
-      conn = N8nRagRun.connection
+      conn = AiToolsRagRun.connection
       vector = "[#{Array.new(4096, 0.1).join(',')}]"
       conn.execute(
-        'INSERT INTO n8n_rag_pages (account_id, url, site, content_hash, chunk_count) ' \
+        'INSERT INTO ai_tools_rag_pages (account_id, url, site, content_hash, chunk_count) ' \
         "VALUES (#{account.id}, 'file://keep#page=1', 'file://keep#page=1', 'hash', 1)"
       )
       conn.execute(
-        %(INSERT INTO n8n_docs (account_id, "pageContent", metadata, embedding) VALUES ) +
+        %(INSERT INTO ai_tools_docs (account_id, "pageContent", metadata, embedding) VALUES ) +
         %((#{account.id}, 'keep', '{"source":"file://keep#page=1","site":"file://keep#page=1"}'::jsonb, '#{vector}'::vector))
       )
       sign_in(super_admin, scope: :super_admin)
@@ -733,15 +733,15 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
     it 'never changes indexed data or starts a re-index from a super admin setting update' do
       snapshot = lambda do
-        conn = N8nRagRun.connection
+        conn = AiToolsRagRun.connection
         [
-          conn.select_value("SELECT count(*) FROM n8n_docs WHERE account_id = #{account.id}").to_i,
-          conn.select_value("SELECT count(*) FROM n8n_rag_pages WHERE account_id = #{account.id}").to_i,
-          N8nRagRun.where(account_id: account.id).count
+          conn.select_value("SELECT count(*) FROM ai_tools_docs WHERE account_id = #{account.id}").to_i,
+          conn.select_value("SELECT count(*) FROM ai_tools_rag_pages WHERE account_id = #{account.id}").to_i,
+          AiToolsRagRun.where(account_id: account.id).count
         ]
       end
       before = snapshot.call
-      expect(N8n::RagIndexer).not_to receive(:new)
+      expect(AiTools::RagIndexer).not_to receive(:new)
       expect(Ai::RagIndexJob).not_to receive(:perform_later)
 
       expect do
@@ -764,7 +764,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
 
   describe 'RAG local upload settings' do
     before do
-      N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+      AiToolsHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
                            default_value: { 'embeddingModel' => 'm1', 'chatModel' => 'm2', 'topK' => 4 })
     end
 

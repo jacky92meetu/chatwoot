@@ -5,7 +5,7 @@ class Ai::GapFixIndexJob < ApplicationJob
   sidekiq_options timeout: 600
 
   def perform(query_id, index_faq = true)
-    query = N8nAiUnansweredQuery.find_by(id: query_id)
+    query = AiToolsAiUnansweredQuery.find_by(id: query_id)
     return unless query && query.fix_status == 'approved'
     return if skip_if_account_suspended(query.account_id)
 
@@ -19,10 +19,10 @@ class Ai::GapFixIndexJob < ApplicationJob
   private
 
   def index_faq_source(query)
-    entry = N8nAiGapFaqEntry.find_by(id: query.ai_analysis.to_h['approved_entry_id'])
+    entry = AiToolsAiGapFaqEntry.find_by(id: query.ai_analysis.to_h['approved_entry_id'])
     raise 'The FAQ entry was not found' unless entry
 
-    source = N8nRagSource.find_by(account_id: query.account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
+    source = AiToolsRagSource.find_by(account_id: query.account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
     raise 'The FAQ source was not found' unless source
 
     Ai::RagIndexer.index_entry(query.account, source, Ai::GapFaqWriter.entry_key(source, entry), entry.indexed_text)
@@ -37,8 +37,8 @@ class Ai::GapFixIndexJob < ApplicationJob
 
   def verify_retrieval(query)
     cfg = Ai::HubConfig.load(query.account_id)
-    rag = cfg[:n8n_rag] || {}
-    source = N8nRagSource.find_by(account_id: query.account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
+    rag = cfg[:ai_tools_rag] || {}
+    source = AiToolsRagSource.find_by(account_id: query.account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
     key = (source.value.presence || source.default_value).to_h['source_key'].to_s
     client = Ai::LlmClients.for(cfg, 'embedding', account_id: query.account_id)
     vector = Ai::EmbeddingNormalizer.normalize(client.embeddings(rag['embeddingModel'], query.question).dig('data', 0, 'embedding'))
@@ -48,7 +48,7 @@ class Ai::GapFixIndexJob < ApplicationJob
 
   def top_sites(rag, account_id, vector)
     literal = "[#{vector.map { |x| x.is_a?(Numeric) ? x : 0 }.join(',')}]"
-    sql = "SELECT metadata->>'site' AS site FROM #{ActiveRecord::Base.connection.quote_table_name(rag['table'].presence || 'n8n_docs')} " \
+    sql = "SELECT metadata->>'site' AS site FROM #{ActiveRecord::Base.connection.quote_table_name(rag['table'].presence || 'ai_tools_docs')} " \
           'WHERE account_id = :a ORDER BY embedding <=> :vector::vector LIMIT :k'
     binds = { a: account_id, vector: literal, k: (rag['topK'] || 4).to_i }
     ActiveRecord::Base.connection.select_values(ActiveRecord::Base.sanitize_sql_array([sql, binds])).compact
@@ -58,7 +58,7 @@ class Ai::GapFixIndexJob < ApplicationJob
     router = Ai::HubRouter.new(account_id: query.account_id, conversation_id: "gap-verify-#{query.id}", inbox_id: nil,
                                question: query.question, custom_attributes: {}, history: [], dry_run: true, skip_intent: true)
     result = router.call
-    passed = router.unanswered.blank? && result[:handoff] != true && result[:source].to_s.in?(%w[n8n-rag cache])
+    passed = router.unanswered.blank? && result[:handoff] != true && result[:source].to_s.in?(%w[ai_tools-rag cache])
     { 'passed' => passed, 'source' => result[:source], 'reply' => result[:reply].to_s.first(400) }
   end
 
@@ -73,7 +73,7 @@ class Ai::GapFixIndexJob < ApplicationJob
   end
 
   def resolve_duplicates(query)
-    N8nAiUnansweredQuery.where(account_id: query.account_id, question_normalized: query.question_normalized, status: 'open')
+    AiToolsAiUnansweredQuery.where(account_id: query.account_id, question_normalized: query.question_normalized, status: 'open')
                         .where.not(id: query.id)
                         .update_all(status: 'resolved', resolved_at: Time.current, resolved_by_id: query.fix_approved_by_id)
   end

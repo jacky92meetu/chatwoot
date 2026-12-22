@@ -3,14 +3,14 @@ require 'rails_helper'
 RSpec.describe Ai::RagIndexer do
   let(:account) { create(:account) }
   let!(:source) do
-    N8nRagSource.create!(
+    AiToolsRagSource.create!(
       account: account, name: 'main_site',
       default_value: { 'type' => 'rag_site', 'url' => 'https://example.com', 'enabled' => true },
       is_active: true
     )
   end
   let(:run) do
-    N8nRagRun.create!(
+    AiToolsRagRun.create!(
       account: account,
       status: 'running',
       started_at: Time.current
@@ -19,7 +19,7 @@ RSpec.describe Ai::RagIndexer do
   let(:indexer) { described_class.new(account, run) }
 
   before do
-    N8nTenantRoute.create!(
+    AiToolsTenantRoute.create!(
       account_id: account.id,
       chatwoot_api_workflow_id: SecureRandom.uuid,
       bot_api_token: 'bot-token',
@@ -36,7 +36,7 @@ RSpec.describe Ai::RagIndexer do
 
   def insert_cached_answer
     Ai::QaCache.connection.execute(
-      "INSERT INTO n8n_qa_cache (account_id, question_hash, question_text, answer) VALUES (#{account.id}, 'h', 'q', 'a')"
+      "INSERT INTO ai_tools_qa_cache (account_id, question_hash, question_text, answer) VALUES (#{account.id}, 'h', 'q', 'a')"
     )
   end
 
@@ -72,8 +72,8 @@ RSpec.describe Ai::RagIndexer do
     expect(Ai::QaCache.stats(account.id)[:entries]).to eq(0)
     expect(run.reload).to have_attributes(status: 'success', embedding_tokens: 100_000,
                                           embedding_credits_charged: 2)
-    expect(N8nRagReindexPage.find_by!(run_id: run.id)).to have_attributes(status: 'success')
-    expect(N8n::RagReindexQuota.status(account.id)).to include(tokens_used: 100_000,
+    expect(AiToolsRagReindexPage.find_by!(run_id: run.id)).to have_attributes(status: 'success')
+    expect(AiTools::RagReindexQuota.status(account.id)).to include(tokens_used: 100_000,
                                                                credits_used: 2, pending_tokens: 0)
   ensure
     indexer.send(:connection).execute("DROP TABLE IF EXISTS #{indexer.send(:staging_table)}")
@@ -85,7 +85,7 @@ RSpec.describe Ai::RagIndexer do
       site: 'https://example.com', content_hash: 'hash', chunk_count: 2,
       payload: { 'chunks' => %w[one two] }
     )
-    N8n::RagReindexQuota.ensure_usage_rows!(
+    AiTools::RagReindexQuota.ensure_usage_rows!(
       account.id, run, [{ hub_config_id: source.id, source_key: 'https://example.com' }]
     )
     indexer.send(:prepare_staging)
@@ -97,25 +97,25 @@ RSpec.describe Ai::RagIndexer do
     expect(result).to include(ok: true, charged: 2)
     expect(task.reload).to have_attributes(chunks_embedded: 2, input_tokens: 100_000)
     expect(run.reload.embedding_tokens).to eq(100_000)
-    expect(N8nRagReindexUsage.find_by!(run_id: run.id).input_tokens).to eq(100_000)
+    expect(AiToolsRagReindexUsage.find_by!(run_id: run.id).input_tokens).to eq(100_000)
   ensure
     indexer.send(:connection).execute("DROP TABLE IF EXISTS #{indexer.send(:staging_table)}")
   end
 
   it 'keeps local file pages and docs during a website re-index' do
-    N8nRagSource.create!(
+    AiToolsRagSource.create!(
       account: account, name: 'petopia', is_active: true,
       default_value: { 'type' => 'rag_site', 'source_type' => 'file',
                        'source_key' => 'file://petopia', 'enabled' => true }
     )
-    conn = N8nRagRun.connection
+    conn = AiToolsRagRun.connection
     vector = "[#{Array.new(4096, 0.1).join(',')}]"
     conn.execute(
-      'INSERT INTO n8n_rag_pages (account_id, url, site, content_hash, chunk_count) ' \
+      'INSERT INTO ai_tools_rag_pages (account_id, url, site, content_hash, chunk_count) ' \
       "VALUES (#{account.id}, 'file://petopia#page=1', 'file://petopia#page=1', 'filehash', 1)"
     )
     conn.execute(
-      %(INSERT INTO n8n_docs (account_id, "pageContent", metadata, embedding) VALUES ) +
+      %(INSERT INTO ai_tools_docs (account_id, "pageContent", metadata, embedding) VALUES ) +
       %((#{account.id}, 'local file text', '{"source":"file://petopia#page=1","site":"file://petopia#page=1"}'::jsonb, '#{vector}'::vector))
     )
     openrouter = instance_double(Ai::OpenRouter)
@@ -131,16 +131,16 @@ RSpec.describe Ai::RagIndexer do
     indexer.perform
 
     expect(run.reload.removed_urls).to eq([])
-    expect(conn.select_values("SELECT url FROM n8n_rag_pages WHERE account_id = #{account.id} ORDER BY url"))
+    expect(conn.select_values("SELECT url FROM ai_tools_rag_pages WHERE account_id = #{account.id} ORDER BY url"))
       .to eq(['file://petopia#page=1', 'https://example.com/page'])
-    expect(conn.select_values("SELECT metadata->>'site' FROM n8n_docs WHERE account_id = #{account.id} ORDER BY 1"))
+    expect(conn.select_values("SELECT metadata->>'site' FROM ai_tools_docs WHERE account_id = #{account.id} ORDER BY 1"))
       .to include('file://petopia#page=1', 'https://example.com')
   ensure
-    N8nRagRun.connection.execute("DROP TABLE IF EXISTS #{indexer.send(:staging_table)}")
+    AiToolsRagRun.connection.execute("DROP TABLE IF EXISTS #{indexer.send(:staging_table)}")
   end
 
   it 'does not consume the old attempt quota before crawling' do
-    expect(N8n::RagReindexQuota).not_to receive(:consume_for_run!)
+    expect(AiTools::RagReindexQuota).not_to receive(:consume_for_run!)
     expect(indexer).to receive(:crawl_sites).and_return([])
 
     expect { indexer.perform }.to raise_error(RuntimeError, /No page content extracted/)
@@ -169,7 +169,7 @@ RSpec.describe Ai::RagIndexer do
 
   describe '#index_file' do
     let(:file_source) do
-      N8nRagSource.create!(
+      AiToolsRagSource.create!(
         account: account, name: 'petopia', is_active: true,
         default_value: { 'type' => 'rag_site', 'source_type' => 'file',
                          'source_key' => 'file://petopia', 'enabled' => true }
@@ -188,23 +188,23 @@ RSpec.describe Ai::RagIndexer do
       allow(indexer).to receive(:build_page_records).and_call_original
       expect(indexer.index_file(file_source, force: true)).to be(true)
 
-      pages = N8nRagRun.connection.select_values(
-        "SELECT url FROM n8n_rag_pages WHERE account_id = #{account.id} AND url LIKE 'file://petopia#page=%' ORDER BY url"
+      pages = AiToolsRagRun.connection.select_values(
+        "SELECT url FROM ai_tools_rag_pages WHERE account_id = #{account.id} AND url LIKE 'file://petopia#page=%' ORDER BY url"
       )
       expect(pages).to eq(['file://petopia#page=1', 'file://petopia#page=2'])
-      sites = N8nRagRun.connection.select_values(
-        "SELECT metadata->>'site' FROM n8n_docs WHERE account_id = #{account.id} ORDER BY 1"
+      sites = AiToolsRagRun.connection.select_values(
+        "SELECT metadata->>'site' FROM ai_tools_docs WHERE account_id = #{account.id} ORDER BY 1"
       )
       expect(sites).to include('file://petopia#page=1', 'file://petopia#page=2')
     ensure
-      N8nRagRun.connection.execute("DELETE FROM n8n_docs WHERE account_id = #{account.id}")
-      N8nRagRun.connection.execute("DELETE FROM n8n_rag_pages WHERE account_id = #{account.id}")
+      AiToolsRagRun.connection.execute("DELETE FROM ai_tools_docs WHERE account_id = #{account.id}")
+      AiToolsRagRun.connection.execute("DELETE FROM ai_tools_rag_pages WHERE account_id = #{account.id}")
     end
   end
 
   describe '#index_url_source' do
     let(:url_source) do
-      N8nRagSource.create!(
+      AiToolsRagSource.create!(
         account: account, name: 'Gap fix: RON', is_active: true,
         default_value: { 'type' => 'rag_site', 'source_type' => 'url', 'url' => 'https://example.com/ron', 'enabled' => true }
       )
@@ -214,7 +214,7 @@ RSpec.describe Ai::RagIndexer do
       conn = ActiveRecord::Base.connection
       vector = "[#{Array.new(4096, 0.1).join(',')}]"
       %w[https://example.com https://example.com/ron].each do |site|
-        conn.execute("INSERT INTO n8n_docs (account_id, \"pageContent\", metadata, embedding) VALUES (#{account.id}, 'old', '{\"site\":\"#{site}\"}'::jsonb, '#{vector}'::vector)")
+        conn.execute("INSERT INTO ai_tools_docs (account_id, \"pageContent\", metadata, embedding) VALUES (#{account.id}, 'old', '{\"site\":\"#{site}\"}'::jsonb, '#{vector}'::vector)")
       end
       page = { site: 'https://example.com/ron', url: 'https://example.com/ron', text: 'RON stands for remote online notarization.' }
       allow(indexer).to receive(:url_source_page).and_return(page)
@@ -223,10 +223,10 @@ RSpec.describe Ai::RagIndexer do
 
       expect(indexer.index_url_source(url_source)).to be(true)
 
-      sites = conn.select_values("SELECT metadata->>'site' FROM n8n_docs WHERE account_id = #{account.id}")
+      sites = conn.select_values("SELECT metadata->>'site' FROM ai_tools_docs WHERE account_id = #{account.id}")
       expect(sites).to include('https://example.com')
       expect(sites.count('https://example.com/ron')).to be >= 1
-      expect(conn.select_values("SELECT \"pageContent\" FROM n8n_docs WHERE metadata->>'site' = 'https://example.com/ron' AND account_id = #{account.id}")).not_to include('old')
+      expect(conn.select_values("SELECT \"pageContent\" FROM ai_tools_docs WHERE metadata->>'site' = 'https://example.com/ron' AND account_id = #{account.id}")).not_to include('old')
     end
 
     it 'ignores non-URL sources' do
@@ -238,7 +238,7 @@ RSpec.describe Ai::RagIndexer do
     let(:vector) { Array.new(4096, 0.1) }
 
     def add_doc(indexer, site)
-      indexer.send(:insert_row, { page_content: "#{site} old", metadata: { 'site' => site } }, vector, 'n8n_docs')
+      indexer.send(:insert_row, { page_content: "#{site} old", metadata: { 'site' => site } }, vector, 'ai_tools_docs')
     end
 
     it 'skips frozen sources when crawling' do
@@ -248,10 +248,10 @@ RSpec.describe Ai::RagIndexer do
     end
 
     it 'keeps inactive and frozen chunks during the index swap' do
-      frozen = N8nRagSource.create!(account: account, name: 'frozen', is_active: true,
+      frozen = AiToolsRagSource.create!(account: account, name: 'frozen', is_active: true,
                                     default_value: { 'source_type' => 'website', 'url' => 'https://example.com/frozen',
                                                      'enabled' => true, 'reindex_enabled' => false })
-      inactive = N8nRagSource.create!(account: account, name: 'inactive', is_active: true,
+      inactive = AiToolsRagSource.create!(account: account, name: 'inactive', is_active: true,
                                       default_value: { 'source_type' => 'website', 'url' => 'https://example.com/inactive',
                                                        'enabled' => false, 'reindex_enabled' => true })
       live = described_class.new(account, run)
@@ -264,7 +264,7 @@ RSpec.describe Ai::RagIndexer do
       live.send(:swap)
 
       sites = ActiveRecord::Base.connection.select_values(
-        "SELECT metadata->>'site' FROM n8n_docs WHERE account_id = #{account.id}"
+        "SELECT metadata->>'site' FROM ai_tools_docs WHERE account_id = #{account.id}"
       )
       expect(sites).to include('https://example.com', 'https://example.com/frozen', 'https://example.com/inactive')
       expect(sites).not_to include('https://example.com/removed')
@@ -282,7 +282,7 @@ RSpec.describe Ai::RagIndexer do
 
       expect(run.reload).to have_attributes(status: 'success', error: nil)
       expect(ActiveRecord::Base.connection.select_value(
-        "SELECT count(*) FROM n8n_docs WHERE account_id = #{account.id}"
+        "SELECT count(*) FROM ai_tools_docs WHERE account_id = #{account.id}"
       ).to_i).to eq(1)
     end
   end

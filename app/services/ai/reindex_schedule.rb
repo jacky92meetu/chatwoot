@@ -9,7 +9,7 @@ class Ai::ReindexSchedule
 
   class << self
     def value(account_id)
-      row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME, is_active: true)
+      row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME, is_active: true)
       current = row && (row.value.presence || row.default_value).to_h['value'].to_s.strip.downcase
       OPTIONS.include?(current) ? current : OFF
     end
@@ -22,7 +22,7 @@ class Ai::ReindexSchedule
       value = value.to_s.strip.downcase
       raise InvalidError, "Schedule must be one of: #{OPTIONS.join(', ')}" unless OPTIONS.include?(value)
 
-      row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
+      row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
       config = { 'name' => NAME, 'type' => 'setting', 'value' => value }
       row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
       payload(account_id)

@@ -4,8 +4,8 @@ RSpec.describe Ai::RagUploadSettings do
   let(:account) { create(:account) }
 
   before do
-    N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
-                         default_value: { 'engine' => 'n8n', 'embeddingModel' => 'openai/text-embedding-3-small',
+    AiToolsHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+                         default_value: { 'engine' => 'ai_tools', 'embeddingModel' => 'openai/text-embedding-3-small',
                                            'chatModel' => 'openai/gpt-4o-mini', 'topK' => 4 })
   end
 
@@ -16,7 +16,7 @@ RSpec.describe Ai::RagUploadSettings do
   end
 
   it 'coerces stored values and keeps the default for blanks' do
-    row = N8nHubConfig.find_by!(account_id: account.id, config_type: 'rag_engine')
+    row = AiToolsHubConfig.find_by!(account_id: account.id, config_type: 'rag_engine')
     row.update!(value: (row.value.presence || row.default_value).to_h.merge(
       'local_upload' => { 'max_file_bytes' => '15728640', 'max_text_bytes' => nil }
     ))
@@ -32,7 +32,7 @@ RSpec.describe Ai::RagUploadSettings do
     expect(described_class.settings_for(account.id)).to eq(
       'max_file_bytes' => 15.megabytes, 'max_text_bytes' => 3.megabytes
     )
-    row = N8nHubConfig.find_by!(account_id: account.id, config_type: 'rag_engine')
+    row = AiToolsHubConfig.find_by!(account_id: account.id, config_type: 'rag_engine')
     expect(row.value.dig('local_upload', 'max_file_bytes')).to eq(15.megabytes)
   end
 

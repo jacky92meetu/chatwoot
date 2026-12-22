@@ -5,7 +5,7 @@ class Ai::GapAnalysisJob < ApplicationJob
   sidekiq_options timeout: 300
 
   def perform(query_id, auto = false)
-    query = N8nAiUnansweredQuery.find_by(id: query_id)
+    query = AiToolsAiUnansweredQuery.find_by(id: query_id)
     return unless query && query.fix_status == 'queued'
     return if skip_if_account_suspended(query.account_id)
 
@@ -56,7 +56,7 @@ class Ai::GapAnalysisJob < ApplicationJob
   def reused_analysis(query)
     return if query.ai_analysis.to_h['data_url'].present? || Ai::GapAgentEvidence.new(query).present?
 
-    sibling = N8nAiUnansweredQuery.where(account_id: query.account_id, question_normalized: query.question_normalized, fix_status: 'ready')
+    sibling = AiToolsAiUnansweredQuery.where(account_id: query.account_id, question_normalized: query.question_normalized, fix_status: 'ready')
                                   .where.not(id: query.id).order(analysed_at: :desc).detect do |row|
       row.ai_analysis.to_h['faq_answer'].present? || row.ai_analysis.to_h['spoke_draft'].present? || row.ai_analysis.to_h['keyword_rule_draft'].present?
     end

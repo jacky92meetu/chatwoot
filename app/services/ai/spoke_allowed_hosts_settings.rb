@@ -1,7 +1,7 @@
 # Superadmin editor for the spoke host allowlist (`spokeAllowedHosts` hub setting).
 module Ai
   class SpokeAllowedHostsSettings
-    NAME = N8n::SpokeUrlGuard::ALLOWED_HOSTS_SETTING
+    NAME = AiTools::SpokeUrlGuard::ALLOWED_HOSTS_SETTING
     HOST_FORMAT = /\A[a-z0-9][a-z0-9._-]*\z/
 
     class InvalidError < StandardError; end

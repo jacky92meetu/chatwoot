@@ -4,7 +4,7 @@ RSpec.describe Ai::UsageSummary do
   let(:account) { create(:account) }
 
   before do
-    N8nTenantRoute.create!(
+    AiToolsTenantRoute.create!(
       account_id: account.id,
       chatwoot_api_workflow_id: SecureRandom.uuid,
       bot_api_token: 'bot-token',
@@ -12,7 +12,7 @@ RSpec.describe Ai::UsageSummary do
       chatwoot_base_url: 'http://chatwoot:3000',
       is_active: true
     )
-    N8nHubConfig.create!(
+    AiToolsHubConfig.create!(
       account_id: account.id,
       config_type: 'setting',
       name: 'package_limit',
@@ -22,11 +22,11 @@ RSpec.describe Ai::UsageSummary do
 
   it 'returns credits, usage counts and provider costs when requested' do
     now = Time.current
-    N8nAiActionCharge.create!(account_id: account.id, action: 'playground', credits: 4, mode: 'cycle', created_at: now)
-    N8nAiActionCharge.create!(account_id: account.id, action: 'spoke_describe', credits: 2, mode: 'cycle', created_at: now)
-    N8nAiActionCharge.create!(account_id: account.id, action: 'gap_faq_test', credits: 1, mode: 'cycle', created_at: now)
-    N8nAiLlmUsage.create!(account_id: account.id, role: 'chat', source: 'gap_faq_test', cost_usd: 0.004, created_at: now)
-    N8nAiPlaygroundRun.create!(account_id: account.id, cost_usd: 0.006, llm_calls: 1, created_at: now)
+    AiToolsAiActionCharge.create!(account_id: account.id, action: 'playground', credits: 4, mode: 'cycle', created_at: now)
+    AiToolsAiActionCharge.create!(account_id: account.id, action: 'spoke_describe', credits: 2, mode: 'cycle', created_at: now)
+    AiToolsAiActionCharge.create!(account_id: account.id, action: 'gap_faq_test', credits: 1, mode: 'cycle', created_at: now)
+    AiToolsAiLlmUsage.create!(account_id: account.id, role: 'chat', source: 'gap_faq_test', cost_usd: 0.004, created_at: now)
+    AiToolsAiPlaygroundRun.create!(account_id: account.id, cost_usd: 0.006, llm_calls: 1, created_at: now)
 
     summary = described_class.for(account.id, include_cost: true)
 
@@ -41,7 +41,7 @@ RSpec.describe Ai::UsageSummary do
   end
 
   it 'omits all provider cost fields for account-scoped summaries' do
-    N8nAiPlaygroundRun.create!(account_id: account.id, cost_usd: 0.006, llm_calls: 1, created_at: Time.current)
+    AiToolsAiPlaygroundRun.create!(account_id: account.id, cost_usd: 0.006, llm_calls: 1, created_at: Time.current)
 
     summary = described_class.for(account.id)
 

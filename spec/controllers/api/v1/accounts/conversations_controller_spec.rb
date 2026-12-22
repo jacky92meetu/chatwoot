@@ -574,7 +574,7 @@ RSpec.describe 'Conversations API', type: :request do
     end
 
     it 'unassigns the agent, sets pending, and clears handoff state' do
-      N8nTenantRoute.create!(account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid,
+      AiToolsTenantRoute.create!(account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid,
                              bot_api_token: 'bot-token', agent_api_token: 'agent-token',
                              chatwoot_base_url: 'http://chatwoot:3000', is_active: true)
       conversation.update!(assignee: agent, status: 'open', custom_attributes: { 'pending_handoff' => true })

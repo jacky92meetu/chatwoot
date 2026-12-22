@@ -1,7 +1,7 @@
 class CleanupUnusedAiHubSettings < ActiveRecord::Migration[7.2]
   def up
     execute <<~SQL.squish
-      UPDATE n8n_hub_configs
+      UPDATE ai_tools_hub_configs
       SET value = jsonb_set(value, '{value}', (value -> 'value') - 'hybridSearch'),
           default_value = CASE
             WHEN jsonb_typeof(default_value -> 'value') = 'object'
@@ -17,7 +17,7 @@ class CleanupUnusedAiHubSettings < ActiveRecord::Migration[7.2]
     SQL
 
     execute <<~SQL.squish
-      UPDATE n8n_hub_configs
+      UPDATE ai_tools_hub_configs
       SET value = value - 'embeddingSkipImage' - 'isBatch',
           default_value = default_value - 'embeddingSkipImage' - 'isBatch'
       WHERE config_type = 'rag_engine'

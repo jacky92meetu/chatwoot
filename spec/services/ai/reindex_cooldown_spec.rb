@@ -4,7 +4,7 @@ RSpec.describe Ai::ReindexCooldown do
   let(:account) { create(:account) }
 
   def add_run(started_at)
-    N8nRagRun.create!(account: account, status: 'success', started_at: started_at, finished_at: started_at)
+    AiToolsRagRun.create!(account: account, status: 'success', started_at: started_at, finished_at: started_at)
   end
 
   describe '.daily_status' do

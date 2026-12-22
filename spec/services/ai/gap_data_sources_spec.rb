@@ -12,9 +12,9 @@ RSpec.describe Ai::GapDataSources do
 
   it 'samples a JSON URL source and ignores plain page sources' do
     config = { 'source_type' => 'url', 'url' => url, 'enabled' => true }
-    N8nRagSource.create!(account: account, name: 'jobs', default_value: config, value: config, is_active: true)
+    AiToolsRagSource.create!(account: account, name: 'jobs', default_value: config, value: config, is_active: true)
     page = config.merge('url' => 'https://example.com/about')
-    N8nRagSource.create!(account: account, name: 'about', default_value: page, value: page, is_active: true)
+    AiToolsRagSource.create!(account: account, name: 'about', default_value: page, value: page, is_active: true)
 
     samples = described_class.new(account.id).samples
 

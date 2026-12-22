@@ -3,16 +3,16 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
   before_action :set_package, only: %i[update destroy assign unassign sync]
 
   def index
-    @packages = N8n::PackageCatalog.packages
+    @packages = AiTools::PackageCatalog.packages
     @groups = Ai::PackageSettings.groups
     @accounts = Account.order(:name, :id)
     @members = @packages.to_h { |package| [package.id, member_rows(package)] }
   end
 
   def create
-    source = N8nAiPackage.find_by(id: params[:copy_from_package_id].to_i) if params[:copy_from_package_id].to_i.positive?
+    source = AiToolsAiPackage.find_by(id: params[:copy_from_package_id].to_i) if params[:copy_from_package_id].to_i.positive?
     settings = source ? source.values : Ai::PackageSettings.defaults
-    package = N8nAiPackage.create!(name: params[:name].to_s.strip, slug: unique_slug(params[:name]),
+    package = AiToolsAiPackage.create!(name: params[:name].to_s.strip, slug: unique_slug(params[:name]),
                                    price: params.fetch(:price, 0).to_d, settings: settings)
     redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{package.id}"),
                 notice: "#{package.name} created."
@@ -21,7 +21,7 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
   end
 
   def destroy
-    if N8n::PackageCatalog.accounts_for(@package).exists?
+    if AiTools::PackageCatalog.accounts_for(@package).exists?
       redirect_to super_admin_ai_package_catalog_index_path,
                   alert: "#{@package.name} is still used by accounts. Remove those accounts first."
     else
@@ -37,7 +37,7 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
     attrs[:slug] = unique_slug(new_name, exclude_id: @package.id) if new_name != @package.name
     @package.update!(attrs)
     notice = "#{@package.name} saved."
-    notice += " #{sync_notice(N8n::PackageCatalog.sync!(@package))}" if params[:sync] == '1'
+    notice += " #{sync_notice(AiTools::PackageCatalog.sync!(@package))}" if params[:sync] == '1'
     redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{@package.id}"), notice: notice
   rescue ActiveRecord::RecordInvalid => e
     redirect_to super_admin_ai_package_catalog_index_path, alert: e.record.errors.full_messages.to_sentence
@@ -45,41 +45,41 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
 
   def assign
     accounts = Account.where(id: Array(params[:account_ids]))
-    results = accounts.to_h { |account| [account.id, N8n::PackageCatalog.apply!(@package, account.id)] }
+    results = accounts.to_h { |account| [account.id, AiTools::PackageCatalog.apply!(@package, account.id)] }
     redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{@package.id}"),
                 notice: "Applied #{@package.name} to #{accounts.size} account(s). #{sync_notice(results)}"
   end
 
   def unassign
-    N8n::PackageCatalog.unassign!(Account.find(params[:account_id]).id)
+    AiTools::PackageCatalog.unassign!(Account.find(params[:account_id]).id)
     redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{@package.id}"), notice: 'Account removed from the package.'
   end
 
   def sync
-    results = N8n::PackageCatalog.sync!(@package)
+    results = AiTools::PackageCatalog.sync!(@package)
     redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{@package.id}"), notice: sync_notice(results, force: true)
   end
 
   # Used by the AI Management list.
   def apply
-    package = N8nAiPackage.find(params[:package_id])
+    package = AiToolsAiPackage.find(params[:package_id])
     account = Account.find(params[:account_id])
-    result = N8n::PackageCatalog.apply!(package, account.id)
+    result = AiTools::PackageCatalog.apply!(package, account.id)
     redirect_to super_admin_ai_packages_path, notice: "#{package.name} applied to #{account.name}. #{sync_notice({ account.id => result })}"
   end
 
   private
 
   def set_package
-    N8n::PackageCatalog.packages
-    @package = N8nAiPackage.find(params[:id])
+    AiTools::PackageCatalog.packages
+    @package = AiToolsAiPackage.find(params[:id])
   end
 
   def unique_slug(name, exclude_id: nil)
     base = name.to_s.parameterize.presence || 'package'
     slug = base
     suffix = 2
-    while N8nAiPackage.where(slug: slug).where.not(id: exclude_id).exists?
+    while AiToolsAiPackage.where(slug: slug).where.not(id: exclude_id).exists?
       slug = "#{base}-#{suffix}"
       suffix += 1
     end
@@ -99,8 +99,8 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
   end
 
   def member_rows(package)
-    N8n::PackageCatalog.accounts_for(package).map do |account|
-      { account: account, diff: N8n::PackageCatalog.diff(package, account.id) }
+    AiTools::PackageCatalog.accounts_for(package).map do |account|
+      { account: account, diff: AiTools::PackageCatalog.diff(package, account.id) }
     end
   end
 

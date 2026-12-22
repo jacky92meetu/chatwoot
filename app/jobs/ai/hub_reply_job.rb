@@ -1,5 +1,5 @@
 # Enqueues an AI reply for a single incoming customer message, mirroring the old
-# n8n "Hub Router" webhook. Runs on the dedicated ai_high queue.
+# ai_tools "Hub Router" webhook. Runs on the dedicated ai_high queue.
 class Ai::HubReplyJob < ApplicationJob
   queue_as :ai_high
   MAX_RATE_LIMIT_ATTEMPTS = 6
@@ -75,7 +75,7 @@ class Ai::HubReplyJob < ApplicationJob
     end
   end
 
-  # Mirrors the n8n "On workflow error" path: handoff message + open the conversation.
+  # Mirrors the ai_tools "On workflow error" path: handoff message + open the conversation.
   def handle_error(account_id, conversation_id, question)
     cfg = Ai::HubConfig.load(account_id)
     client = Ai::ChatwootClient.new(base_url: cfg[:tenant][:chatwoot_base_url],

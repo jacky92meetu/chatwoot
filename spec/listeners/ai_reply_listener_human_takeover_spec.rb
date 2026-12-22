@@ -12,9 +12,9 @@ describe AiReplyListener do
   before do
     inbox.channel.update!(additional_attributes: { managed_whatsapp: true })
     inbox.update!(ai_reply_settings: { reply_in_direct: true, human_takeover_enabled: true, human_takeover_minutes: 30 })
-    N8nTenantRoute.create!(account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid, bot_api_token: 'b',
+    AiToolsTenantRoute.create!(account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid, bot_api_token: 'b',
                            agent_api_token: 'a', chatwoot_base_url: 'http://chatwoot:3000', is_active: true)
-    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+    allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(true)
     takeover.clear!
   end
 

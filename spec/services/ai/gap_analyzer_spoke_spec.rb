@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe Ai::GapAnalyzer do
   let(:account) { create(:account) }
   let(:query) do
-    N8nAiUnansweredQuery.create!(account: account, question: 'top 3 jobs', question_normalized: 'top 3 jobs', reason: 'no_context')
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'top 3 jobs', question_normalized: 'top 3 jobs', reason: 'no_context')
   end
   let(:analyzer) { described_class.new(query, settings: {}) }
   let(:source) { { 'url' => 'https://example.com/jobs.json', 'bytes' => 100, 'records' => 2, 'keys' => ['title'], 'sample' => '[]' } }

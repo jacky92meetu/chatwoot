@@ -4,8 +4,8 @@ RSpec.describe Ai::RagImageSettings do
   let(:account) { create(:account) }
 
   before do
-    N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
-                         default_value: { 'engine' => 'n8n', 'embeddingModel' => 'openai/text-embedding-3-small',
+    AiToolsHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+                         default_value: { 'engine' => 'ai_tools', 'embeddingModel' => 'openai/text-embedding-3-small',
                                            'chatModel' => 'openai/gpt-4o-mini', 'topK' => 4 })
   end
 

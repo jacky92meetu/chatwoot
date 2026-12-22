@@ -1,7 +1,7 @@
 # Per-account package quota/limit values stored in the `package_limit` hub setting.
 module Ai
   class PackageLimitSettings
-    NAME = N8n::Limits::SETTING_NAME
+    NAME = AiTools::Limits::SETTING_NAME
     NUMERIC_KEYS = %w[spokes rag_sources rag_pages keyword_rules ai_replies_month
                       rag_reindex_tokens_per_credit credit_expiry_days].freeze
     ZERO_ALLOWED_KEYS = %w[rag_reindex_tokens_per_credit keyword_rules].freeze
@@ -12,7 +12,7 @@ module Ai
 
     class << self
       def payload(account_id)
-        values = N8n::Limits.setting_values(account_id)
+        values = AiTools::Limits.setting_values(account_id)
         { values: values, billing_timezones: billing_timezones, credit_expires_on: credit_expires_on(account_id, values) }
       end
 
@@ -22,7 +22,7 @@ module Ai
 
       def update!(account_id, values)
         input = (values.respond_to?(:to_unsafe_h) ? values.to_unsafe_h : values.to_h).stringify_keys
-        previous = N8n::Limits.setting_values(account_id)
+        previous = AiTools::Limits.setting_values(account_id)
         merged = previous.merge(input.slice('ai_quota_mode', *CYCLE_KEYS, *NUMERIC_KEYS))
         merged.delete('rag_reindex_attempts')
         merged.delete('spoke_imports')
@@ -85,12 +85,12 @@ module Ai
       def update_credit_expiry!(account_id, date, values)
         zone = billing_zone(values)
         expires_at = zone.local(date.year, date.month, date.day, 23, 59, 59)
-        N8nAiCreditLot.where(account_id: account_id).where('remaining > 0')
+        AiToolsAiCreditLot.where(account_id: account_id).where('remaining > 0')
                       .update_all(expires_at: expires_at, updated_at: Time.current)
       end
 
       def credit_expires_on(account_id, values)
-        expiry = N8nAiCreditLot.where(account_id: account_id).where('remaining > 0')
+        expiry = AiToolsAiCreditLot.where(account_id: account_id).where('remaining > 0')
                                .where.not(expires_at: nil).minimum(:expires_at)
         expiry&.in_time_zone(billing_zone(values))&.to_date&.iso8601
       end

@@ -62,7 +62,7 @@ module Ai
 
     def daily_cap_reached?
       limit = @settings['autoApproveMaxPerDay'].to_i
-      limit.positive? && N8nAiUnansweredQuery.where(account_id: @query.account_id, fix_auto_approved: true)
+      limit.positive? && AiToolsAiUnansweredQuery.where(account_id: @query.account_id, fix_auto_approved: true)
                                              .where('fix_approved_at >= ?', 1.day.ago).count >= limit
     end
   end

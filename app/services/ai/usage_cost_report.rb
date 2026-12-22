@@ -1,5 +1,5 @@
 # Superadmin report: per-account AI usage, provider cost and credits for one calendar month.
-# Reply-path LLM cost comes from n8n_ai_llm_usages (recorded since that table shipped); RAG
+# Reply-path LLM cost comes from ai_tools_ai_llm_usages (recorded since that table shipped); RAG
 # embedding and gap analysis cost come from the tables that already stored them, so older months stay complete.
 module Ai
   class UsageCostReport
@@ -230,7 +230,7 @@ module Ai
 
     def replies
       @replies ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, r['n'].to_i] }
-        SELECT account_id, count(*) AS n FROM n8n_chat_history
+        SELECT account_id, count(*) AS n FROM ai_tools_chat_history
         WHERE role = 'assistant' AND created_at >= :since AND created_at < :until GROUP BY 1
       SQL
     end
@@ -238,7 +238,7 @@ module Ai
     def llm
       @llm ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, { calls: r['calls'].to_i, input: r['i'].to_i, output: r['o'].to_i }] }
         SELECT account_id, count(*) AS calls, COALESCE(sum(input_tokens), 0) AS i, COALESCE(sum(output_tokens), 0) AS o
-        FROM n8n_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
+        FROM ai_tools_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
         AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision', 'rerank') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'reply_suggestion', 'gap_faq_test', 'gap_draft_test', 'rag_query_expansion') GROUP BY 1
       SQL
     end
@@ -248,7 +248,7 @@ module Ai
       @feature_usage ||= query(<<~SQL.squish).each_with_object({}) do |r, all|
         SELECT account_id, role, source, count(*) AS n,
                COALESCE(sum(input_tokens), 0) AS i, COALESCE(sum(output_tokens), 0) AS o
-        FROM n8n_ai_llm_usages
+        FROM ai_tools_ai_llm_usages
         WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
         GROUP BY 1, 2, 3
       SQL
@@ -279,7 +279,7 @@ module Ai
       @role_costs ||= query(<<~SQL.squish).each_with_object({}) do |r, h|
         SELECT account_id, CASE WHEN COALESCE(role, '') = 'rerank' OR COALESCE(source, '') = 'rag_query_expansion' THEN 'rerank' ELSE COALESCE(role, 'other') END AS role,
                COALESCE(sum(cost_usd), 0) AS cost
-        FROM n8n_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
+        FROM ai_tools_ai_llm_usages WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
         AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'reply_suggestion', 'gap_faq_test', 'gap_draft_test') GROUP BY 1, 2
       SQL
         (h[r['account_id'].to_i] ||= {})[r['role']] = r['cost'].to_f
@@ -289,7 +289,7 @@ module Ai
     # Playground replies that called the LLM; their calls are kept out of the reply-path queries above.
     def playground
       @playground ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, { runs: r['n'].to_i, cost: r['cost'].to_f, peak: r['peak'].to_f, low: r['low'].to_f }] }
-        SELECT account_id, count(*) AS n, COALESCE(sum(cost_usd), 0) AS cost, COALESCE(max(cost_usd), 0) AS peak, COALESCE(min(cost_usd), 0) AS low FROM n8n_ai_playground_runs
+        SELECT account_id, count(*) AS n, COALESCE(sum(cost_usd), 0) AS cost, COALESCE(max(cost_usd), 0) AS peak, COALESCE(min(cost_usd), 0) AS low FROM ai_tools_ai_playground_runs
         WHERE created_at >= :since AND created_at < :until GROUP BY 1
       SQL
     end
@@ -297,7 +297,7 @@ module Ai
     # "Generate with AI" on the spoke form: free for the user, so it is not part of credit cost.
     def spoke
       @spoke ||= query(<<~SQL.squish).group_by { |r| r['account_id'].to_i }.transform_values do |list|
-        SELECT account_id, model, count(*) AS n, COALESCE(sum(cost_usd), 0) AS cost, COALESCE(max(cost_usd), 0) AS peak, COALESCE(min(cost_usd), 0) AS low FROM n8n_ai_llm_usages
+        SELECT account_id, model, count(*) AS n, COALESCE(sum(cost_usd), 0) AS cost, COALESCE(max(cost_usd), 0) AS peak, COALESCE(min(cost_usd), 0) AS low FROM ai_tools_ai_llm_usages
         WHERE source = 'spoke_describe' AND account_id IS NOT NULL AND created_at >= :since AND created_at < :until GROUP BY 1, 2
       SQL
         { runs: list.sum { |r| r['n'].to_i }, cost: list.sum { |r| r['cost'].to_f }, peak: list.map { |r| r['peak'].to_f }.max,
@@ -307,21 +307,21 @@ module Ai
 
     def rag_cost
       @rag_cost ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, r['cost'].to_f] }
-        SELECT account_id, sum(provider_cost_usd) AS cost FROM n8n_rag_reindex_usages
+        SELECT account_id, sum(provider_cost_usd) AS cost FROM ai_tools_rag_reindex_usages
         WHERE created_at >= :since AND created_at < :until GROUP BY 1
       SQL
     end
 
     def vision_cost
       @vision_cost ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, r['cost'].to_f] }
-        SELECT account_id, sum(cost_usd) AS cost FROM n8n_ai_llm_usages
+        SELECT account_id, sum(cost_usd) AS cost FROM ai_tools_ai_llm_usages
         WHERE role = 'vision' AND account_id IS NOT NULL AND created_at >= :since AND created_at < :until GROUP BY 1
       SQL
     end
 
     def gap_cost
       @gap_cost ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, r['cost'].to_f] }
-        SELECT account_id, sum(analysis_cost_usd) AS cost FROM n8n_ai_unanswered_queries
+        SELECT account_id, sum(analysis_cost_usd) AS cost FROM ai_tools_ai_unanswered_queries
         WHERE analysed_at >= :since AND analysed_at < :until GROUP BY 1
       SQL
     end
@@ -329,7 +329,7 @@ module Ai
     # LLM cost of FAQ / draft tests run from the Knowledge gaps screen.
     def gap_test_cost
       @gap_test_cost ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, r['cost'].to_f] }
-        SELECT account_id, sum(cost_usd) AS cost FROM n8n_ai_llm_usages
+        SELECT account_id, sum(cost_usd) AS cost FROM ai_tools_ai_llm_usages
         WHERE account_id IS NOT NULL AND source IN ('gap_faq_test', 'gap_draft_test')
           AND created_at >= :since AND created_at < :until GROUP BY 1
       SQL
@@ -337,7 +337,7 @@ module Ai
 
     def gap_fix_credits
       @gap_fix_credits ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, r['n'].to_i] }
-        SELECT account_id, sum(fix_credits_charged) AS n FROM n8n_ai_unanswered_queries
+        SELECT account_id, sum(fix_credits_charged) AS n FROM ai_tools_ai_unanswered_queries
         WHERE analysed_at >= :since AND analysed_at < :until GROUP BY 1
       SQL
     end
@@ -345,7 +345,7 @@ module Ai
     def action_credits
       @action_credits ||= begin
         rows = query(<<~SQL.squish)
-          SELECT account_id, action, sum(credits) AS n FROM n8n_ai_action_charges
+          SELECT account_id, action, sum(credits) AS n FROM ai_tools_ai_action_charges
           WHERE created_at >= :since AND created_at < :until GROUP BY 1, 2
         SQL
         rows.group_by { |r| r['account_id'].to_i }.transform_values { |list| list.to_h { |r| [r['action'].to_s, r['n'].to_i] } }
@@ -355,14 +355,14 @@ module Ai
     # Credit accounts are charged through the ledger; cycle accounts through the monthly period counter.
     def ledger_credits
       @ledger_credits ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, r['n'].to_i] }
-        SELECT account_id, sum(-delta) AS n FROM n8n_ai_credit_transactions
+        SELECT account_id, sum(-delta) AS n FROM ai_tools_ai_credit_transactions
         WHERE reason IN ('usage', 'rag_reindex', 'knowledge_gap_fix', 'ai_action_charge') AND created_at >= :since AND created_at < :until GROUP BY 1
       SQL
     end
 
     def cycle_credits
       @cycle_credits ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, r['n'].to_i] }
-        SELECT account_id, sum(used) AS n FROM n8n_ai_usage_periods
+        SELECT account_id, sum(used) AS n FROM ai_tools_ai_usage_periods
         WHERE period_start >= :since AND period_start < :until GROUP BY 1
       SQL
     end
@@ -375,20 +375,20 @@ module Ai
       @daily_costs ||= begin
         merged = Hash.new { |h, k| h[k] = Hash.new(0.0) }
         [daily(<<~SQL.squish), daily(<<~SQL.squish), daily(<<~SQL.squish), daily(<<~SQL.squish), daily(<<~SQL.squish)].each do |part|
-          SELECT account_id, created_at::date AS day, sum(cost_usd) AS v FROM n8n_ai_llm_usages
+          SELECT account_id, created_at::date AS day, sum(cost_usd) AS v FROM ai_tools_ai_llm_usages
           WHERE account_id IS NOT NULL AND created_at >= :since AND created_at < :until
           AND COALESCE(role, '') NOT IN ('embedding', 'gap', 'vision') AND COALESCE(source, '') NOT IN ('playground', 'spoke_describe', 'reply_suggestion', 'gap_faq_test', 'gap_draft_test') GROUP BY 1, 2
         SQL
-          SELECT account_id, created_at::date AS day, sum(provider_cost_usd) AS v FROM n8n_rag_reindex_usages
+          SELECT account_id, created_at::date AS day, sum(provider_cost_usd) AS v FROM ai_tools_rag_reindex_usages
           WHERE created_at >= :since AND created_at < :until GROUP BY 1, 2
         SQL
-          SELECT account_id, analysed_at::date AS day, sum(analysis_cost_usd) AS v FROM n8n_ai_unanswered_queries
+          SELECT account_id, analysed_at::date AS day, sum(analysis_cost_usd) AS v FROM ai_tools_ai_unanswered_queries
           WHERE analysed_at >= :since AND analysed_at < :until GROUP BY 1, 2
         SQL
-          SELECT account_id, created_at::date AS day, sum(cost_usd) AS v FROM n8n_ai_llm_usages
+          SELECT account_id, created_at::date AS day, sum(cost_usd) AS v FROM ai_tools_ai_llm_usages
           WHERE role = 'vision' AND account_id IS NOT NULL AND created_at >= :since AND created_at < :until GROUP BY 1, 2
         SQL
-          SELECT account_id, created_at::date AS day, sum(cost_usd) AS v FROM n8n_ai_llm_usages
+          SELECT account_id, created_at::date AS day, sum(cost_usd) AS v FROM ai_tools_ai_llm_usages
           WHERE account_id IS NOT NULL AND source IN ('gap_faq_test', 'gap_draft_test')
             AND created_at >= :since AND created_at < :until GROUP BY 1, 2
         SQL
@@ -400,14 +400,14 @@ module Ai
 
     def daily_ledger_credits
       @daily_ledger_credits ||= daily(<<~SQL.squish)
-        SELECT account_id, created_at::date AS day, sum(-delta) AS v FROM n8n_ai_credit_transactions
+        SELECT account_id, created_at::date AS day, sum(-delta) AS v FROM ai_tools_ai_credit_transactions
         WHERE reason IN ('usage', 'rag_reindex', 'knowledge_gap_fix', 'ai_action_charge') AND created_at >= :since AND created_at < :until GROUP BY 1, 2
       SQL
     end
 
     def daily_replies
       @daily_replies ||= daily(<<~SQL.squish)
-        SELECT account_id, created_at::date AS day, count(*) AS v FROM n8n_chat_history
+        SELECT account_id, created_at::date AS day, count(*) AS v FROM ai_tools_chat_history
         WHERE role = 'assistant' AND created_at >= :since AND created_at < :until GROUP BY 1, 2
       SQL
     end
@@ -421,26 +421,26 @@ module Ai
     end
 
     def daily_rates(id)
-      units = quota_for(id)[:mode] == N8n::AiQuota::MODE_CREDIT ? daily_ledger_credits[id] : daily_replies[id]
+      units = quota_for(id)[:mode] == AiTools::AiQuota::MODE_CREDIT ? daily_ledger_credits[id] : daily_replies[id]
       daily_costs[id].filter_map { |day, cost| cost / units[day] if units[day].positive? && cost.positive? }
     end
 
     def quota_for(id)
-      (@quotas ||= {})[id] ||= N8n::AiQuota.status(id)
+      (@quotas ||= {})[id] ||= AiTools::AiQuota.status(id)
     end
 
     # [credits in the package, unlimited?]. Credit mode: balance left + credits used this month; cycle mode: reply limit.
     def package_size(id, used_credits)
       quota = quota_for(id)
       return [nil, false] unless quota[:enabled]
-      return [quota[:remaining].to_i.clamp(0, nil) + used_credits, false] if quota[:mode] == N8n::AiQuota::MODE_CREDIT
+      return [quota[:remaining].to_i.clamp(0, nil) + used_credits, false] if quota[:mode] == AiTools::AiQuota::MODE_CREDIT
 
       quota[:unlimited] ? [nil, true] : [quota[:limit].to_i, false]
     end
 
     # The configured mode decides the source; a leftover credit account row must not hide cycle usage.
     def credits_for(id)
-      quota_for(id)[:mode] == N8n::AiQuota::MODE_CREDIT ? ledger_credits[id].to_i : cycle_credits[id].to_i
+      quota_for(id)[:mode] == AiTools::AiQuota::MODE_CREDIT ? ledger_credits[id].to_i : cycle_credits[id].to_i
     end
   end
 end

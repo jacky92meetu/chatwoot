@@ -1,11 +1,11 @@
-# Small helpers for reading/writing individual N8nHubConfig rows. UI services
+# Small helpers for reading/writing individual AiToolsHubConfig rows. UI services
 # use these helpers so the existing HubConfig/router readers keep working.
 module Ai
   module HubSettingStore
     module_function
 
     def row(account_id, config_type, name)
-      N8nHubConfig.find_by(account_id: account_id, config_type: config_type, name: name)
+      AiToolsHubConfig.find_by(account_id: account_id, config_type: config_type, name: name)
     end
 
     def config_for(row)
@@ -20,7 +20,7 @@ module Ai
     end
 
     def write_value!(account_id, name, value, description: nil, config_type: 'setting')
-      record = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: config_type, name: name)
+      record = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: config_type, name: name)
       current = config_for(record)
       config = current.merge('name' => name, 'type' => config_type, 'value' => value)
       attrs = { value: config, default_value: record.default_value.presence || config, is_active: true }

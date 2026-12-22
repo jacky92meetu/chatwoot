@@ -10,7 +10,7 @@ module Ai
     end
 
     def call(question:)
-      model = @cfg[:n8n_rag].to_h['chatModel'].to_s
+      model = @cfg[:ai_tools_rag].to_h['chatModel'].to_s
       return nil if model.blank? || question.to_s.strip.blank?
 
       response = Ai::LlmCallTracker.track('rag_query_expansion') do

@@ -13,7 +13,7 @@ class Ai::ModelProviders
 
   class << self
     def roles(account_id)
-      row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME)
+      row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME)
       (row && (row.value.presence || row.default_value).to_h['value']).to_h
     end
 
@@ -70,7 +70,7 @@ class Ai::ModelProviders
     end
 
     def intent_default_model(account_id)
-      rows = N8nHubConfig.where(account_id: account_id, config_type: 'model', is_active: true)
+      rows = AiToolsHubConfig.where(account_id: account_id, config_type: 'model', is_active: true)
       rule = rows.map { |r| (r.value.presence || r.default_value).to_h }.find { |m| m['role'] == 'intent' && m['enabled'] != false }
       Array(rule.to_h['models']).first.to_s
     end
@@ -86,7 +86,7 @@ class Ai::ModelProviders
 
         current[role] = build_entry(account_id, role, input[role].to_h.stringify_keys, current[role].to_h)
       end
-      row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
+      row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
       config = { 'name' => NAME, 'type' => 'setting', 'value' => current }
       row.update!(value: config, default_value: row.default_value.presence || { 'name' => NAME, 'type' => 'setting', 'value' => {} },
                   is_active: true)
@@ -118,18 +118,18 @@ class Ai::ModelProviders
     def validate_base_url!(account_id, role, provider, base_url)
       raise InvalidError, "A base URL is required for #{role} (custom provider)" if provider == 'custom' && base_url.blank?
       return if base_url.blank?
-      return if N8n::SpokeUrlGuard.allowed?(base_url, account_id: account_id)
+      return if AiTools::SpokeUrlGuard.allowed?(base_url, account_id: account_id)
 
       raise InvalidError, "Base URL for #{role} must be a public http(s) address (or an allowed host)"
     end
 
     def engine(account_id)
-      row = N8nHubConfig.find_by(account_id: account_id, config_type: 'rag_engine', is_active: true)
+      row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'rag_engine', is_active: true)
       row ? (row.value.presence || row.default_value).to_h : {}
     end
 
     def save_engine!(account_id, input)
-      row = N8nHubConfig.find_by(account_id: account_id, config_type: 'rag_engine', is_active: true)
+      row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'rag_engine', is_active: true)
       raise InvalidError, 'This account has no RAG engine configuration yet' unless row
 
       value = (row.value.presence || row.default_value).to_h.dup

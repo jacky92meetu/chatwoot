@@ -3,7 +3,7 @@ require 'uri'
 require 'json'
 
 # Scrubs PII from the customer's message before it is sent to external LLMs.
-# Mirrors the old n8n "PII Guard" HTTP call; fails closed when redaction is unavailable.
+# Mirrors the old ai_tools "PII Guard" HTTP call; fails closed when redaction is unavailable.
 module Ai
   class PiiGuard
     class Error < StandardError; end

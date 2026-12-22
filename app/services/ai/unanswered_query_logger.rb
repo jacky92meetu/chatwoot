@@ -30,17 +30,17 @@ class Ai::UnansweredQueryLogger
     end
 
     def open_playground_duplicate?(account_id, question)
-      N8nAiUnansweredQuery.exists?(account_id: account_id, origin: 'playground', status: 'open',
-                                   question_normalized: N8nAiUnansweredQuery.normalize(question.first(QUESTION_LIMIT)).first(NORMALIZED_LIMIT))
+      AiToolsAiUnansweredQuery.exists?(account_id: account_id, origin: 'playground', status: 'open',
+                                   question_normalized: AiToolsAiUnansweredQuery.normalize(question.first(QUESTION_LIMIT)).first(NORMALIZED_LIMIT))
     end
 
     def duplicate?(account_id, source_message_id)
-      N8nAiUnansweredQuery.exists?(account_id: account_id, source_message_id: source_message_id)
+      AiToolsAiUnansweredQuery.exists?(account_id: account_id, source_message_id: source_message_id)
     end
 
     def create_record(attrs, question)
-      record = N8nAiUnansweredQuery.transaction(requires_new: true) do
-        N8nAiUnansweredQuery.create!(build_attributes(attrs, question))
+      record = AiToolsAiUnansweredQuery.transaction(requires_new: true) do
+        AiToolsAiUnansweredQuery.create!(build_attributes(attrs, question))
       end
       Ai::GapAutoFix.enqueue(record)
       record
@@ -53,7 +53,7 @@ class Ai::UnansweredQueryLogger
       {
         account_id: attrs[:account_id],
         question: text,
-        question_normalized: N8nAiUnansweredQuery.normalize(text).first(NORMALIZED_LIMIT),
+        question_normalized: AiToolsAiUnansweredQuery.normalize(text).first(NORMALIZED_LIMIT),
         reason: attrs[:reason].to_s
       }.merge(context_attributes(attrs))
     end

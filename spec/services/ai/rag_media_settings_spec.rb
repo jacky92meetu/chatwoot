@@ -4,7 +4,7 @@ RSpec.describe Ai::RagMediaSettings do
   let(:account) { create(:account) }
 
   before do
-    N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+    AiToolsHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
                          default_value: { 'embeddingModel' => 'm1', 'chatModel' => 'm2', 'topK' => 4 })
   end
 

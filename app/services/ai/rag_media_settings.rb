@@ -55,7 +55,7 @@ module Ai
       private
 
       def engine_row(account_id)
-        N8nHubConfig.find_by(account_id: account_id, config_type: 'rag_engine', is_active: true)
+        AiToolsHubConfig.find_by(account_id: account_id, config_type: 'rag_engine', is_active: true)
       end
 
       def stored(account_id)

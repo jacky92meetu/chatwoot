@@ -1,5 +1,5 @@
 # Loads the merged per-account hub configuration that drives the AI reply routing.
-# Ports the old n8n "Hub Config" workflow + the "Load hub config rows" SQL into one query-free pass.
+# Ports the old ai_tools "Hub Config" workflow + the "Load hub config rows" SQL into one query-free pass.
 module Ai
   class HubConfig
     def self.load(account_id)
@@ -11,15 +11,15 @@ module Ai
     end
 
     def load
-      route = N8nTenantRoute.where(account_id: @account_id, is_active: true).first
+      route = AiToolsTenantRoute.where(account_id: @account_id, is_active: true).first
       raise "No active tenant route for Chatwoot account #{@account_id}" unless route
 
-      rules = N8nHubConfig.where(account_id: @account_id, is_active: true)
+      rules = AiToolsHubConfig.where(account_id: @account_id, is_active: true)
                           .order(:config_type, :name)
                           .map { |r| (r.value.presence || r.default_value).merge('type' => r.config_type, 'name' => r.name, 'id' => r.id) }
       of = ->(type) { rules.select { |r| r['type'] == type } }
 
-      rule_intents = N8nAiIntentRule.where(account_id: @account_id, is_active: true).map(&:to_router_intent)
+      rule_intents = AiToolsAiIntentRule.where(account_id: @account_id, is_active: true).map(&:to_router_intent)
       intents = (of.call('intent') + rule_intents).sort_by { |intent| intent['name'].to_s }
       rag_config = of.call('rag_engine').first || {}
       setting_rules = of.call('setting')
@@ -27,7 +27,7 @@ module Ai
       model_providers = all_settings[Ai::ModelProviders::NAME].to_h
       settings = all_settings.except(Ai::ModelProviders::NAME)
       ai_bot_setting = setting_rules.find { |s| s['name'] == 'aiBotEnabled' } || {}
-      all_sources = N8nRagSource.where(account_id: @account_id).order(:name).map do |source|
+      all_sources = AiToolsRagSource.where(account_id: @account_id).order(:name).map do |source|
         source.config.merge('type' => 'rag_site', 'name' => source.name, 'id' => source.id, 'is_active' => source.is_active)
       end
       rag_sites = all_sources.select { |s| s['is_active'] != false }
@@ -50,7 +50,7 @@ module Ai
         s['is_active'] == false || s['enabled'] == false || s['reindex_enabled'] == false
       end.map { |s| source_key_for.call(s) }
       preserved_site_keys = (preserved_site_keys + file_source_keys + file_page_keys).uniq
-      all_global_vars = N8nHubGlobalVar.where(account_id: @account_id, is_active: true).to_h { |v| [v.name, v.value] }
+      all_global_vars = AiToolsHubGlobalVar.where(account_id: @account_id, is_active: true).to_h { |v| [v.name, v.value] }
       openrouter_key = settings['openrouterApiKey'].presence || all_global_vars['openrouterApiKey']
       openrouter_base = settings['openrouterBaseUrl'].presence || all_global_vars['openrouterBaseUrl']
 
@@ -67,7 +67,7 @@ module Ai
         messages: of.call('message').to_h { |m| [m['name'], { 'intent' => m['intent'].to_s, 'fallback' => m['fallback'] || m['text'] || '' }] },
         instructions: of.call('instruction').to_h { |i| [i['name'], i['text']] },
         report: of.call('report').first,
-        n8n_rag: rag_config,
+        ai_tools_rag: rag_config,
         settings: settings,
         model_providers: model_providers,
         ai_show_name: ai_bot_setting['showName'].to_s,
@@ -76,7 +76,7 @@ module Ai
           api_key: openrouter_key.presence || settings['openrouterApiKey'],
           base_url: openrouter_base.presence || settings['openrouterBaseUrl']
         },
-        spoke_configs: N8nSpokeConfig.where(account_id: @account_id).active.includes(:spoke_import)
+        spoke_configs: AiToolsSpokeConfig.where(account_id: @account_id).active.includes(:spoke_import)
                                     .select(&:usable?).to_h { |s| [s.name, spoke_row(s)] },
         tenant: {
           chatwoot_base_url: route.chatwoot_base_url,
@@ -102,9 +102,9 @@ module Ai
     # File RAG pages are stored with a stable `#page=N` suffix. Search must use
     # those exact page keys, otherwise a page-level PDF index is invisible to RAG.
     def file_page_urls(account_id)
-      rows = N8nRagRun.connection.select_values(
-        N8nRagRun.sanitize_sql_array(
-          ['SELECT url FROM n8n_rag_pages WHERE account_id = ? AND url LIKE ?', account_id, 'file://%#page=%']
+      rows = AiToolsRagRun.connection.select_values(
+        AiToolsRagRun.sanitize_sql_array(
+          ['SELECT url FROM ai_tools_rag_pages WHERE account_id = ? AND url LIKE ?', account_id, 'file://%#page=%']
         )
       )
       rows.group_by { |url| url.split('#page=').first }

@@ -11,7 +11,7 @@ describe AiReplyListener do
   let!(:event) { Events::Base.new('message.created', Time.zone.now, message: message) }
 
   before do
-    N8nTenantRoute.create!(
+    AiToolsTenantRoute.create!(
       account_id: account.id,
       chatwoot_api_workflow_id: SecureRandom.uuid,
       bot_api_token: 'bot-token',
@@ -22,7 +22,7 @@ describe AiReplyListener do
   end
 
   it 'enqueues the reply with the source message id when quota is available' do
-    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+    allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(true)
 
     expect(Ai::HubReplyJob).to receive(:perform_later).with(
       account.id, conversation.display_id, inbox.id, message.content,
@@ -33,7 +33,7 @@ describe AiReplyListener do
   end
 
   it 'sends the quota handoff instead of enqueueing when quota is exhausted' do
-    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(false)
+    allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(false)
 
     expect(listener).to receive(:send_quota_handoff).with(account.id, conversation, message.content, message.id, quote_reply: false)
 
@@ -43,7 +43,7 @@ describe AiReplyListener do
   it 'skips a group unless the group is allowed for this inbox' do
     message.sender.update!(custom_attributes: { whatsapp_chat_id: '120363000000000000@g.us' })
     inbox.update!(ai_reply_settings: { reply_in_groups: false, group_ids: [] })
-    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+    allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(true)
 
     expect(Ai::HubReplyJob).not_to receive(:perform_later)
     listener.message_created(event)
@@ -59,7 +59,7 @@ describe AiReplyListener do
         keyword: '@bot'
       }
     )
-    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+    allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(true)
 
     expect(Ai::HubReplyJob).to receive(:perform_later)
     listener.message_created(event)
@@ -95,7 +95,7 @@ describe AiReplyListener do
       message.sender.update!(custom_attributes: { whatsapp_chat_id: group_id })
       inbox.update!(ai_reply_settings: { reply_in_groups: true, group_ids: [group_id], keyword: keyword,
                                          followup_after_keyword: followup })
-      allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+      allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(true)
     end
 
     def reply_to(quoted)
@@ -142,7 +142,7 @@ describe AiReplyListener do
   it 'does not reply for a suspended account' do
     message.update!(content: 'Hello')
     inbox.account.update_columns(status: :suspended)
-    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+    allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(true)
 
     expect(Ai::HubReplyJob).not_to receive(:perform_later)
     listener.message_created(event)
@@ -150,7 +150,7 @@ describe AiReplyListener do
 
   it 'requires the configured keyword when one is set' do
     inbox.update!(ai_reply_settings: { keyword: 'Bot' })
-    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+    allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(true)
 
     expect(Ai::HubReplyJob).not_to receive(:perform_later)
     listener.message_created(event)
@@ -159,7 +159,7 @@ describe AiReplyListener do
   it 'allows a case-insensitive keyword match' do
     message.update!(content: 'Hello @Bot please help')
     inbox.update!(ai_reply_settings: { keyword: 'bot' })
-    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+    allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(true)
 
     expect(Ai::HubReplyJob).to receive(:perform_later)
     listener.message_created(event)
@@ -184,7 +184,7 @@ describe AiReplyListener do
       content: 'follow-up without keyword',
       source_id: 'once-next'
     )
-    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+    allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(true)
 
     expect(Ai::HubReplyJob).to receive(:perform_later).once
     listener.message_created(event)
@@ -209,7 +209,7 @@ describe AiReplyListener do
       content: 'what should I do next?',
       source_id: 'followup-next'
     )
-    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+    allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(true)
 
     expect(Ai::HubReplyJob).to receive(:perform_later).twice
     listener.message_created(event)
@@ -218,7 +218,7 @@ describe AiReplyListener do
 
   it 'passes the customer WhatsApp phone to the AI job' do
     conversation.contact.update!(phone_number: '+60123456789')
-    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+    allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(true)
 
     expect(Ai::HubReplyJob).to receive(:perform_later).with(
       account.id, conversation.display_id, inbox.id, message.content,

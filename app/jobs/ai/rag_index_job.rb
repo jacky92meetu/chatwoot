@@ -7,7 +7,7 @@ class Ai::RagIndexJob < ApplicationJob
     return if skip_if_account_suspended(account_id)
 
     account = Account.find_by(id: account_id)
-    run = N8nRagRun.find_by(id: run_id, account_id: account_id)
+    run = AiToolsRagRun.find_by(id: run_id, account_id: account_id)
     return unless account && run
     return unless %w[running paused].include?(run.status)
 

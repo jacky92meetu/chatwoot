@@ -5,7 +5,7 @@ export const DEFAULT_PAGE_SIZE = 20;
 
 export const readPageSize = storageKey => {
   try {
-    const value = Number(localStorage.getItem(`n8n_page_size_${storageKey}`));
+    const value = Number(localStorage.getItem(`ai_tools_page_size_${storageKey}`));
     return PAGE_SIZE_OPTIONS.includes(value) ? value : DEFAULT_PAGE_SIZE;
   } catch (error) {
     return DEFAULT_PAGE_SIZE;
@@ -14,7 +14,7 @@ export const readPageSize = storageKey => {
 
 export const savePageSize = (size, storageKey = 'ai_settings') => {
   try {
-    localStorage.setItem(`n8n_page_size_${storageKey}`, String(size));
+    localStorage.setItem(`ai_tools_page_size_${storageKey}`, String(size));
   } catch (error) {
     // Storage can be unavailable; the size then only lasts for this view.
   }

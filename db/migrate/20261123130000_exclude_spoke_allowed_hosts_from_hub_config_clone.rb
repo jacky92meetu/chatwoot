@@ -19,14 +19,14 @@ class ExcludeSpokeAllowedHostsFromHubConfigClone < ActiveRecord::Migration[7.1]
     extra = exclude_spoke_hosts ? "\n            AND NOT (config_type = 'setting' AND name = 'spokeAllowedHosts')" : ''
 
     execute <<~SQL.squish
-      CREATE OR REPLACE FUNCTION n8n_clone_hub_configs_for_new_account() RETURNS trigger AS $$
+      CREATE OR REPLACE FUNCTION ai_tools_clone_hub_configs_for_new_account() RETURNS trigger AS $$
       BEGIN
         IF NEW.id <> 1 THEN
-          INSERT INTO n8n_hub_configs (
+          INSERT INTO ai_tools_hub_configs (
             account_id, config_type, name, value, default_value, description, is_active, created_at, updated_at
           )
           SELECT NEW.id, config_type, name, value, default_value, description, is_active, now(), now()
-          FROM n8n_hub_configs
+          FROM ai_tools_hub_configs
           WHERE account_id = 1
             AND config_type <> 'rag_site'#{extra}
           ON CONFLICT (account_id, config_type, name) DO NOTHING;

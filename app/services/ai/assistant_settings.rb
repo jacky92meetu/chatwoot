@@ -21,7 +21,7 @@ module Ai
       end
 
       def show_name(account_id)
-        row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: SHOW_NAME_SETTING)
+        row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: SHOW_NAME_SETTING)
         value = row && (row.value.presence || row.default_value)
         value.to_h['showName'].to_s
       end
@@ -53,13 +53,13 @@ module Ai
       private
 
       def instruction_text(account_id, name, default)
-        row = N8nHubConfig.find_by(account_id: account_id, config_type: 'instruction', name: name)
+        row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'instruction', name: name)
         value = row && (row.value.presence || row.default_value)
         value.to_h['text'].to_s.presence || default
       end
 
       def write_show_name!(account_id, name)
-        row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: SHOW_NAME_SETTING)
+        row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: SHOW_NAME_SETTING)
         current = (row.value.presence || row.default_value).to_h
         config = current.merge('name' => SHOW_NAME_SETTING, 'type' => 'setting',
                                'value' => current.fetch('value', true) != false, 'showName' => name)
@@ -67,7 +67,7 @@ module Ai
       end
 
       def write_prompt!(account_id, name, prompt)
-        row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'instruction', name: name)
+        row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'instruction', name: name)
         current = (row.value.presence || row.default_value).to_h
         config = current.merge('name' => name, 'type' => 'instruction', 'text' => prompt)
         row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)

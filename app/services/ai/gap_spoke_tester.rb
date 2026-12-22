@@ -33,7 +33,7 @@ module Ai
       raise Error, 'Only suggested fixes that are ready can be tested.' unless @query.fix_status == 'ready'
       raise Error, 'The URL must start with http:// or https://.' unless @draft['url'].to_s.match?(%r{\Ahttps?://}i)
       raise Error, 'The output instruction is required.' if @draft['ai_output_instruction'].to_s.strip.blank?
-      allowed = N8n::SpokeUrlGuard.allowed?(@draft['url'].to_s.gsub(/[{}]/, ''), account_id: @account_id, use_allowlist: false)
+      allowed = AiTools::SpokeUrlGuard.allowed?(@draft['url'].to_s.gsub(/[{}]/, ''), account_id: @account_id, use_allowlist: false)
       raise Error, 'The URL is not allowed.' unless allowed
     end
 
@@ -52,7 +52,7 @@ module Ai
     def reply(json)
       cfg = HubConfig.load(@account_id)
       settings = GapSettings.for(@account_id)
-      model = settings['model'].presence || (cfg[:n8n_rag] || {})['chatModel']
+      model = settings['model'].presence || (cfg[:ai_tools_rag] || {})['chatModel']
       raise Error, 'No chat model configured for the AI hub' if model.blank?
 
       system = "You answer a customer from an API response. Follow this instruction exactly:\n#{@draft['ai_output_instruction']}\n" \

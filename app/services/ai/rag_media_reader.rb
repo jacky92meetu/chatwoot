@@ -98,7 +98,7 @@ module Ai
     end
 
     def fetch_media(raw_url, kind)
-      return nil unless N8n::SpokeUrlGuard.allowed?(raw_url, account_id: @account_id, use_allowlist: false)
+      return nil unless AiTools::SpokeUrlGuard.allowed?(raw_url, account_id: @account_id, use_allowlist: false)
 
       result = nil
       SafeFetch.fetch(raw_url, max_bytes: @settings['max_media_bytes'].to_i,

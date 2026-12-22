@@ -25,7 +25,7 @@ module Ai
 
     def rag_matches
       found = []
-      sources = N8nRagSource.where(account_id: @account_id).includes(:rag_file)
+      sources = AiToolsRagSource.where(account_id: @account_id).includes(:rag_file)
       sources.each do |source|
         config = source.value.presence || source.default_value
         found << match('rag', source.name, 'Same URL is already indexed.') if same_url?(config['url'])
@@ -43,7 +43,7 @@ module Ai
     end
 
     def spoke_matches
-      N8nSpokeConfig.where(account_id: @account_id).filter_map do |spoke|
+      AiToolsSpokeConfig.where(account_id: @account_id).filter_map do |spoke|
         if spoke.name == @name
           match('spoke', spoke.name, 'A spoke with this name already exists.')
         elsif @url.present? && spoke.api_template.to_s.include?(@url)
@@ -53,7 +53,7 @@ module Ai
     end
 
     def keyword_matches
-      found = N8nAiIntentRule.where(account_id: @account_id).filter_map do |rule|
+      found = AiToolsAiIntentRule.where(account_id: @account_id).filter_map do |rule|
         hit = if @kind == 'keyword'
                 @keywords.find { |keyword| rule.keywords.include?(keyword) }
               else

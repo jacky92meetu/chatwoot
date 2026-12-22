@@ -44,9 +44,9 @@ module Ai
 
       report_progress(0, 1)
       extension = File.extname(@filename).downcase
-      pages = if N8nRagFile::TEXT_EXTENSIONS.include?(extension)
+      pages = if AiToolsRagFile::TEXT_EXTENSIONS.include?(extension)
                 [{ number: 1, text: normalize_page(decode_text) }]
-              elsif N8nRagFile::MEDIA_EXTENSIONS.include?(extension)
+              elsif AiToolsRagFile::MEDIA_EXTENSIONS.include?(extension)
                 [{ number: 1, text: normalize_page(media_text(extension)) }]
               elsif extension == '.pdf'
                 pdf_pages
@@ -85,7 +85,7 @@ module Ai
     def media_text(extension)
       raise Error, 'Media extraction needs an account context.' if @account_id.blank?
 
-      kind = N8nRagFile::MEDIA_EXTENSIONS.include?(extension) &&
+      kind = AiToolsRagFile::MEDIA_EXTENSIONS.include?(extension) &&
              %w[.mp3 .wav .m4a .aac .ogg .flac].include?(extension) ? 'audio' : 'video'
       settings = Ai::RagMediaSettings.settings_for(@account_id)
       unless settings["#{kind}_enabled"] == true

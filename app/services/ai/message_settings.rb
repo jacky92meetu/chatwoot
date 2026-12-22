@@ -7,13 +7,13 @@ module Ai
 
     class << self
       def payload(account_id)
-        rows = N8nHubConfig.where(account_id: account_id, config_type: 'message').order(:name).to_a
+        rows = AiToolsHubConfig.where(account_id: account_id, config_type: 'message').order(:name).to_a
         messages = rows.map { |row| serialize(row) }.sort_by { |entry| [ORDER.index(entry[:name]) || 99, entry[:name]] }
         { messages: messages }
       end
 
       def update!(account_id, messages)
-        rows = N8nHubConfig.where(account_id: account_id, config_type: 'message').index_by(&:name)
+        rows = AiToolsHubConfig.where(account_id: account_id, config_type: 'message').index_by(&:name)
         updated = 0
         HubSettingStore.entries(messages).each do |entry|
           attrs = entry.stringify_keys

@@ -7,7 +7,7 @@ RSpec.describe 'AI usage report API', type: :request do
   let(:admin_headers) { admin.create_new_auth_token }
 
   before do
-    N8nTenantRoute.create!(
+    AiToolsTenantRoute.create!(
       account_id: account.id,
       chatwoot_api_workflow_id: SecureRandom.uuid,
       bot_api_token: 'bot-token',

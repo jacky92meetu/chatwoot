@@ -13,7 +13,7 @@ RSpec.describe Ai::PackageLimitSettings do
   end
 
   it 'preserves the renewal anchor unless cycle settings change' do
-    Ai::HubSettingStore.write_value!(account.id, N8n::Limits::SETTING_NAME,
+    Ai::HubSettingStore.write_value!(account.id, AiTools::Limits::SETTING_NAME,
                                      { 'billing_cycle_day' => 5, 'billing_timezone' => 'UTC',
                                        'billing_cycle_anchor_on' => '2027-01-10' })
 
@@ -30,11 +30,11 @@ RSpec.describe Ai::PackageLimitSettings do
                                                 'billing_cycle_anchor_on' => date)
     expect(result[:values]['billing_cycle_anchor_on']).to eq(date)
 
-    N8n::AiQuota.add_credits!(account.id, amount: 10)
+    AiTools::AiQuota.add_credits!(account.id, amount: 10)
     result = described_class.update!(account.id, 'billing_timezone' => 'UTC', 'credit_expires_on' => date)
     expected = ActiveSupport::TimeZone['UTC'].local(*date.split('-').map(&:to_i), 23, 59, 59)
     expect(result[:credit_expires_on]).to eq(date)
-    expect(N8nAiCreditLot.where(account_id: account.id).pick(:expires_at)).to eq(expected)
+    expect(AiToolsAiCreditLot.where(account_id: account.id).pick(:expires_at)).to eq(expected)
   end
 
   it 'rejects invalid or past exact dates' do

@@ -2,16 +2,16 @@ require 'rails_helper'
 
 RSpec.describe Ai::SpokeDescribeJob do
   let!(:account) { create(:account) }
-  let(:import) { N8nSpokeImport.create!(account: account, name: 'imp', url: 'https://api.test/o.json') }
-  let(:template) { N8n::SpokeTemplate.build(method: 'GET', url: 'https://api.test/items', headers: {}, body: nil) }
+  let(:import) { AiToolsSpokeImport.create!(account: account, name: 'imp', url: 'https://api.test/o.json') }
+  let(:template) { AiTools::SpokeTemplate.build(method: 'GET', url: 'https://api.test/items', headers: {}, body: nil) }
 
   def spoke(name, active)
-    N8nSpokeConfig.create!(account: account, name: name, api_template: template, is_active: active, import_id: import.id,
+    AiToolsSpokeConfig.create!(account: account, name: name, api_template: template, is_active: active, import_id: import.id,
                            ai_intent_instruction: 'old')
   end
 
   before do
-    allow(N8n::SpokeUrlGuard).to receive_messages(allowed?: true, template_error: nil)
+    allow(AiTools::SpokeUrlGuard).to receive_messages(allowed?: true, template_error: nil)
     allow(Ai::SpokeDescribeFeature).to receive(:check!)
     import
   end

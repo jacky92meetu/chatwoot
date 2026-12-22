@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe 'Super Admin AI package catalog', type: :request do
   let!(:super_admin) { create(:super_admin) }
   let!(:account) { create(:account) }
-  let(:starter) { N8n::PackageCatalog.packages.find { |p| p.slug == 'starter' } }
+  let(:starter) { AiTools::PackageCatalog.packages.find { |p| p.slug == 'starter' } }
 
   before do
     allow(Whatsapp::EvolutionClient).to receive(:configured?).and_return(false)
@@ -14,7 +14,7 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
     get '/super_admin/ai_package_catalog'
 
     expect(response).to have_http_status(:success)
-    expect(N8nAiPackage.pluck(:slug)).to contain_exactly('starter', 'pro')
+    expect(AiToolsAiPackage.pluck(:slug)).to contain_exactly('starter', 'pro')
     expect(response.body).to include('Starter', 'Pro', 'Playground runs / day', 'Intent (routing)')
     expect(response.body).to include('AI replies / month', 'RAG settings', 'Upload: max local file bytes',
                                      'Re-index: automatic schedule', 'Image: reading enabled',
@@ -30,12 +30,12 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
 
   it 'creates a package from defaults or by copying an existing package' do
     post '/super_admin/ai_package_catalog', params: { name: 'Basic', price: '5', copy_from_package_id: '' }
-    basic = N8nAiPackage.find_by!(name: 'Basic')
+    basic = AiToolsAiPackage.find_by!(name: 'Basic')
     expect(basic).to have_attributes(slug: 'basic', price: 5)
     expect(basic.values['spokes']).to eq(Ai::PackageSettings.defaults['spokes'])
 
     post '/super_admin/ai_package_catalog/', params: { name: 'Basic Copy', price: '9', copy_from_package_id: starter.id }
-    copy = N8nAiPackage.find_by!(name: 'Basic Copy')
+    copy = AiToolsAiPackage.find_by!(name: 'Basic Copy')
     expect(copy.values).to eq(starter.values)
     expect(response).to redirect_to(%r{/super_admin/ai_package_catalog})
   end
@@ -47,14 +47,14 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
   end
 
   it 'deletes unused packages but refuses to delete a package in use' do
-    package = N8nAiPackage.create!(name: 'Temp', slug: 'temp', settings: {})
+    package = AiToolsAiPackage.create!(name: 'Temp', slug: 'temp', settings: {})
 
     delete "/super_admin/ai_package_catalog/#{package.id}"
-    expect(N8nAiPackage.exists?(package.id)).to be(false)
+    expect(AiToolsAiPackage.exists?(package.id)).to be(false)
 
-    N8n::PackageCatalog.apply!(starter, account.id)
+    AiTools::PackageCatalog.apply!(starter, account.id)
     delete "/super_admin/ai_package_catalog/#{starter.id}"
-    expect(N8nAiPackage.exists?(starter.id)).to be(true)
+    expect(AiToolsAiPackage.exists?(starter.id)).to be(true)
     expect(flash[:alert]).to include('still used by accounts')
   end
 
@@ -65,23 +65,23 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
   end
 
   it 'applies a package and shows its name until a field drifts, then Customize' do
-    N8n::PackageCatalog.apply!(starter, account.id)
+    AiTools::PackageCatalog.apply!(starter, account.id)
 
-    expect(N8n::Limits.limit_for(account.id, 'spokes')).to eq(3)
+    expect(AiTools::Limits.limit_for(account.id, 'spokes')).to eq(3)
     expect(Ai::PlaygroundLimit.max_per_day(account.id)).to eq(0)
-    expect(N8n::PackageCatalog.label_for(account.id)).to eq('Starter')
+    expect(AiTools::PackageCatalog.label_for(account.id)).to eq('Starter')
 
     Ai::PlaygroundLimit.update!(account.id, 25)
-    expect(N8n::PackageCatalog.label_for(account.id)).to eq('Customize')
-    expect(N8n::PackageCatalog.diff(starter, account.id).map { |field, *| field.key }).to eq(['playground_max_per_day'])
+    expect(AiTools::PackageCatalog.label_for(account.id)).to eq('Customize')
+    expect(AiTools::PackageCatalog.diff(starter, account.id).map { |field, *| field.key }).to eq(['playground_max_per_day'])
   end
 
   it 'requires a manual re-index instead of starting one when package sync changes embeddings' do
-    N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+    AiToolsHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
                          default_value: { 'embeddingModel' => 'old/embed', 'chatModel' => 'm', 'topK' => 4 })
-    N8n::PackageCatalog.assign!(starter, account.id)
+    AiTools::PackageCatalog.assign!(starter, account.id)
     starter.update!(settings: starter.settings.merge('model.embedding.model' => 'new/embed'))
-    expect(N8n::RagIndexer).not_to receive(:new)
+    expect(AiTools::RagIndexer).not_to receive(:new)
     expect(Ai::RagIndexJob).not_to receive(:perform_later)
 
     post "/super_admin/ai_package_catalog/#{starter.id}/sync"
@@ -89,24 +89,24 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
     expect(response).to redirect_to(%r{/super_admin/ai_package_catalog})
     expect(flash[:notice]).to include('Manual RAG Re-index required')
     expect(Ai::ModelProviders.payload(account.id)[:engine]['embeddingModel']).to eq('new/embed')
-    expect(N8nRagRun.where(account_id: account.id)).to be_empty
+    expect(AiToolsRagRun.where(account_id: account.id)).to be_empty
   end
 
   it 'saves package fields and syncs the accounts using it when asked' do
-    N8n::PackageCatalog.apply!(starter, account.id)
+    AiTools::PackageCatalog.apply!(starter, account.id)
 
     patch "/super_admin/ai_package_catalog/#{starter.id}",
           params: { name: 'Starter', sync: '1', settings: { 'spokes' => '4', 'playground_max_per_day' => '7', 'reindex_schedule' => 'bogus' } }
 
     expect(response).to redirect_to(%r{/super_admin/ai_package_catalog})
     expect(starter.reload.settings).to include('spokes' => 4, 'playground_max_per_day' => 7, 'reindex_schedule' => 'off')
-    expect(N8n::Limits.limit_for(account.id, 'spokes')).to eq(4)
+    expect(AiTools::Limits.limit_for(account.id, 'spokes')).to eq(4)
     expect(Ai::PlaygroundLimit.max_per_day(account.id)).to eq(7)
-    expect(N8n::PackageCatalog.label_for(account.id)).to eq('Starter')
+    expect(AiTools::PackageCatalog.label_for(account.id)).to eq('Starter')
   end
 
   it 'syncs account agent and inbox limits from package settings' do
-    N8n::PackageCatalog.apply!(starter, account.id)
+    AiTools::PackageCatalog.apply!(starter, account.id)
 
     patch "/super_admin/ai_package_catalog/#{starter.id}",
           params: { name: 'Starter', sync: '1', settings: { 'account_agents_limit' => '3', 'account_inboxes_limit' => '2' } }
@@ -117,24 +117,24 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
   end
 
   it 'leaves accounts as Customize when saved without syncing, then syncs manually' do
-    N8n::PackageCatalog.apply!(starter, account.id)
+    AiTools::PackageCatalog.apply!(starter, account.id)
 
     patch "/super_admin/ai_package_catalog/#{starter.id}", params: { sync: '0', settings: { 'spokes' => '9' } }
-    expect(N8n::PackageCatalog.label_for(account.id)).to eq('Customize')
+    expect(AiTools::PackageCatalog.label_for(account.id)).to eq('Customize')
 
     post "/super_admin/ai_package_catalog/#{starter.id}/sync"
-    expect(N8n::PackageCatalog.label_for(account.id)).to eq('Starter')
+    expect(AiTools::PackageCatalog.label_for(account.id)).to eq('Starter')
   end
 
   it 'assigns, applies from the AI Management list and unassigns' do
     post "/super_admin/ai_package_catalog/#{starter.id}/assign", params: { account_ids: [account.id] }
-    expect(N8n::PackageCatalog.package_for(account.id)).to eq(starter)
+    expect(AiTools::PackageCatalog.package_for(account.id)).to eq(starter)
 
     post "/super_admin/ai_package_catalog/#{starter.id}/unassign", params: { account_id: account.id }
-    expect(N8n::PackageCatalog.package_for(account.id)).to be_nil
+    expect(AiTools::PackageCatalog.package_for(account.id)).to be_nil
 
     post '/super_admin/ai_package_catalog/apply', params: { account_id: account.id, package_id: starter.id }
-    expect(N8n::PackageCatalog.label_for(account.id)).to eq('Starter')
+    expect(AiTools::PackageCatalog.label_for(account.id)).to eq('Starter')
   end
 
   it 'writes model provider and gap settings without touching the saved API key' do
@@ -149,7 +149,7 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
   it 'manages the per-role API key and base URL in a package, keeps the stored key on blank, and never shows it' do
     Ai::ModelProviders.update!(account.id, roles: { 'chat' => { 'provider' => 'openrouter', 'api_key' => 'old-key' } })
     starter.update!(settings: starter.values.merge('model.chat.api_key' => 'pkg-key', 'model.chat.provider' => 'openai'))
-    N8n::PackageCatalog.apply!(starter, account.id)
+    AiTools::PackageCatalog.apply!(starter, account.id)
 
     expect(Ai::ModelProviders.roles(account.id).dig('chat', 'api_key')).to eq('pkg-key')
     expect(Ai::ModelProviders.roles(account.id).dig('chat', 'provider')).to eq('openai')
@@ -182,7 +182,7 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
     end
 
     it 'saves calculator values, models, price and package settings to a package without syncing accounts' do
-      expect(N8n::PackageCatalog).not_to receive(:sync!)
+      expect(AiTools::PackageCatalog).not_to receive(:sync!)
 
       post '/super_admin/ai_packages/save_cost_to_package',
            params: { package_id: starter.id, calc: { package_size: '1234', price: '12.5', chat_model: 'vendor/chat', playground_daily: '4' },

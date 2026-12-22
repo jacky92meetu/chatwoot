@@ -12,32 +12,32 @@ class Ai::RagReindexDispatchJob < ApplicationJob
   }.freeze
 
   def perform
-    N8nHubConfig.where(config_type: 'setting', name: 'rag_reindex_cron', is_active: true).find_each do |config|
+    AiToolsHubConfig.where(config_type: 'setting', name: 'rag_reindex_cron', is_active: true).find_each do |config|
       cron = cron_value(config)
       next unless INTERVALS.key?(cron)
 
       account = config.account
       next unless account
       next if account.suspended?
-      next unless N8nTenantRoute.exists?(account_id: account.id, is_active: true)
+      next unless AiToolsTenantRoute.exists?(account_id: account.id, is_active: true)
       next unless enabled_sources?(account.id)
 
-      N8nRagRun.expire_stale!(account.id, batch: false)
-      paused = N8nRagRun.paused.where(account_id: account.id).latest_first.first
+      AiToolsRagRun.expire_stale!(account.id, batch: false)
+      paused = AiToolsRagRun.paused.where(account_id: account.id).latest_first.first
       if paused
-        next unless N8n::RagReindexQuota.available?(account.id)
+        next unless AiTools::RagReindexQuota.available?(account.id)
 
         Ai::RagIndexJob.perform_later(account.id, paused.id)
         next
       end
-      next if N8nRagRun.running.exists?(account_id: account.id)
+      next if AiToolsRagRun.running.exists?(account_id: account.id)
 
-      last = N8nRagRun.where(account_id: account.id).latest_first.first
+      last = AiToolsRagRun.where(account_id: account.id).latest_first.first
       next if last && last.started_at > INTERVALS[cron].ago
 
-      N8n::RagIndexer.new(account, nil).start!
+      AiTools::RagIndexer.new(account, nil).start!
       Rails.logger.info("[Ai::RagReindexDispatch] account=#{account.id} cron=#{cron} enqueued")
-    rescue N8n::RagIndexer::Error, N8n::Limits::LimitError => e
+    rescue AiTools::RagIndexer::Error, AiTools::Limits::LimitError => e
       Rails.logger.info("[Ai::RagReindexDispatch] account=#{config.account_id} cron=#{cron} skipped: #{e.message}")
     rescue StandardError => e
       Rails.logger.error("[Ai::RagReindexDispatch] account=#{config.account_id} cron=#{cron} failed: #{e.class}: #{e.message}")
@@ -52,7 +52,7 @@ class Ai::RagReindexDispatchJob < ApplicationJob
   end
 
   def enabled_sources?(account_id)
-    N8nRagSource.where(account_id: account_id, is_active: true).any? do |source|
+    AiToolsRagSource.where(account_id: account_id, is_active: true).any? do |source|
       config = source.value.presence || source.default_value
       type = config['source_type'].presence || 'website'
       type != 'file' && config['enabled'] != false && config['reindex_enabled'] != false

@@ -241,7 +241,7 @@ module Ai
       usage = data['usage'] || {}
       tracker = Ai::LlmCallTracker.current
       tracker&.add(usage['cost'])
-      N8nAiLlmUsage.create!(
+      AiToolsAiLlmUsage.create!(
         account_id: @account_id, role: @role, source: tracker&.source, kind: usage_kind(path),
         model: (data['model'].presence || body[:model] || body['model']).to_s.presence,
         input_tokens: (usage['prompt_tokens'] || usage['total_tokens']).to_i, output_tokens: usage['completion_tokens'].to_i,

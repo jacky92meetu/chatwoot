@@ -17,7 +17,7 @@ module Ai
 
     class << self
       def for(account_id)
-        row = N8nHubConfig.find_by(account_id: account_id, config_type: 'rag_engine', is_active: true)
+        row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'rag_engine', is_active: true)
         resolve(row ? (row.value.presence || row.default_value).to_h : {})
       end
 
@@ -52,7 +52,7 @@ module Ai
       end
 
       def update!(account_id, attrs)
-        row = N8nHubConfig.find_by(account_id: account_id, config_type: 'rag_engine', is_active: true)
+        row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'rag_engine', is_active: true)
         raise InvalidError, 'This account has no RAG engine configuration yet' unless row
 
         value = (row.value.presence || row.default_value).to_h

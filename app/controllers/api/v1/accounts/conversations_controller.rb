@@ -96,10 +96,10 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
   end
 
   def assign_to_ai
-    unless N8nTenantRoute.exists?(account_id: Current.account.id, is_active: true)
+    unless AiToolsTenantRoute.exists?(account_id: Current.account.id, is_active: true)
       return render json: { error: 'AI service is not available for this account.' }, status: :unprocessable_entity
     end
-    unless N8n::AiQuota.available?(Current.account.id)
+    unless AiTools::AiQuota.available?(Current.account.id)
       return render json: { error: 'AI service has no available credits.' }, status: :unprocessable_entity
     end
 

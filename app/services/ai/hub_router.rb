@@ -1,4 +1,4 @@
-# Port of the n8n "Hub Router" workflow: routes an incoming customer message through
+# Port of the ai_tools "Hub Router" workflow: routes an incoming customer message through
 # keyword/LLM intent classification, dynamic API spokes, RAG retrieval and handoff,
 # then replies to the conversation as the account's AgentBot.
 require 'net/http'
@@ -101,7 +101,7 @@ module Ai
     end
 
     def sanitize(sql, binds = {})
-      binds.empty? ? sql : N8nRagRun.sanitize_sql_array([sql, binds])
+      binds.empty? ? sql : AiToolsRagRun.sanitize_sql_array([sql, binds])
     end
 
     # ---- PII ----------------------------------------------------------------
@@ -142,7 +142,7 @@ module Ai
 
       sql = <<~SQL.squish
         SELECT role, content FROM (
-          SELECT id, role, content FROM n8n_chat_history
+          SELECT id, role, content FROM ai_tools_chat_history
           WHERE account_id = :account_id AND conversation_id = :conversation_id
           ORDER BY id DESC LIMIT #{HISTORY_LIMIT}
         ) t ORDER BY id
@@ -154,9 +154,9 @@ module Ai
     def save_history(reply)
       return if reply.nil? || @dry_run
 
-      connection.execute(sanitize('INSERT INTO n8n_chat_history (account_id, conversation_id, role, content) VALUES (:a, :c, :r, :t)',
+      connection.execute(sanitize('INSERT INTO ai_tools_chat_history (account_id, conversation_id, role, content) VALUES (:a, :c, :r, :t)',
                                   a: @account_id, c: @conversation_id, r: 'user', t: @question))
-      connection.execute(sanitize('INSERT INTO n8n_chat_history (account_id, conversation_id, role, content) VALUES (:a, :c, :r, :t)',
+      connection.execute(sanitize('INSERT INTO ai_tools_chat_history (account_id, conversation_id, role, content) VALUES (:a, :c, :r, :t)',
                                   a: @account_id, c: @conversation_id, r: 'assistant', t: reply))
     end
 
@@ -531,7 +531,7 @@ module Ai
       return @pending_spoke_override if @dry_run
 
       sql = <<~SQL.squish
-        SELECT spoke_name FROM n8n_spoke_pending
+        SELECT spoke_name FROM ai_tools_spoke_pending
         WHERE account_id = :account_id AND conversation_id = :conversation_id
           AND created_at > now() - interval '30 minutes'
         LIMIT 1
@@ -631,11 +631,11 @@ module Ai
 
       sql = <<~SQL.squish
         WITH del AS (
-          DELETE FROM n8n_spoke_pending
+          DELETE FROM ai_tools_spoke_pending
           WHERE account_id = :account_id AND conversation_id = :conversation_id AND :op = 'clear'
           RETURNING 1
         )
-        INSERT INTO n8n_spoke_pending (account_id, conversation_id, spoke_name)
+        INSERT INTO ai_tools_spoke_pending (account_id, conversation_id, spoke_name)
         SELECT :account_id, :conversation_id, :spoke WHERE :op = 'set'
         ON CONFLICT (account_id, conversation_id) DO UPDATE SET spoke_name = EXCLUDED.spoke_name, created_at = now()
       SQL
@@ -897,7 +897,7 @@ module Ai
       scoped_vars = fixed_spoke_parameters(sc)
       context_vars = customer_context.reject { |key, _| scoped_vars.key?(key) }
       vars = (@cfg[:global_vars] || {}).merge(scoped_vars).merge(params).merge(context_vars).merge(sc['auth_vars'] || {})
-      request = N8n::SpokeRequest.build(sc['api_template'], vars)
+      request = AiTools::SpokeRequest.build(sc['api_template'], vars)
       if Array(s2[:optional]).any? && request[:body].to_s.gsub(/\s/, '') == '{}'
         return out.call('What would you like to change?', 'set')
       end
@@ -913,7 +913,7 @@ module Ai
         return out.call(fallback, 'clear')
       end
 
-      result = N8n::SpokeRequest.perform(request, max_bytes: limits['maxResponseKb'] * 1024)
+      result = AiTools::SpokeRequest.perform(request, max_bytes: limits['maxResponseKb'] * 1024)
       return out.call(unavailable, 'clear') if result.too_large
 
       data = result.data.nil? ? { 'raw' => result.raw } : result.data
@@ -1132,7 +1132,7 @@ module Ai
     end
 
     def spoke_url_allowed?(url)
-      N8n::SpokeUrlGuard.allowed?(url, account_id: @account_id)
+      AiTools::SpokeUrlGuard.allowed?(url, account_id: @account_id)
     end
 
     def spoke_limits
@@ -1206,7 +1206,7 @@ module Ai
       sites = @cfg[:sites].map { |s| s['source_key'].presence || s['url'].to_s }.reject(&:blank?)
       return false if sites.empty?
 
-      sql = 'SELECT EXISTS (SELECT 1 FROM n8n_docs WHERE account_id = :a'
+      sql = 'SELECT EXISTS (SELECT 1 FROM ai_tools_docs WHERE account_id = :a'
       binds = { a: @account_id }
       sql += " AND metadata->>'site' = ANY(string_to_array(:sites, ','))"
       binds[:sites] = sites.join(',')
@@ -1252,7 +1252,7 @@ module Ai
     end
 
     def rag_retrieval_settings
-      @rag_retrieval_settings ||= Ai::RagRetrievalSettings.resolve(@cfg[:n8n_rag].to_h)
+      @rag_retrieval_settings ||= Ai::RagRetrievalSettings.resolve(@cfg[:ai_tools_rag].to_h)
     end
 
     # Exact-term lexical matches are part of normal live retrieval so acronyms and
@@ -1272,8 +1272,8 @@ module Ai
     end
 
     def retrieve_context(vector, widen: false, search_query: nil)
-      table = @cfg[:n8n_rag]['table'].presence || 'n8n_docs'
-      top_k = @cfg[:n8n_rag]['topK'] || 6
+      table = @cfg[:ai_tools_rag]['table'].presence || 'ai_tools_docs'
+      top_k = @cfg[:ai_tools_rag]['topK'] || 6
       top_k = [top_k.to_i * 2, 8].max if widen
       retrieval = rag_retrieval_settings
       rerank_enabled = retrieval['rerankEnabled']
@@ -1344,7 +1344,7 @@ module Ai
       system_prompt = "#{global_instr}\n\nSTRICT RULES:\n#{rag_rules}\n#{ACRONYM_GROUNDING_RULE}#{intent_line}\n\n" \
                       "CONTEXT:\n------------\n#{context}\n------------"
       {
-        model: @cfg[:n8n_rag]['chatModel'],
+        model: @cfg[:ai_tools_rag]['chatModel'],
         temperature: 0,
         max_tokens: settings['maxAnswerTokens'] || 1200,
         reasoning: { enabled: false },
@@ -1357,7 +1357,7 @@ module Ai
 
     def normalize_rag_reply(text, run_index)
       result = result_base
-      result[:source] = 'n8n-rag'
+      result[:source] = 'ai_tools-rag'
       a = String(text).gsub(%r{<think>[\s\S]*?</think>}i, '').strip
       leak = /thinking process|\*\*analy[sz]e|^analysis\b|the user (is asking|asks|wants|wrote)|^(okay|ok|alright|hmm|so)\b[,.]?\s+(the user|let me|i need|i should)|\blet me (check|look|see|think)\b|looking at the (provided )?context|from \[\d+\]:|\bcontext snippets?\b/i
       classifier = /^\s*(user|response|prompt)\s+safety\s*:/im.match?(a) || /^\s*(safe|unsafe)(\s*[\n,].*)?$/i.match?(a)
@@ -1437,7 +1437,7 @@ module Ai
       input = text.to_s.gsub(/<[A-Z_]+_\d+>/, '').strip
       return nil if input.empty?
 
-      llm('embedding').embeddings(@cfg[:n8n_rag]['embeddingModel'], input)
+      llm('embedding').embeddings(@cfg[:ai_tools_rag]['embeddingModel'], input)
     end
 
     def embedding_vector(embedding)
@@ -1457,7 +1457,7 @@ module Ai
       stripped.presence || question.to_s
     end
 
-    # Matches the JS FNV-1a-style 32-bit hash used by the old n8n cache key.
+    # Matches the JS FNV-1a-style 32-bit hash used by the old ai_tools cache key.
     def cache_key(question, embedding)
       normalized = question.to_s.strip.downcase.gsub(/\s+/, ' ')
       {
@@ -1491,7 +1491,7 @@ module Ai
         LEFT JOIN LATERAL (
           SELECT answer, question_hash,
             CASE WHEN question_hash = :hash THEN 0 ELSE (embedding <=> :vector::vector) END AS distance
-          FROM n8n_qa_cache
+          FROM ai_tools_qa_cache
           WHERE account_id = :account_id
             AND (question_hash = :hash OR (embedding <=> :vector::vector) < 0.05)
             AND created_at > now() - (:expiry * interval '1 hour')
@@ -1506,13 +1506,13 @@ module Ai
     end
 
     def bump_cache_hit(hash)
-      connection.execute(sanitize('UPDATE n8n_qa_cache SET hits = hits + 1, last_used_at = now() WHERE account_id = :a AND question_hash = :h',
+      connection.execute(sanitize('UPDATE ai_tools_qa_cache SET hits = hits + 1, last_used_at = now() WHERE account_id = :a AND question_hash = :h',
                                   a: @account_id, h: hash))
     end
 
     def upsert_cache(key, answer)
       sql = <<~SQL.squish
-        INSERT INTO n8n_qa_cache (account_id, question_hash, question_text, embedding, answer)
+        INSERT INTO ai_tools_qa_cache (account_id, question_hash, question_text, embedding, answer)
         VALUES (:a, :hash, :qtext, :vector::vector, :answer)
         ON CONFLICT (account_id, question_hash) DO UPDATE
           SET answer = EXCLUDED.answer, question_text = EXCLUDED.question_text, created_at = now(), last_used_at = now()
@@ -1612,7 +1612,7 @@ module Ai
       # One credit is charged per AI response that is actually delivered and stored.
       # Handoff-only replies and quota-exceeded notices do not consume credits.
       unless result[:handoff]
-        quota = N8n::AiQuota.consume!(@account_id, reference: quota_reference, reason: 'usage')
+        quota = AiTools::AiQuota.consume!(@account_id, reference: quota_reference, reason: 'usage')
         unless quota[:ok]
           log_unanswered('quota_blocked', result)
           return finish_quota_exceeded(result, quota)
@@ -1666,7 +1666,7 @@ module Ai
                                        intent: @intent,
                                        route: @route,
                                        source: result[:source],
-                                       model: (@cfg[:n8n_rag] || {})['chatModel']
+                                       model: (@cfg[:ai_tools_rag] || {})['chatModel']
                                      ))
     end
 
@@ -1687,7 +1687,7 @@ module Ai
                                        intent: @intent,
                                        route: @route,
                                        source: @trace[:source],
-                                       model: (@cfg[:n8n_rag] || {})['chatModel'],
+                                       model: (@cfg[:ai_tools_rag] || {})['chatModel'],
                                        context_count: @trace[:rag_context_count].to_i,
                                        rag_sources: Array(@trace[:rag_sources]).compact
                                      })
@@ -1702,7 +1702,7 @@ module Ai
     end
 
     def finish_quota_exceeded(result, quota)
-      reply = N8n::AiQuota.exhausted_message(@account_id, @question)
+      reply = AiTools::AiQuota.exhausted_message(@account_id, @question)
       reply = HubConfig.reply_with_show_name(reply, @cfg)
       @chatwoot.send_message(@account_id, @conversation_id, reply, private: false, in_reply_to: quote_reply? ? @source_message_id : nil)
       @chatwoot.toggle_status(@account_id, @conversation_id, 'open')

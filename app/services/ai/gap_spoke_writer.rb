@@ -42,8 +42,8 @@ module Ai
       raise Error, 'The URL must start with http:// or https://.' unless url.match?(%r{\Ahttps?://}i) && url.length <= URL_MAX
       raise Error, 'The output instruction is required.' if @draft['ai_output_instruction'].to_s.strip.blank?
 
-      N8n::Limits.check!(@account_id, 'spokes')
-    rescue N8n::Limits::LimitError => e
+      AiTools::Limits.check!(@account_id, 'spokes')
+    rescue AiTools::Limits::LimitError => e
       raise Error, e.message
     end
 
@@ -56,18 +56,18 @@ module Ai
     end
 
     def unique_name
-      return name unless N8nSpokeConfig.exists?(account_id: @account_id, name: name)
+      return name unless AiToolsSpokeConfig.exists?(account_id: @account_id, name: name)
 
       "#{name}_#{SecureRandom.hex(2)}"
     end
 
     def create_spoke!
       intent = (@draft['ai_intent_instruction'].presence || @draft['description']).to_s.strip.first(DESCRIPTION_MAX)
-      N8nSpokeConfig.create!(
+      AiToolsSpokeConfig.create!(
         account_id: @account_id, name: unique_name, source: 'manual', is_active: true, parameters: {},
         description: @draft['description'].to_s.strip.first(DESCRIPTION_MAX),
         ai_intent_instruction: intent,
-        api_template: N8n::SpokeTemplate.build(method: 'GET', url: url, headers: { 'Accept' => 'application/json' }),
+        api_template: AiTools::SpokeTemplate.build(method: 'GET', url: url, headers: { 'Accept' => 'application/json' }),
         ai_output_instruction: @draft['ai_output_instruction'].to_s.strip.first(INSTRUCTION_MAX)
       )
     rescue ActiveRecord::RecordInvalid => e

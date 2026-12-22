@@ -16,9 +16,9 @@ RSpec.describe Ai::ReplySuggestionFeature do
 
   it 'blocks suggestions once the daily limit of chat calls is used' do
     described_class.update!(account.id, max_per_day: 1)
-    N8nAiLlmUsage.create!(account_id: account.id, source: described_class::SOURCE, kind: 'embedding', model: 'm')
+    AiToolsAiLlmUsage.create!(account_id: account.id, source: described_class::SOURCE, kind: 'embedding', model: 'm')
     expect { described_class.check!(account.id) }.not_to raise_error
-    N8nAiLlmUsage.create!(account_id: account.id, source: described_class::SOURCE, kind: 'chat', model: 'm')
+    AiToolsAiLlmUsage.create!(account_id: account.id, source: described_class::SOURCE, kind: 'chat', model: 'm')
     expect { described_class.check!(account.id) }.to raise_error(described_class::InvalidError)
   end
 

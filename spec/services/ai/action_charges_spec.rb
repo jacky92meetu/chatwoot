@@ -19,23 +19,23 @@ RSpec.describe Ai::ActionCharges do
   end
 
   it 'charges configured credits through the quota and skips free or disabled accounts' do
-    allow(N8n::AiQuota).to receive(:active?).and_return(true)
-    allow(N8n::AiQuota).to receive(:consume!).and_return({ ok: true, mode: 'cycle' })
+    allow(AiTools::AiQuota).to receive(:active?).and_return(true)
+    allow(AiTools::AiQuota).to receive(:consume!).and_return({ ok: true, mode: 'cycle' })
     described_class.update!(account.id, 'spoke_describe' => 2)
 
     expect(described_class.charge!(account.id, 'spoke_describe')).to eq(2)
-    expect(N8nAiActionCharge.last).to have_attributes(account_id: account.id, action: 'spoke_describe', credits: 2, mode: 'cycle')
-    expect(N8n::AiQuota).to have_received(:consume!)
+    expect(AiToolsAiActionCharge.last).to have_attributes(account_id: account.id, action: 'spoke_describe', credits: 2, mode: 'cycle')
+    expect(AiTools::AiQuota).to have_received(:consume!)
       .with(account.id, hash_including(amount: 2, reason: 'ai_action_charge'))
     expect(described_class.charge!(account.id, 'gap_suggest')).to eq(0)
 
-    allow(N8n::AiQuota).to receive(:active?).and_return(false)
+    allow(AiTools::AiQuota).to receive(:active?).and_return(false)
     expect(described_class.charge!(account.id, 'spoke_describe')).to eq(0)
   end
 
   it 'raises before the action when credits are insufficient' do
-    allow(N8n::AiQuota).to receive(:active?).and_return(true)
-    allow(N8n::AiQuota).to receive(:status).and_return(unlimited: false, remaining: 1)
+    allow(AiTools::AiQuota).to receive(:active?).and_return(true)
+    allow(AiTools::AiQuota).to receive(:status).and_return(unlimited: false, remaining: 1)
     described_class.update!(account.id, 'gap_suggest' => 2)
 
     expect { described_class.ensure_credits!(account.id, 'gap_suggest') }

@@ -10,7 +10,7 @@ class Ai::UsageSummary
   def initialize(account_id, include_cost: false)
     @account_id = account_id
     @include_cost = include_cost
-    @quota = N8n::AiQuota.status(account_id)
+    @quota = AiTools::AiQuota.status(account_id)
   end
 
   def payload
@@ -46,7 +46,7 @@ class Ai::UsageSummary
   end
 
   def action_counts
-    @action_counts ||= N8nAiActionCharge.where(account_id: @account_id, created_at: period_range)
+    @action_counts ||= AiToolsAiActionCharge.where(account_id: @account_id, created_at: period_range)
                                        .group(:action).count.transform_keys(&:to_s)
   end
 
@@ -86,22 +86,22 @@ class Ai::UsageSummary
 
   def replies_count
     raw_count(<<~SQL.squish)
-      SELECT count(*) FROM n8n_chat_history
+      SELECT count(*) FROM ai_tools_chat_history
       WHERE account_id = :account_id AND role = 'assistant'
         AND created_at >= :since AND created_at < :until
     SQL
   end
 
   def rag_tokens
-    N8nRagReindexUsage.where(account_id: @account_id, created_at: period_range).sum(:input_tokens).to_i
+    AiToolsRagReindexUsage.where(account_id: @account_id, created_at: period_range).sum(:input_tokens).to_i
   end
 
   def gap_analysis_count
-    N8nAiUnansweredQuery.where(account_id: @account_id, analysed_at: period_range).count
+    AiToolsAiUnansweredQuery.where(account_id: @account_id, analysed_at: period_range).count
   end
 
   def gap_approve_count
-    N8nAiUnansweredQuery.where(account_id: @account_id, fix_approved_at: period_range).count
+    AiToolsAiUnansweredQuery.where(account_id: @account_id, fix_approved_at: period_range).count
   end
 
   def vision_count
@@ -130,31 +130,31 @@ class Ai::UsageSummary
   end
 
   def action_credits
-    @action_credits ||= N8nAiActionCharge.where(account_id: @account_id, created_at: period_range)
+    @action_credits ||= AiToolsAiActionCharge.where(account_id: @account_id, created_at: period_range)
                                          .group(:action).sum(:credits)
                                          .transform_keys(&:to_s)
                                          .slice(*ACTION_KEYS)
   end
 
   def gap_fix_credits
-    @gap_fix_credits ||= N8nAiUnansweredQuery.where(account_id: @account_id, analysed_at: period_range)
+    @gap_fix_credits ||= AiToolsAiUnansweredQuery.where(account_id: @account_id, analysed_at: period_range)
                                              .sum(:fix_credits_charged).to_i
   end
 
   def rag_credits
     return @rag_credits if defined?(@rag_credits)
 
-    @rag_credits = if @quota[:mode] == N8n::AiQuota::MODE_CREDIT
-                     N8nAiCreditTransaction.where(account_id: @account_id, reason: 'rag_reindex',
+    @rag_credits = if @quota[:mode] == AiTools::AiQuota::MODE_CREDIT
+                     AiToolsAiCreditTransaction.where(account_id: @account_id, reason: 'rag_reindex',
                                                   created_at: period_range).sum(:delta).abs
                    else
-                     N8n::RagReindexQuota.status(@account_id)[:credits_used].to_i
+                     AiTools::RagReindexQuota.status(@account_id)[:credits_used].to_i
                    end
   end
 
   def total_credits
-    @total_credits ||= if @quota[:mode] == N8n::AiQuota::MODE_CREDIT
-                         N8nAiCreditTransaction.where(account_id: @account_id,
+    @total_credits ||= if @quota[:mode] == AiTools::AiQuota::MODE_CREDIT
+                         AiToolsAiCreditTransaction.where(account_id: @account_id,
                                                       reason: %w[usage rag_reindex knowledge_gap_fix ai_action_charge],
                                                       created_at: period_range).sum(:delta).abs
                        else
@@ -185,7 +185,7 @@ class Ai::UsageSummary
   end
 
   def llm_scope
-    N8nAiLlmUsage.where(account_id: @account_id, created_at: period_range)
+    AiToolsAiLlmUsage.where(account_id: @account_id, created_at: period_range)
   end
 
   def reply_cost
@@ -195,12 +195,12 @@ class Ai::UsageSummary
   end
 
   def rag_cost
-    N8nRagReindexUsage.where(account_id: @account_id, created_at: period_range)
+    AiToolsRagReindexUsage.where(account_id: @account_id, created_at: period_range)
                       .sum(:provider_cost_usd).to_f
   end
 
   def gap_analysis_cost
-    N8nAiUnansweredQuery.where(account_id: @account_id, analysed_at: period_range)
+    AiToolsAiUnansweredQuery.where(account_id: @account_id, analysed_at: period_range)
                         .sum(:analysis_cost_usd).to_f
   end
 
@@ -213,11 +213,11 @@ class Ai::UsageSummary
   end
 
   def playground_cost
-    N8nAiPlaygroundRun.where(account_id: @account_id, created_at: period_range).sum(:cost_usd).to_f
+    AiToolsAiPlaygroundRun.where(account_id: @account_id, created_at: period_range).sum(:cost_usd).to_f
   end
 
   def playground_runs
-    N8nAiPlaygroundRun.where(account_id: @account_id, created_at: period_range).count
+    AiToolsAiPlaygroundRun.where(account_id: @account_id, created_at: period_range).count
   end
 
   def spoke_cost

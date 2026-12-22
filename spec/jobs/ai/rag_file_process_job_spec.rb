@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe Ai::RagFileProcessJob do
   let(:account) { create(:account) }
   let(:source) do
-    N8nRagSource.create!(account: account, name: 'Uploaded guide',
+    AiToolsRagSource.create!(account: account, name: 'Uploaded guide',
                          default_value: { 'type' => 'rag_site', 'source_type' => 'file',
                                           'source_key' => 'file://guide', 'enabled' => true })
   end
@@ -15,7 +15,7 @@ RSpec.describe Ai::RagFileProcessJob do
   end
 
   it 'extracts, stores and indexes the uploaded content' do
-    upload = N8nRagUpload.create!(account: account, source: source, filename: 'guide.txt',
+    upload = AiToolsRagUpload.create!(account: account, source: source, filename: 'guide.txt',
                                   content_type: 'text/plain', byte_size: 5, raw_content: 'hello',
                                   status: 'queued', stage: 'queued')
 
@@ -28,7 +28,7 @@ RSpec.describe Ai::RagFileProcessJob do
   end
 
   it 'reports extraction and indexing progress' do
-    upload = N8nRagUpload.create!(account: account, source: source, filename: 'guide.txt',
+    upload = AiToolsRagUpload.create!(account: account, source: source, filename: 'guide.txt',
                                   content_type: 'text/plain', byte_size: 5, raw_content: 'hello',
                                   status: 'queued', stage: 'queued')
     observed = []
@@ -50,7 +50,7 @@ RSpec.describe Ai::RagFileProcessJob do
 
   it 'records extraction failures' do
     allow(Ai::DocumentTextExtractor).to receive(:extract_pages).and_raise(Ai::DocumentTextExtractor::Error, 'bad PDF')
-    upload = N8nRagUpload.create!(account: account, source: source, filename: 'guide.pdf',
+    upload = AiToolsRagUpload.create!(account: account, source: source, filename: 'guide.pdf',
                                   content_type: 'application/pdf', byte_size: 5, raw_content: 'hello',
                                   status: 'queued', stage: 'queued')
 

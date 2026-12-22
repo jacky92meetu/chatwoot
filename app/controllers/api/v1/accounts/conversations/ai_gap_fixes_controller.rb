@@ -18,7 +18,7 @@ class Api::V1::Accounts::Conversations::AiGapFixesController < Api::V1::Accounts
   private
 
   def pending
-    N8nAiUnansweredQuery.where(account_id: Current.account.id, conversation_id: @conversation.id, status: 'open', fix_status: 'ready')
+    AiToolsAiUnansweredQuery.where(account_id: Current.account.id, conversation_id: @conversation.id, status: 'open', fix_status: 'ready')
                         .order(:id)
   end
 

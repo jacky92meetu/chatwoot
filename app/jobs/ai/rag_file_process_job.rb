@@ -5,7 +5,7 @@ class Ai::RagFileProcessJob < ApplicationJob
   sidekiq_options timeout: 1800
 
   def perform(upload_id)
-    upload = N8nRagUpload.find_by(id: upload_id)
+    upload = AiToolsRagUpload.find_by(id: upload_id)
     return unless upload
     return if upload.account&.suspended?
 
@@ -81,9 +81,9 @@ class Ai::RagFileProcessJob < ApplicationJob
     source = upload.source
     config = source.value.presence || source.default_value
     key = config['source_key'].presence || "file://#{source.id}"
-    N8nRagUpload.connection.select_value(
-      N8nRagUpload.sanitize_sql_array(
-        ["SELECT count(*) FROM n8n_docs WHERE account_id = :a AND (metadata->>'site' = :key OR metadata->>'site' LIKE :prefix)",
+    AiToolsRagUpload.connection.select_value(
+      AiToolsRagUpload.sanitize_sql_array(
+        ["SELECT count(*) FROM ai_tools_docs WHERE account_id = :a AND (metadata->>'site' = :key OR metadata->>'site' LIKE :prefix)",
          { a: upload.account_id, key: key, prefix: "#{key}#page=%" }]
       )
     ).to_i

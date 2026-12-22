@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { vOnClickOutside } from '@vueuse/components';
 import aiGapFixesAPI from 'dashboard/api/aiGapFixes';
-import { notifyAiUsageChanged } from 'dashboard/routes/dashboard/settings/n8nSettings/usageEvents';
+import { notifyAiUsageChanged } from 'dashboard/routes/dashboard/settings/aiToolsSettings/usageEvents';
 import NextButton from 'dashboard/components-next/button/Button.vue';
 
 const props = defineProps({

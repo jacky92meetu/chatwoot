@@ -29,7 +29,7 @@ module Ai
 
       def update!(account_id, attrs)
         clean = sanitize(self.for(account_id).merge(attrs.to_h.stringify_keys.slice(*DEFAULTS.keys)))
-        row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
+        row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
         row.assign_attributes(default_value: { 'value' => clean }, value: { 'value' => clean }, is_active: true)
         row.save!
         clean
@@ -46,7 +46,7 @@ module Ai
       private
 
       def stored(account_id)
-        row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME)
+        row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME)
         value = row && (row.value.presence || row.default_value)
         raw = value.is_a?(Hash) ? value['value'] : nil
         raw.is_a?(Hash) ? raw.slice(*DEFAULTS.keys) : {}

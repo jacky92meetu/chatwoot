@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_31_001400) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -178,6 +178,512 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001400) do
     t.index ["document_ids"], name: "index_agent_sessions_on_document_ids", using: :gin
     t.index ["used_faq_ids"], name: "index_agent_sessions_on_used_faq_ids", using: :gin
     t.index ["user_id"], name: "index_agent_sessions_on_user_id"
+  end
+
+  create_table "ai_tools_ai_action_charges", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "action", null: false
+    t.integer "credits", default: 0, null: false
+    t.string "mode", default: "cycle", null: false
+    t.string "reference_type"
+    t.bigint "reference_id"
+    t.datetime "created_at", null: false
+    t.index ["account_id", "action", "created_at"], name: "index_ai_tools_ai_action_charges_on_account_action_created"
+    t.index ["account_id", "created_at"], name: "index_ai_tools_ai_action_charges_on_account_created"
+  end
+
+  create_table "ai_tools_ai_cost_scenarios", force: :cascade do |t|
+    t.string "name", null: false
+    t.jsonb "inputs", default: {}, null: false
+    t.jsonb "result", default: {}, null: false
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
+  create_table "ai_tools_ai_credit_accounts", primary_key: "account_id", force: :cascade do |t|
+    t.integer "balance", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+  end
+
+  create_table "ai_tools_ai_credit_lots", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.integer "amount", null: false
+    t.integer "remaining", null: false
+    t.datetime "expires_at"
+    t.bigint "source_transaction_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "expires_at"], name: "index_ai_tools_ai_credit_lots_on_account_expiry", where: "(remaining > 0)"
+    t.check_constraint "remaining >= 0", name: "ai_tools_ai_credit_lots_remaining_non_negative"
+  end
+
+  create_table "ai_tools_ai_credit_transactions", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.integer "delta", null: false
+    t.integer "balance_after", null: false
+    t.string "reason", null: false
+    t.bigint "lot_id"
+    t.string "reference_type"
+    t.bigint "reference_id"
+    t.bigint "actor_id"
+    t.text "note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.integer "target_balance"
+    t.index ["account_id", "created_at"], name: "index_ai_tools_ai_credit_transactions_on_account_created"
+    t.index ["account_id", "reference_type", "reference_id"], name: "index_ai_tools_ai_credit_transactions_on_reference", unique: true, where: "(reference_id IS NOT NULL)"
+  end
+
+  create_table "ai_tools_ai_gap_analysis_runs", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "query_id"
+    t.boolean "auto", default: false, null: false
+    t.datetime "created_at", null: false
+    t.index ["account_id", "created_at"], name: "index_ai_tools_ai_gap_analysis_runs_on_account_created"
+  end
+
+  create_table "ai_tools_ai_gap_faq_entries", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "query_id"
+    t.bigint "conversation_id"
+    t.bigint "created_by_id"
+    t.text "question", null: false
+    t.text "answer", null: false
+    t.string "question_normalized", null: false
+    t.string "origin", default: "ai", null: false
+    t.boolean "auto_approved", default: false, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "question_normalized"], name: "index_ai_tools_ai_gap_faq_entries_on_account_question"
+    t.index ["query_id"], name: "index_ai_tools_ai_gap_faq_entries_on_query_id"
+  end
+
+  create_table "ai_tools_ai_intent_rules", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "name", limit: 100, null: false
+    t.text "description"
+    t.jsonb "keywords", default: [], null: false
+    t.boolean "is_active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.text "reply"
+    t.index ["account_id", "name"], name: "index_ai_tools_ai_intent_rules_on_account_and_name", unique: true
+    t.index ["account_id"], name: "index_ai_tools_ai_intent_rules_on_account_id"
+  end
+
+  create_table "ai_tools_ai_llm_usages", force: :cascade do |t|
+    t.bigint "account_id"
+    t.string "role"
+    t.string "kind", default: "chat", null: false
+    t.string "model"
+    t.bigint "input_tokens", default: 0, null: false
+    t.bigint "output_tokens", default: 0, null: false
+    t.bigint "cached_tokens", default: 0, null: false
+    t.bigint "reasoning_tokens", default: 0, null: false
+    t.decimal "cost_usd", precision: 12, scale: 8
+    t.datetime "created_at", null: false
+    t.string "source"
+    t.index ["account_id", "created_at"], name: "index_ai_tools_ai_llm_usages_on_account_created"
+  end
+
+  create_table "ai_tools_ai_package_renewals", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "actor_id"
+    t.string "mode", null: false
+    t.datetime "period_start"
+    t.datetime "period_end"
+    t.integer "ai_used_before", default: 0, null: false
+    t.integer "rag_used_before", default: 0, null: false
+    t.integer "credits_before", default: 0, null: false
+    t.integer "top_up_amount", default: 0, null: false
+    t.integer "credits_after", default: 0, null: false
+    t.string "source_type"
+    t.bigint "source_id"
+    t.jsonb "package_snapshot", default: {}, null: false
+    t.datetime "renewed_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "reason", default: "renewal", null: false
+    t.index ["account_id", "period_start"], name: "index_ai_tools_ai_package_renewals_on_account_period"
+    t.index ["account_id", "renewed_at"], name: "index_ai_tools_ai_package_renewals_on_account_renewed_at"
+    t.index ["account_id"], name: "index_ai_tools_ai_package_renewals_on_account_id"
+  end
+
+  create_table "ai_tools_ai_packages", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "slug", null: false
+    t.integer "position", default: 0, null: false
+    t.jsonb "settings", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.decimal "price", precision: 10, scale: 2, default: "0.0", null: false
+    t.index ["slug"], name: "index_ai_tools_ai_packages_on_slug", unique: true
+  end
+
+  create_table "ai_tools_ai_playground_runs", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.decimal "cost_usd", precision: 12, scale: 8, default: "0.0", null: false
+    t.integer "llm_calls", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.index ["account_id", "created_at"], name: "index_ai_tools_ai_playground_runs_on_account_created"
+  end
+
+  create_table "ai_tools_ai_unanswered_queries", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "conversation_id"
+    t.bigint "inbox_id"
+    t.bigint "source_message_id"
+    t.text "question", null: false
+    t.text "question_normalized", null: false
+    t.string "reason", null: false
+    t.string "outcome"
+    t.string "intent"
+    t.string "route"
+    t.string "source"
+    t.string "model"
+    t.integer "attempts"
+    t.integer "context_count"
+    t.jsonb "rag_sources", default: [], null: false
+    t.boolean "handoff_requested", default: false, null: false
+    t.string "status", default: "open", null: false
+    t.datetime "resolved_at"
+    t.bigint "resolved_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "fix_status"
+    t.boolean "fix_auto", default: false, null: false
+    t.datetime "fix_queued_at"
+    t.jsonb "ai_analysis", default: {}, null: false
+    t.datetime "analysed_at"
+    t.decimal "analysis_cost_usd", precision: 12, scale: 8
+    t.datetime "fix_approved_at"
+    t.bigint "fix_approved_by_id"
+    t.integer "fix_credits_charged", default: 0, null: false
+    t.string "origin", default: "conversation", null: false
+    t.integer "fix_analysis_count", default: 0, null: false
+    t.boolean "fix_auto_approved", default: false, null: false
+    t.string "agent_reply_signature"
+    t.index ["account_id", "created_at"], name: "index_ai_tools_ai_unanswered_on_account_created"
+    t.index ["account_id", "fix_status"], name: "index_ai_tools_ai_unanswered_on_account_fix_status"
+    t.index ["account_id", "origin"], name: "index_ai_tools_ai_unanswered_on_account_origin"
+    t.index ["account_id", "question_normalized"], name: "index_ai_tools_ai_unanswered_on_account_question"
+    t.index ["account_id", "reason"], name: "index_ai_tools_ai_unanswered_on_account_reason"
+    t.index ["account_id", "source_message_id"], name: "index_ai_tools_ai_unanswered_on_source_message", unique: true, where: "(source_message_id IS NOT NULL)"
+    t.index ["account_id", "status", "created_at"], name: "index_ai_tools_ai_unanswered_on_account_status"
+  end
+
+  create_table "ai_tools_ai_usage_charges", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "reason", null: false
+    t.integer "credits", default: 0, null: false
+    t.string "reference_type"
+    t.bigint "reference_id"
+    t.datetime "created_at", null: false
+    t.index ["account_id", "created_at"], name: "index_ai_tools_ai_usage_charges_on_account_created"
+    t.index ["account_id", "reference_type", "reference_id"], name: "index_ai_tools_ai_usage_charges_on_reference", unique: true, where: "(reference_id IS NOT NULL)"
+  end
+
+  create_table "ai_tools_ai_usage_periods", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.datetime "period_start", null: false
+    t.datetime "period_end", null: false
+    t.integer "used", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "period_start"], name: "index_ai_tools_ai_usage_periods_on_account_period", unique: true
+  end
+
+  create_table "ai_tools_chat_history", force: :cascade do |t|
+    t.integer "conversation_id", null: false
+    t.text "role", null: false
+    t.text "content", null: false
+    t.timestamptz "created_at", default: -> { "now()" }, null: false
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this conversation history"
+    t.index ["account_id", "conversation_id", "id"], name: "ai_tools_chat_history_account_conv_idx", order: { id: :desc }
+    t.index ["account_id", "created_at"], name: "index_ai_tools_chat_history_on_assistant_created_at", where: "(role = 'assistant'::text)"
+    t.check_constraint "role = ANY (ARRAY['user'::text, 'assistant'::text])", name: "ai_tools_chat_history_role_check"
+  end
+
+  create_table "ai_tools_docs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.text "pageContent"
+    t.jsonb "metadata"
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this RAG document"
+    t.vector "embedding", limit: 4096
+    t.index ["account_id"], name: "ai_tools_docs_account_idx"
+  end
+
+  create_table "ai_tools_hub_configs", id: :uuid, default: -> { "gen_random_uuid()" }, comment: "Database-managed configuration for the AiTools Hub Config workflow", force: :cascade do |t|
+    t.enum "config_type", null: false, enum_type: "hub_config_type"
+    t.string "name", limit: 100, null: false
+    t.jsonb "value", comment: "Optional JSON override; NULL uses default_value"
+    t.jsonb "default_value", null: false, comment: "Required fallback JSON used when value is NULL"
+    t.text "description"
+    t.boolean "is_active", default: true, null: false
+    t.timestamptz "created_at", default: -> { "now()" }, null: false
+    t.timestamptz "updated_at", default: -> { "now()" }, null: false
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account; configuration never crosses accounts"
+
+    t.check_constraint "btrim(name::text) <> ''::text", name: "hub_configs_name_not_blank"
+    t.check_constraint "jsonb_typeof(default_value) = 'object'::text", name: "hub_configs_default_value_is_object"
+    t.check_constraint "value IS NULL OR jsonb_typeof(value) = 'object'::text", name: "hub_configs_value_is_object"
+    t.unique_constraint ["account_id", "config_type", "name"], name: "ai_tools_hub_configs_account_type_name_key"
+  end
+
+  create_table "ai_tools_hub_global_vars", id: :uuid, default: -> { "gen_random_uuid()" }, comment: "Shared JSON values available to all Hub Router spoke API templates", force: :cascade do |t|
+    t.string "name", limit: 100, null: false, comment: "Placeholder name used in API templates, for example URL or TOKEN"
+    t.jsonb "value", null: false, comment: "JSON value substituted into spoke API templates"
+    t.text "description"
+    t.boolean "is_secret", default: false, null: false
+    t.boolean "is_active", default: true, null: false
+    t.timestamptz "created_at", default: -> { "now()" }, null: false
+    t.timestamptz "updated_at", default: -> { "now()" }, null: false
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account; variables never cross accounts"
+
+    t.check_constraint "jsonb_typeof(value) IS DISTINCT FROM 'null'::text", name: "hub_global_vars_value_not_null"
+    t.check_constraint "name::text ~ '^[A-Za-z_][A-Za-z0-9_]*$'::text", name: "hub_global_vars_name_format"
+    t.unique_constraint ["account_id", "name"], name: "ai_tools_hub_global_vars_account_name_key"
+  end
+
+  create_table "ai_tools_qa_cache", id: :serial, force: :cascade do |t|
+    t.text "question_hash", null: false
+    t.text "question_text", null: false
+    t.text "answer", null: false
+    t.integer "hits", default: 0, null: false
+    t.timestamptz "created_at", default: -> { "now()" }, null: false
+    t.timestamptz "last_used_at", default: -> { "now()" }, null: false
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this cached answer"
+    t.vector "embedding", limit: 4096
+    t.index ["account_id"], name: "ai_tools_qa_cache_account_idx"
+    t.unique_constraint ["account_id", "question_hash"], name: "ai_tools_qa_cache_account_hash_key"
+  end
+
+  create_table "ai_tools_rag_embedding_buckets", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "bucket_key", null: false
+    t.datetime "period_start"
+    t.bigint "tokens_used", default: 0, null: false
+    t.integer "credits_charged", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "bucket_key"], name: "index_ai_tools_rag_embedding_buckets_on_account_key", unique: true
+  end
+
+  create_table "ai_tools_rag_embedding_charges", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "bucket_id", null: false
+    t.integer "block_number", null: false
+    t.integer "credits", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["bucket_id", "block_number"], name: "index_ai_tools_rag_embedding_charges_on_bucket_block", unique: true
+  end
+
+  create_table "ai_tools_rag_files", force: :cascade do |t|
+    t.uuid "hub_config_id", null: false
+    t.bigint "account_id", null: false
+    t.string "filename", null: false
+    t.string "content_type"
+    t.integer "byte_size", default: 0, null: false
+    t.text "content", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_ai_tools_rag_files_on_account_id"
+    t.index ["hub_config_id"], name: "index_ai_tools_rag_files_on_hub_config_id", unique: true
+  end
+
+  create_table "ai_tools_rag_index_runs", force: :cascade do |t|
+    t.timestamptz "finished_at"
+    t.text "status", null: false
+    t.integer "pages"
+    t.integer "chunks"
+    t.jsonb "per_site"
+    t.jsonb "page_list"
+    t.text "error"
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this index run"
+    t.timestamptz "started_at", default: -> { "now()" }, null: false
+    t.text "ai_tools_execution_id"
+    t.bigint "requested_by"
+    t.string "stage"
+    t.integer "pages_total"
+    t.integer "pages_done"
+    t.integer "pages_changed"
+    t.integer "pages_reused"
+    t.integer "chunks_embedded"
+    t.integer "chunks_reused"
+    t.text "current_site"
+    t.text "current_page"
+    t.datetime "progress_at"
+    t.bigint "embedding_tokens", default: 0, null: false
+    t.integer "embedding_credits_charged", default: 0, null: false
+    t.integer "pending_pages", default: 0, null: false
+    t.integer "pending_chunks", default: 0, null: false
+    t.timestamptz "paused_at"
+    t.text "pause_reason"
+    t.jsonb "removed_urls", default: [], null: false
+    t.jsonb "crawl_summary", default: [], null: false
+    t.boolean "fresh", default: false, null: false
+    t.index ["account_id", "id"], name: "ai_tools_rag_index_runs_account_idx", order: { id: :desc }
+    t.index ["account_id"], name: "ai_tools_rag_index_runs_one_paused_idx", unique: true, where: "(status = 'paused'::text)"
+    t.index ["account_id"], name: "ai_tools_rag_index_runs_one_running_idx", unique: true, where: "(status = 'running'::text)"
+    t.check_constraint "status = ANY (ARRAY['running'::text, 'paused'::text, 'success'::text, 'failed'::text])", name: "ai_tools_rag_index_runs_status_check"
+  end
+
+  create_table "ai_tools_rag_pages", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.text "url", null: false
+    t.text "site"
+    t.text "content_hash", null: false
+    t.integer "chunk_count", default: 0, null: false
+    t.datetime "updated_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
+    t.index ["account_id", "url"], name: "index_ai_tools_rag_pages_on_account_id_and_url", unique: true
+    t.index ["account_id"], name: "index_ai_tools_rag_pages_on_account_id"
+  end
+
+  create_table "ai_tools_rag_reindex_pages", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "run_id", null: false
+    t.uuid "hub_config_id", null: false
+    t.text "url", null: false
+    t.text "site"
+    t.string "status", default: "pending", null: false
+    t.text "content_hash"
+    t.integer "chunk_count", default: 0, null: false
+    t.integer "chunks_embedded", default: 0, null: false
+    t.bigint "input_tokens", default: 0, null: false
+    t.integer "credits_charged", default: 0, null: false
+    t.jsonb "payload", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "status"], name: "index_ai_tools_rag_reindex_pages_on_account_status"
+    t.index ["run_id", "url"], name: "index_ai_tools_rag_reindex_pages_on_run_url", unique: true
+  end
+
+  create_table "ai_tools_rag_reindex_usages", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.uuid "hub_config_id", null: false
+    t.text "source_key", null: false
+    t.bigint "run_id"
+    t.string "mode", null: false
+    t.integer "credits_charged", default: 0, null: false
+    t.datetime "period_start"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "source_type", default: "reindex", null: false
+    t.bigint "input_tokens", default: 0, null: false
+    t.integer "embedding_calls", default: 0, null: false
+    t.decimal "provider_cost_usd", precision: 12, scale: 8, default: "0.0", null: false
+    t.index ["account_id", "created_at"], name: "index_ai_tools_rag_reindex_usages_on_account_created"
+    t.index ["account_id", "hub_config_id", "run_id"], name: "index_ai_tools_rag_reindex_usages_on_run_source", unique: true
+    t.index ["account_id", "period_start"], name: "index_ai_tools_rag_reindex_usages_on_account_period"
+  end
+
+  create_table "ai_tools_rag_sources", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "name", limit: 100, null: false
+    t.jsonb "value"
+    t.jsonb "default_value", null: false
+    t.text "description"
+    t.boolean "is_active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "name"], name: "index_ai_tools_rag_sources_on_account_id_and_name", unique: true
+    t.check_constraint "btrim(name::text) <> ''::text", name: "rag_sources_name_not_blank"
+    t.check_constraint "jsonb_typeof(default_value) = 'object'::text", name: "rag_sources_default_value_is_object"
+    t.check_constraint "value IS NULL OR jsonb_typeof(value) = 'object'::text", name: "rag_sources_value_is_object"
+  end
+
+  create_table "ai_tools_rag_uploads", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.uuid "source_id", null: false
+    t.string "filename", null: false
+    t.string "content_type"
+    t.integer "byte_size", default: 0, null: false
+    t.binary "raw_content"
+    t.string "status", default: "queued", null: false
+    t.string "stage"
+    t.integer "progress", default: 0, null: false
+    t.integer "total", default: 1, null: false
+    t.integer "pages", default: 0, null: false
+    t.integer "chunks", default: 0, null: false
+    t.text "error"
+    t.timestamptz "started_at"
+    t.timestamptz "finished_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "created_at"], name: "index_ai_tools_rag_uploads_on_account_id_and_created_at"
+    t.index ["account_id"], name: "index_ai_tools_rag_uploads_on_account_id"
+    t.index ["source_id"], name: "index_ai_tools_rag_uploads_on_source_id"
+  end
+
+  create_table "ai_tools_spoke_configs", id: { type: :string, limit: 36, default: -> { "gen_random_uuid()" } }, force: :cascade do |t|
+    t.string "name", limit: 100, null: false
+    t.text "description"
+    t.jsonb "parameters", default: {}, null: false
+    t.text "api_template", null: false
+    t.jsonb "response_template"
+    t.text "output_template"
+    t.boolean "is_active", default: true, null: false
+    t.datetime "created_at", precision: nil, default: -> { "now()" }
+    t.datetime "updated_at", precision: nil, default: -> { "now()" }
+    t.text "ai_data_request_instruction"
+    t.text "ai_output_instruction"
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this spoke"
+    t.uuid "import_id"
+    t.string "source", default: "manual", null: false
+    t.datetime "verified_at"
+    t.string "verified_digest"
+    t.text "ai_intent_instruction"
+    t.jsonb "required_parameters", default: [], null: false
+    t.vector "intent_embedding", limit: 4096
+    t.string "intent_embedding_digest"
+    t.boolean "is_destructive", default: false, null: false
+    t.index ["import_id"], name: "index_ai_tools_spoke_configs_on_import_id"
+    t.index ["source"], name: "index_ai_tools_spoke_configs_on_source"
+    t.unique_constraint ["account_id", "name"], name: "ai_tools_spoke_configs_account_name_key"
+  end
+
+  create_table "ai_tools_spoke_imports", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "name", null: false
+    t.text "url", null: false
+    t.string "spec_type", default: "openapi", null: false
+    t.datetime "last_synced_at"
+    t.text "last_error"
+    t.boolean "is_active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "auth_type", default: "none", null: false
+    t.string "auth_name"
+    t.string "auth_prefix"
+    t.text "auth_body_template"
+    t.string "auth_global_var_name"
+    t.text "auth_token"
+    t.boolean "auto_describe", default: false, null: false
+    t.index ["account_id", "name"], name: "index_ai_tools_spoke_imports_on_account_id_and_name", unique: true
+    t.index ["account_id"], name: "index_ai_tools_spoke_imports_on_account_id"
+  end
+
+  create_table "ai_tools_spoke_pending", primary_key: ["account_id", "conversation_id"], force: :cascade do |t|
+    t.bigint "conversation_id", null: false
+    t.text "spoke_name", null: false
+    t.timestamptz "created_at", default: -> { "now()" }
+    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this pending state"
+  end
+
+  create_table "ai_tools_tenant_routes", primary_key: "account_id", id: :bigint, default: nil, comment: "Per-account routing to credential-isolated AiTools subworkflows", force: :cascade do |t|
+    t.string "chatwoot_api_workflow_id", limit: 36, null: false
+    t.boolean "is_active", default: true, null: false
+    t.timestamptz "created_at", default: -> { "now()" }, null: false
+    t.timestamptz "updated_at", default: -> { "now()" }, null: false
+    t.text "chatwoot_base_url", default: "http://chatwoot:3000", null: false
+    t.text "bot_api_token", null: false
+    t.text "agent_api_token", null: false
+    t.check_constraint "btrim(agent_api_token) <> ''::text", name: "ai_tools_tenant_routes_agent_token_not_blank"
+    t.check_constraint "btrim(bot_api_token) <> ''::text", name: "ai_tools_tenant_routes_bot_token_not_blank"
+    t.check_constraint "btrim(chatwoot_api_workflow_id::text) <> ''::text", name: "ai_tools_tenant_routes_workflow_id_not_blank"
+    t.check_constraint "btrim(chatwoot_base_url) <> ''::text", name: "ai_tools_tenant_routes_base_url_not_blank"
   end
 
   create_table "applied_slas", force: :cascade do |t|
@@ -1278,512 +1784,6 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001400) do
     t.index ["source_id"], name: "index_messages_on_source_id"
   end
 
-  create_table "n8n_ai_action_charges", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.string "action", null: false
-    t.integer "credits", default: 0, null: false
-    t.string "mode", default: "cycle", null: false
-    t.string "reference_type"
-    t.bigint "reference_id"
-    t.datetime "created_at", null: false
-    t.index ["account_id", "action", "created_at"], name: "index_n8n_ai_action_charges_on_account_action_created"
-    t.index ["account_id", "created_at"], name: "index_n8n_ai_action_charges_on_account_created"
-  end
-
-  create_table "n8n_ai_cost_scenarios", force: :cascade do |t|
-    t.string "name", null: false
-    t.jsonb "inputs", default: {}, null: false
-    t.jsonb "result", default: {}, null: false
-    t.bigint "created_by_id"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-  end
-
-  create_table "n8n_ai_credit_accounts", primary_key: "account_id", force: :cascade do |t|
-    t.integer "balance", default: 0, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-  end
-
-  create_table "n8n_ai_credit_lots", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.integer "amount", null: false
-    t.integer "remaining", null: false
-    t.datetime "expires_at"
-    t.bigint "source_transaction_id"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["account_id", "expires_at"], name: "index_n8n_ai_credit_lots_on_account_expiry", where: "(remaining > 0)"
-    t.check_constraint "remaining >= 0", name: "n8n_ai_credit_lots_remaining_non_negative"
-  end
-
-  create_table "n8n_ai_credit_transactions", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.integer "delta", null: false
-    t.integer "balance_after", null: false
-    t.string "reason", null: false
-    t.bigint "lot_id"
-    t.string "reference_type"
-    t.bigint "reference_id"
-    t.bigint "actor_id"
-    t.text "note"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.integer "target_balance"
-    t.index ["account_id", "created_at"], name: "index_n8n_ai_credit_transactions_on_account_created"
-    t.index ["account_id", "reference_type", "reference_id"], name: "index_n8n_ai_credit_transactions_on_reference", unique: true, where: "(reference_id IS NOT NULL)"
-  end
-
-  create_table "n8n_ai_gap_analysis_runs", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.bigint "query_id"
-    t.boolean "auto", default: false, null: false
-    t.datetime "created_at", null: false
-    t.index ["account_id", "created_at"], name: "index_n8n_ai_gap_analysis_runs_on_account_created"
-  end
-
-  create_table "n8n_ai_gap_faq_entries", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.bigint "query_id"
-    t.bigint "conversation_id"
-    t.bigint "created_by_id"
-    t.text "question", null: false
-    t.text "answer", null: false
-    t.string "question_normalized", null: false
-    t.string "origin", default: "ai", null: false
-    t.boolean "auto_approved", default: false, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["account_id", "question_normalized"], name: "index_n8n_ai_gap_faq_entries_on_account_question"
-    t.index ["query_id"], name: "index_n8n_ai_gap_faq_entries_on_query_id"
-  end
-
-  create_table "n8n_ai_intent_rules", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.string "name", limit: 100, null: false
-    t.text "description"
-    t.jsonb "keywords", default: [], null: false
-    t.boolean "is_active", default: true, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.text "reply"
-    t.index ["account_id", "name"], name: "index_n8n_ai_intent_rules_on_account_and_name", unique: true
-    t.index ["account_id"], name: "index_n8n_ai_intent_rules_on_account_id"
-  end
-
-  create_table "n8n_ai_llm_usages", force: :cascade do |t|
-    t.bigint "account_id"
-    t.string "role"
-    t.string "kind", default: "chat", null: false
-    t.string "model"
-    t.bigint "input_tokens", default: 0, null: false
-    t.bigint "output_tokens", default: 0, null: false
-    t.bigint "cached_tokens", default: 0, null: false
-    t.bigint "reasoning_tokens", default: 0, null: false
-    t.decimal "cost_usd", precision: 12, scale: 8
-    t.datetime "created_at", null: false
-    t.string "source"
-    t.index ["account_id", "created_at"], name: "index_n8n_ai_llm_usages_on_account_created"
-  end
-
-  create_table "n8n_ai_package_renewals", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.bigint "actor_id"
-    t.string "mode", null: false
-    t.datetime "period_start"
-    t.datetime "period_end"
-    t.integer "ai_used_before", default: 0, null: false
-    t.integer "rag_used_before", default: 0, null: false
-    t.integer "credits_before", default: 0, null: false
-    t.integer "top_up_amount", default: 0, null: false
-    t.integer "credits_after", default: 0, null: false
-    t.string "source_type"
-    t.bigint "source_id"
-    t.jsonb "package_snapshot", default: {}, null: false
-    t.datetime "renewed_at", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.string "reason", default: "renewal", null: false
-    t.index ["account_id", "period_start"], name: "index_n8n_ai_package_renewals_on_account_period"
-    t.index ["account_id", "renewed_at"], name: "index_n8n_ai_package_renewals_on_account_renewed_at"
-    t.index ["account_id"], name: "index_n8n_ai_package_renewals_on_account_id"
-  end
-
-  create_table "n8n_ai_packages", force: :cascade do |t|
-    t.string "name", null: false
-    t.string "slug", null: false
-    t.integer "position", default: 0, null: false
-    t.jsonb "settings", default: {}, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.decimal "price", precision: 10, scale: 2, default: "0.0", null: false
-    t.index ["slug"], name: "index_n8n_ai_packages_on_slug", unique: true
-  end
-
-  create_table "n8n_ai_playground_runs", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.decimal "cost_usd", precision: 12, scale: 8, default: "0.0", null: false
-    t.integer "llm_calls", default: 0, null: false
-    t.datetime "created_at", null: false
-    t.index ["account_id", "created_at"], name: "index_n8n_ai_playground_runs_on_account_created"
-  end
-
-  create_table "n8n_ai_unanswered_queries", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.bigint "conversation_id"
-    t.bigint "inbox_id"
-    t.bigint "source_message_id"
-    t.text "question", null: false
-    t.text "question_normalized", null: false
-    t.string "reason", null: false
-    t.string "outcome"
-    t.string "intent"
-    t.string "route"
-    t.string "source"
-    t.string "model"
-    t.integer "attempts"
-    t.integer "context_count"
-    t.jsonb "rag_sources", default: [], null: false
-    t.boolean "handoff_requested", default: false, null: false
-    t.string "status", default: "open", null: false
-    t.datetime "resolved_at"
-    t.bigint "resolved_by_id"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.string "fix_status"
-    t.boolean "fix_auto", default: false, null: false
-    t.datetime "fix_queued_at"
-    t.jsonb "ai_analysis", default: {}, null: false
-    t.datetime "analysed_at"
-    t.decimal "analysis_cost_usd", precision: 12, scale: 8
-    t.datetime "fix_approved_at"
-    t.bigint "fix_approved_by_id"
-    t.integer "fix_credits_charged", default: 0, null: false
-    t.string "origin", default: "conversation", null: false
-    t.integer "fix_analysis_count", default: 0, null: false
-    t.boolean "fix_auto_approved", default: false, null: false
-    t.string "agent_reply_signature"
-    t.index ["account_id", "created_at"], name: "index_n8n_ai_unanswered_on_account_created"
-    t.index ["account_id", "fix_status"], name: "index_n8n_ai_unanswered_on_account_fix_status"
-    t.index ["account_id", "origin"], name: "index_n8n_ai_unanswered_on_account_origin"
-    t.index ["account_id", "question_normalized"], name: "index_n8n_ai_unanswered_on_account_question"
-    t.index ["account_id", "reason"], name: "index_n8n_ai_unanswered_on_account_reason"
-    t.index ["account_id", "source_message_id"], name: "index_n8n_ai_unanswered_on_source_message", unique: true, where: "(source_message_id IS NOT NULL)"
-    t.index ["account_id", "status", "created_at"], name: "index_n8n_ai_unanswered_on_account_status"
-  end
-
-  create_table "n8n_ai_usage_charges", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.string "reason", null: false
-    t.integer "credits", default: 0, null: false
-    t.string "reference_type"
-    t.bigint "reference_id"
-    t.datetime "created_at", null: false
-    t.index ["account_id", "created_at"], name: "index_n8n_ai_usage_charges_on_account_created"
-    t.index ["account_id", "reference_type", "reference_id"], name: "index_n8n_ai_usage_charges_on_reference", unique: true, where: "(reference_id IS NOT NULL)"
-  end
-
-  create_table "n8n_ai_usage_periods", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.datetime "period_start", null: false
-    t.datetime "period_end", null: false
-    t.integer "used", default: 0, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["account_id", "period_start"], name: "index_n8n_ai_usage_periods_on_account_period", unique: true
-  end
-
-  create_table "n8n_chat_history", force: :cascade do |t|
-    t.integer "conversation_id", null: false
-    t.text "role", null: false
-    t.text "content", null: false
-    t.timestamptz "created_at", default: -> { "now()" }, null: false
-    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this conversation history"
-    t.index ["account_id", "conversation_id", "id"], name: "n8n_chat_history_account_conv_idx", order: { id: :desc }
-    t.index ["account_id", "created_at"], name: "index_n8n_chat_history_on_assistant_created_at", where: "(role = 'assistant'::text)"
-    t.check_constraint "role = ANY (ARRAY['user'::text, 'assistant'::text])", name: "n8n_chat_history_role_check"
-  end
-
-  create_table "n8n_docs", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.text "pageContent"
-    t.jsonb "metadata"
-    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this RAG document"
-    t.vector "embedding", limit: 4096
-    t.index ["account_id"], name: "n8n_docs_account_idx"
-  end
-
-  create_table "n8n_hub_configs", id: :uuid, default: -> { "gen_random_uuid()" }, comment: "Database-managed configuration for the n8n Hub Config workflow", force: :cascade do |t|
-    t.enum "config_type", null: false, enum_type: "hub_config_type"
-    t.string "name", limit: 100, null: false
-    t.jsonb "value", comment: "Optional JSON override; NULL uses default_value"
-    t.jsonb "default_value", null: false, comment: "Required fallback JSON used when value is NULL"
-    t.text "description"
-    t.boolean "is_active", default: true, null: false
-    t.timestamptz "created_at", default: -> { "now()" }, null: false
-    t.timestamptz "updated_at", default: -> { "now()" }, null: false
-    t.bigint "account_id", null: false, comment: "Chatwoot tenant account; configuration never crosses accounts"
-
-    t.check_constraint "btrim(name::text) <> ''::text", name: "hub_configs_name_not_blank"
-    t.check_constraint "jsonb_typeof(default_value) = 'object'::text", name: "hub_configs_default_value_is_object"
-    t.check_constraint "value IS NULL OR jsonb_typeof(value) = 'object'::text", name: "hub_configs_value_is_object"
-    t.unique_constraint ["account_id", "config_type", "name"], name: "n8n_hub_configs_account_type_name_key"
-  end
-
-  create_table "n8n_hub_global_vars", id: :uuid, default: -> { "gen_random_uuid()" }, comment: "Shared JSON values available to all Hub Router spoke API templates", force: :cascade do |t|
-    t.string "name", limit: 100, null: false, comment: "Placeholder name used in API templates, for example URL or TOKEN"
-    t.jsonb "value", null: false, comment: "JSON value substituted into spoke API templates"
-    t.text "description"
-    t.boolean "is_secret", default: false, null: false
-    t.boolean "is_active", default: true, null: false
-    t.timestamptz "created_at", default: -> { "now()" }, null: false
-    t.timestamptz "updated_at", default: -> { "now()" }, null: false
-    t.bigint "account_id", null: false, comment: "Chatwoot tenant account; variables never cross accounts"
-
-    t.check_constraint "jsonb_typeof(value) IS DISTINCT FROM 'null'::text", name: "hub_global_vars_value_not_null"
-    t.check_constraint "name::text ~ '^[A-Za-z_][A-Za-z0-9_]*$'::text", name: "hub_global_vars_name_format"
-    t.unique_constraint ["account_id", "name"], name: "n8n_hub_global_vars_account_name_key"
-  end
-
-  create_table "n8n_qa_cache", id: :serial, force: :cascade do |t|
-    t.text "question_hash", null: false
-    t.text "question_text", null: false
-    t.text "answer", null: false
-    t.integer "hits", default: 0, null: false
-    t.timestamptz "created_at", default: -> { "now()" }, null: false
-    t.timestamptz "last_used_at", default: -> { "now()" }, null: false
-    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this cached answer"
-    t.vector "embedding", limit: 4096
-    t.index ["account_id"], name: "n8n_qa_cache_account_idx"
-    t.unique_constraint ["account_id", "question_hash"], name: "n8n_qa_cache_account_hash_key"
-  end
-
-  create_table "n8n_rag_embedding_buckets", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.string "bucket_key", null: false
-    t.datetime "period_start"
-    t.bigint "tokens_used", default: 0, null: false
-    t.integer "credits_charged", default: 0, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["account_id", "bucket_key"], name: "index_n8n_rag_embedding_buckets_on_account_key", unique: true
-  end
-
-  create_table "n8n_rag_embedding_charges", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.bigint "bucket_id", null: false
-    t.integer "block_number", null: false
-    t.integer "credits", default: 0, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["bucket_id", "block_number"], name: "index_n8n_rag_embedding_charges_on_bucket_block", unique: true
-  end
-
-  create_table "n8n_rag_files", force: :cascade do |t|
-    t.uuid "hub_config_id", null: false
-    t.bigint "account_id", null: false
-    t.string "filename", null: false
-    t.string "content_type"
-    t.integer "byte_size", default: 0, null: false
-    t.text "content", null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["account_id"], name: "index_n8n_rag_files_on_account_id"
-    t.index ["hub_config_id"], name: "index_n8n_rag_files_on_hub_config_id", unique: true
-  end
-
-  create_table "n8n_rag_index_runs", force: :cascade do |t|
-    t.timestamptz "finished_at"
-    t.text "status", null: false
-    t.integer "pages"
-    t.integer "chunks"
-    t.jsonb "per_site"
-    t.jsonb "page_list"
-    t.text "error"
-    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this index run"
-    t.timestamptz "started_at", default: -> { "now()" }, null: false
-    t.text "n8n_execution_id"
-    t.bigint "requested_by"
-    t.string "stage"
-    t.integer "pages_total"
-    t.integer "pages_done"
-    t.integer "pages_changed"
-    t.integer "pages_reused"
-    t.integer "chunks_embedded"
-    t.integer "chunks_reused"
-    t.text "current_site"
-    t.text "current_page"
-    t.datetime "progress_at"
-    t.bigint "embedding_tokens", default: 0, null: false
-    t.integer "embedding_credits_charged", default: 0, null: false
-    t.integer "pending_pages", default: 0, null: false
-    t.integer "pending_chunks", default: 0, null: false
-    t.timestamptz "paused_at"
-    t.text "pause_reason"
-    t.jsonb "removed_urls", default: [], null: false
-    t.jsonb "crawl_summary", default: [], null: false
-    t.boolean "fresh", default: false, null: false
-    t.index ["account_id", "id"], name: "n8n_rag_index_runs_account_idx", order: { id: :desc }
-    t.index ["account_id"], name: "n8n_rag_index_runs_one_paused_idx", unique: true, where: "(status = 'paused'::text)"
-    t.index ["account_id"], name: "n8n_rag_index_runs_one_running_idx", unique: true, where: "(status = 'running'::text)"
-    t.check_constraint "status = ANY (ARRAY['running'::text, 'paused'::text, 'success'::text, 'failed'::text])", name: "n8n_rag_index_runs_status_check"
-  end
-
-  create_table "n8n_rag_pages", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.text "url", null: false
-    t.text "site"
-    t.text "content_hash", null: false
-    t.integer "chunk_count", default: 0, null: false
-    t.datetime "updated_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
-    t.index ["account_id", "url"], name: "index_n8n_rag_pages_on_account_id_and_url", unique: true
-    t.index ["account_id"], name: "index_n8n_rag_pages_on_account_id"
-  end
-
-  create_table "n8n_rag_reindex_pages", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.bigint "run_id", null: false
-    t.uuid "hub_config_id", null: false
-    t.text "url", null: false
-    t.text "site"
-    t.string "status", default: "pending", null: false
-    t.text "content_hash"
-    t.integer "chunk_count", default: 0, null: false
-    t.integer "chunks_embedded", default: 0, null: false
-    t.bigint "input_tokens", default: 0, null: false
-    t.integer "credits_charged", default: 0, null: false
-    t.jsonb "payload", default: {}, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["account_id", "status"], name: "index_n8n_rag_reindex_pages_on_account_status"
-    t.index ["run_id", "url"], name: "index_n8n_rag_reindex_pages_on_run_url", unique: true
-  end
-
-  create_table "n8n_rag_reindex_usages", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.uuid "hub_config_id", null: false
-    t.text "source_key", null: false
-    t.bigint "run_id"
-    t.string "mode", null: false
-    t.integer "credits_charged", default: 0, null: false
-    t.datetime "period_start"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.string "source_type", default: "reindex", null: false
-    t.bigint "input_tokens", default: 0, null: false
-    t.integer "embedding_calls", default: 0, null: false
-    t.decimal "provider_cost_usd", precision: 12, scale: 8, default: "0.0", null: false
-    t.index ["account_id", "created_at"], name: "index_n8n_rag_reindex_usages_on_account_created"
-    t.index ["account_id", "hub_config_id", "run_id"], name: "index_n8n_rag_reindex_usages_on_run_source", unique: true
-    t.index ["account_id", "period_start"], name: "index_n8n_rag_reindex_usages_on_account_period"
-  end
-
-  create_table "n8n_rag_sources", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.string "name", limit: 100, null: false
-    t.jsonb "value"
-    t.jsonb "default_value", null: false
-    t.text "description"
-    t.boolean "is_active", default: true, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["account_id", "name"], name: "index_n8n_rag_sources_on_account_id_and_name", unique: true
-    t.check_constraint "btrim(name::text) <> ''::text", name: "rag_sources_name_not_blank"
-    t.check_constraint "jsonb_typeof(default_value) = 'object'::text", name: "rag_sources_default_value_is_object"
-    t.check_constraint "value IS NULL OR jsonb_typeof(value) = 'object'::text", name: "rag_sources_value_is_object"
-  end
-
-  create_table "n8n_rag_uploads", force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.uuid "source_id", null: false
-    t.string "filename", null: false
-    t.string "content_type"
-    t.integer "byte_size", default: 0, null: false
-    t.binary "raw_content"
-    t.string "status", default: "queued", null: false
-    t.string "stage"
-    t.integer "progress", default: 0, null: false
-    t.integer "total", default: 1, null: false
-    t.integer "pages", default: 0, null: false
-    t.integer "chunks", default: 0, null: false
-    t.text "error"
-    t.timestamptz "started_at"
-    t.timestamptz "finished_at"
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.index ["account_id", "created_at"], name: "index_n8n_rag_uploads_on_account_id_and_created_at"
-    t.index ["account_id"], name: "index_n8n_rag_uploads_on_account_id"
-    t.index ["source_id"], name: "index_n8n_rag_uploads_on_source_id"
-  end
-
-  create_table "n8n_spoke_configs", id: { type: :string, limit: 36, default: -> { "gen_random_uuid()" } }, force: :cascade do |t|
-    t.string "name", limit: 100, null: false
-    t.text "description"
-    t.jsonb "parameters", default: {}, null: false
-    t.text "api_template", null: false
-    t.jsonb "response_template"
-    t.text "output_template"
-    t.boolean "is_active", default: true, null: false
-    t.datetime "created_at", precision: nil, default: -> { "now()" }
-    t.datetime "updated_at", precision: nil, default: -> { "now()" }
-    t.text "ai_data_request_instruction"
-    t.text "ai_output_instruction"
-    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this spoke"
-    t.uuid "import_id"
-    t.string "source", default: "manual", null: false
-    t.datetime "verified_at"
-    t.string "verified_digest"
-    t.text "ai_intent_instruction"
-    t.jsonb "required_parameters", default: [], null: false
-    t.vector "intent_embedding", limit: 4096
-    t.string "intent_embedding_digest"
-    t.boolean "is_destructive", default: false, null: false
-    t.index ["import_id"], name: "index_n8n_spoke_configs_on_import_id"
-    t.index ["source"], name: "index_n8n_spoke_configs_on_source"
-    t.unique_constraint ["account_id", "name"], name: "n8n_spoke_configs_account_name_key"
-  end
-
-  create_table "n8n_spoke_imports", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
-    t.bigint "account_id", null: false
-    t.string "name", null: false
-    t.text "url", null: false
-    t.string "spec_type", default: "openapi", null: false
-    t.datetime "last_synced_at"
-    t.text "last_error"
-    t.boolean "is_active", default: true, null: false
-    t.datetime "created_at", null: false
-    t.datetime "updated_at", null: false
-    t.string "auth_type", default: "none", null: false
-    t.string "auth_name"
-    t.string "auth_prefix"
-    t.text "auth_body_template"
-    t.string "auth_global_var_name"
-    t.text "auth_token"
-    t.boolean "auto_describe", default: false, null: false
-    t.index ["account_id", "name"], name: "index_n8n_spoke_imports_on_account_id_and_name", unique: true
-    t.index ["account_id"], name: "index_n8n_spoke_imports_on_account_id"
-  end
-
-  create_table "n8n_spoke_pending", primary_key: ["account_id", "conversation_id"], force: :cascade do |t|
-    t.bigint "conversation_id", null: false
-    t.text "spoke_name", null: false
-    t.timestamptz "created_at", default: -> { "now()" }
-    t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this pending state"
-  end
-
-  create_table "n8n_tenant_routes", primary_key: "account_id", id: :bigint, default: nil, comment: "Per-account routing to credential-isolated n8n subworkflows", force: :cascade do |t|
-    t.string "chatwoot_api_workflow_id", limit: 36, null: false
-    t.boolean "is_active", default: true, null: false
-    t.timestamptz "created_at", default: -> { "now()" }, null: false
-    t.timestamptz "updated_at", default: -> { "now()" }, null: false
-    t.text "chatwoot_base_url", default: "http://chatwoot:3000", null: false
-    t.text "bot_api_token", null: false
-    t.text "agent_api_token", null: false
-    t.check_constraint "btrim(agent_api_token) <> ''::text", name: "n8n_tenant_routes_agent_token_not_blank"
-    t.check_constraint "btrim(bot_api_token) <> ''::text", name: "n8n_tenant_routes_bot_token_not_blank"
-    t.check_constraint "btrim(chatwoot_api_workflow_id::text) <> ''::text", name: "n8n_tenant_routes_workflow_id_not_blank"
-    t.check_constraint "btrim(chatwoot_base_url) <> ''::text", name: "n8n_tenant_routes_base_url_not_blank"
-  end
-
   create_table "notes", force: :cascade do |t|
     t.text "content", null: false
     t.bigint "account_id", null: false
@@ -2138,59 +2138,59 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001400) do
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "ai_tools_ai_credit_accounts", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_credit_lots", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_credit_transactions", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_gap_faq_entries", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_intent_rules", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_package_renewals", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_unanswered_queries", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_usage_periods", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_chat_history", "accounts", name: "ai_tools_chat_history_account_fk", on_delete: :cascade
+  add_foreign_key "ai_tools_docs", "accounts", name: "ai_tools_docs_account_fk", on_delete: :cascade
+  add_foreign_key "ai_tools_hub_configs", "accounts", name: "ai_tools_hub_configs_account_fk", on_delete: :cascade
+  add_foreign_key "ai_tools_hub_global_vars", "accounts", name: "ai_tools_hub_global_vars_account_fk", on_delete: :cascade
+  add_foreign_key "ai_tools_qa_cache", "accounts", name: "ai_tools_qa_cache_account_fk", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_embedding_buckets", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_embedding_charges", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_embedding_charges", "ai_tools_rag_embedding_buckets", column: "bucket_id", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_files", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_files", "ai_tools_rag_sources", column: "hub_config_id", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_index_runs", "accounts", name: "ai_tools_rag_index_runs_account_fk", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_pages", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_reindex_pages", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_reindex_pages", "ai_tools_rag_index_runs", column: "run_id", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_reindex_pages", "ai_tools_rag_sources", column: "hub_config_id", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_reindex_usages", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_reindex_usages", "ai_tools_rag_index_runs", column: "run_id", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_reindex_usages", "ai_tools_rag_sources", column: "hub_config_id", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_sources", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_uploads", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_uploads", "ai_tools_rag_sources", column: "source_id", on_delete: :cascade
+  add_foreign_key "ai_tools_spoke_configs", "accounts", name: "ai_tools_spoke_configs_account_fk", on_delete: :cascade
+  add_foreign_key "ai_tools_spoke_configs", "ai_tools_spoke_imports", column: "import_id", on_delete: :cascade
+  add_foreign_key "ai_tools_spoke_imports", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_spoke_pending", "accounts", name: "ai_tools_spoke_pending_account_fk", on_delete: :cascade
+  add_foreign_key "ai_tools_tenant_routes", "accounts", name: "ai_tools_tenant_routes_account_id_fkey", on_delete: :cascade
   add_foreign_key "campaign_recipients", "accounts", on_delete: :cascade
   add_foreign_key "campaign_recipients", "campaigns", on_delete: :cascade
   add_foreign_key "campaign_recipients", "contacts", on_delete: :cascade
   add_foreign_key "campaign_recipients", "inboxes", on_delete: :cascade
   add_foreign_key "inboxes", "portals"
-  add_foreign_key "n8n_ai_credit_accounts", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_ai_credit_lots", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_ai_credit_transactions", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_ai_gap_faq_entries", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_ai_intent_rules", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_ai_package_renewals", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_ai_unanswered_queries", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_ai_usage_periods", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_chat_history", "accounts", name: "n8n_chat_history_account_fk", on_delete: :cascade
-  add_foreign_key "n8n_docs", "accounts", name: "n8n_docs_account_fk", on_delete: :cascade
-  add_foreign_key "n8n_hub_configs", "accounts", name: "n8n_hub_configs_account_fk", on_delete: :cascade
-  add_foreign_key "n8n_hub_global_vars", "accounts", name: "n8n_hub_global_vars_account_fk", on_delete: :cascade
-  add_foreign_key "n8n_qa_cache", "accounts", name: "n8n_qa_cache_account_fk", on_delete: :cascade
-  add_foreign_key "n8n_rag_embedding_buckets", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_rag_embedding_charges", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_rag_embedding_charges", "n8n_rag_embedding_buckets", column: "bucket_id", on_delete: :cascade
-  add_foreign_key "n8n_rag_files", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_rag_files", "n8n_rag_sources", column: "hub_config_id", on_delete: :cascade
-  add_foreign_key "n8n_rag_index_runs", "accounts", name: "n8n_rag_index_runs_account_fk", on_delete: :cascade
-  add_foreign_key "n8n_rag_pages", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_rag_reindex_pages", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_rag_reindex_pages", "n8n_rag_index_runs", column: "run_id", on_delete: :cascade
-  add_foreign_key "n8n_rag_reindex_pages", "n8n_rag_sources", column: "hub_config_id", on_delete: :cascade
-  add_foreign_key "n8n_rag_reindex_usages", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_rag_reindex_usages", "n8n_rag_index_runs", column: "run_id", on_delete: :cascade
-  add_foreign_key "n8n_rag_reindex_usages", "n8n_rag_sources", column: "hub_config_id", on_delete: :cascade
-  add_foreign_key "n8n_rag_sources", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_rag_uploads", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_rag_uploads", "n8n_rag_sources", column: "source_id", on_delete: :cascade
-  add_foreign_key "n8n_spoke_configs", "accounts", name: "n8n_spoke_configs_account_fk", on_delete: :cascade
-  add_foreign_key "n8n_spoke_configs", "n8n_spoke_imports", column: "import_id", on_delete: :cascade
-  add_foreign_key "n8n_spoke_imports", "accounts", on_delete: :cascade
-  add_foreign_key "n8n_spoke_pending", "accounts", name: "n8n_spoke_pending_account_fk", on_delete: :cascade
-  add_foreign_key "n8n_tenant_routes", "accounts", name: "n8n_tenant_routes_account_id_fkey", on_delete: :cascade
   add_foreign_key "user_sessions", "users"
   # no candidate create_trigger statement could be found, creating an adapter-specific one
   execute(<<-SQL)
-CREATE OR REPLACE FUNCTION public.n8n_clone_hub_configs_for_new_account()
+CREATE OR REPLACE FUNCTION public.ai_tools_clone_hub_configs_for_new_account()
  RETURNS trigger
  LANGUAGE plpgsql
 AS $function$
 BEGIN
   IF NEW.id <> 1 THEN
-    INSERT INTO n8n_hub_configs (
+    INSERT INTO ai_tools_hub_configs (
       account_id, config_type, name, value, default_value, description, is_active, created_at, updated_at
     )
     SELECT NEW.id, config_type, name, value, default_value, description, is_active, now(), now()
-    FROM n8n_hub_configs
+    FROM ai_tools_hub_configs
     WHERE account_id = 1
       AND config_type <> 'rag_site'
       AND NOT (
@@ -2199,7 +2199,7 @@ BEGIN
       )
     ON CONFLICT (account_id, config_type, name) DO NOTHING;
 
-    INSERT INTO n8n_spoke_configs (
+    INSERT INTO ai_tools_spoke_configs (
       account_id, name, description, parameters, api_template, response_template,
       output_template, ai_data_request_instruction, ai_output_instruction,
       is_active, source, created_at, updated_at
@@ -2207,18 +2207,17 @@ BEGIN
     SELECT NEW.id, name, description, parameters, api_template, response_template,
            output_template, ai_data_request_instruction, ai_output_instruction,
            is_active, 'manual', now(), now()
-    FROM n8n_spoke_configs
+    FROM ai_tools_spoke_configs
     WHERE account_id = 1
       AND is_active IS NOT FALSE
       AND source = 'manual'
     ON CONFLICT (account_id, name) DO NOTHING;
 
-    INSERT INTO n8n_ai_intent_rules (account_id, name, description, keywords, is_active, created_at, updated_at)
-SELECT NEW.id, name, description, keywords, is_active, now(), now()
-FROM n8n_ai_intent_rules
-WHERE account_id = 1
-ON CONFLICT (account_id, name) DO NOTHING;
-
+    INSERT INTO ai_tools_ai_intent_rules (account_id, name, description, keywords, is_active, created_at, updated_at)
+    SELECT NEW.id, name, description, keywords, is_active, now(), now()
+    FROM ai_tools_ai_intent_rules
+    WHERE account_id = 1
+    ON CONFLICT (account_id, name) DO NOTHING;
   END IF;
   RETURN NEW;
 END
@@ -2226,7 +2225,10 @@ $function$
   SQL
 
   # no candidate create_trigger statement could be found, creating an adapter-specific one
-  execute("CREATE TRIGGER n8n_clone_hub_configs_on_account_insert AFTER INSERT ON \"accounts\" FOR EACH ROW EXECUTE FUNCTION n8n_clone_hub_configs_for_new_account()")
+  execute("CREATE TRIGGER ai_tools_clone_hub_configs_on_account_insert AFTER INSERT ON \"accounts\" FOR EACH ROW EXECUTE FUNCTION ai_tools_clone_hub_configs_for_new_account()")
+
+  # no candidate create_trigger statement could be found, creating an adapter-specific one
+  execute("CREATE TRIGGER set_ai_tools_tenant_routes_updated_at BEFORE UPDATE ON \"ai_tools_tenant_routes\" FOR EACH ROW EXECUTE FUNCTION set_hub_configs_updated_at()")
 
   # no candidate create_trigger statement could be found, creating an adapter-specific one
   execute(<<-SQL)
@@ -2237,13 +2239,10 @@ AS $function$ BEGIN NEW.updated_at = now(); RETURN NEW; END $function$
   SQL
 
   # no candidate create_trigger statement could be found, creating an adapter-specific one
-  execute("CREATE TRIGGER set_hub_configs_updated_at BEFORE UPDATE ON \"n8n_hub_configs\" FOR EACH ROW EXECUTE FUNCTION set_hub_configs_updated_at()")
+  execute("CREATE TRIGGER set_hub_configs_updated_at BEFORE UPDATE ON \"ai_tools_hub_configs\" FOR EACH ROW EXECUTE FUNCTION set_hub_configs_updated_at()")
 
   # no candidate create_trigger statement could be found, creating an adapter-specific one
-  execute("CREATE TRIGGER set_hub_global_vars_updated_at BEFORE UPDATE ON \"n8n_hub_global_vars\" FOR EACH ROW EXECUTE FUNCTION set_hub_configs_updated_at()")
-
-  # no candidate create_trigger statement could be found, creating an adapter-specific one
-  execute("CREATE TRIGGER set_n8n_tenant_routes_updated_at BEFORE UPDATE ON \"n8n_tenant_routes\" FOR EACH ROW EXECUTE FUNCTION set_hub_configs_updated_at()")
+  execute("CREATE TRIGGER set_hub_global_vars_updated_at BEFORE UPDATE ON \"ai_tools_hub_global_vars\" FOR EACH ROW EXECUTE FUNCTION set_hub_configs_updated_at()")
 
   create_trigger("accounts_after_insert_row_tr", :generated => true, :compatibility => 1).
       on("accounts").

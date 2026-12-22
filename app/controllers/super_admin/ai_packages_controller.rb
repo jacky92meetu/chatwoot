@@ -1,11 +1,11 @@
 class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def index
-    @monitor = N8n::PackageMonitor.new
+    @monitor = AiTools::PackageMonitor.new
     @filters = { q: params[:q].to_s.strip, mode: params[:mode].to_s, alert: params[:alert].to_s }
     @summary = @monitor.summary
     @rows = filtered_rows(@monitor.rows)
     @orphan_instances = Whatsapp::OrphanInstanceCleanup.new.preview
-    @packages = N8n::PackageCatalog.packages
+    @packages = AiTools::PackageCatalog.packages
     @package_info = @rows.to_h { |row| [row.account.id, package_info(row.account.id)] }
 
     respond_to do |format|
@@ -35,15 +35,15 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def cost_calculator
     refreshing_prices = params[:refresh_prices] == '1'
     Ai::ModelPricing.refresh! if refreshing_prices
-    scenario = N8nAiCostScenario.find_by(id: params[:scenario_id]) if params[:scenario_id].present?
+    scenario = AiToolsAiCostScenario.find_by(id: params[:scenario_id]) if params[:scenario_id].present?
     source = calculator_source(scenario)
     source = plain_hash(source).except(*Ai::CostCalculator::RUN_COSTS) if refreshing_prices
     source = real_usage_source(source) if params[:real] == '1' && !scenario
     @calculator = build_calculator(source)
     @result = @calculator.result
     @scenario = scenario
-    @scenarios = N8nAiCostScenario.order(created_at: :desc).limit(100)
-    @packages = N8n::PackageCatalog.packages
+    @scenarios = AiToolsAiCostScenario.order(created_at: :desc).limit(100)
+    @packages = AiTools::PackageCatalog.packages
     @package_values = package_values_for(scenario)
     @pricing = Ai::ModelPricing.resolve(@calculator.models)
   end
@@ -51,8 +51,8 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def save_cost_scenario
     calculator = build_calculator(params.fetch(:calc, {}))
     name = params[:name].to_s.strip
-    scenario = N8nAiCostScenario.where('LOWER(name) = ?',
-                                       name.downcase).order(:id).first || N8nAiCostScenario.new(created_by_id: current_super_admin&.id)
+    scenario = AiToolsAiCostScenario.where('LOWER(name) = ?',
+                                       name.downcase).order(:id).first || AiToolsAiCostScenario.new(created_by_id: current_super_admin&.id)
     updating = scenario.persisted?
     scenario.assign_attributes(name: name, inputs: calculator.form_values.merge('pkg' => pkg_params), result: calculator.result)
     if scenario.save
@@ -64,7 +64,7 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
 
   # Pushes the calculator values (limits, models, price and package settings) into a package. Accounts are never synced here.
   def save_cost_to_package
-    package = N8nAiPackage.find(params[:package_id])
+    package = AiToolsAiPackage.find(params[:package_id])
     calculator = build_calculator(params.fetch(:calc, {}))
     package.update!(settings: Ai::CostPackageMapping.settings_for(package, calculator, pkg_params), price: calculator.inputs['price'].to_d)
     redirect_to cost_calculator_super_admin_ai_packages_path(package_id: package.id),
@@ -74,20 +74,20 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   end
 
   def destroy_cost_scenario
-    N8nAiCostScenario.find(params[:scenario_id]).destroy
+    AiToolsAiCostScenario.find(params[:scenario_id]).destroy
     redirect_to cost_calculator_super_admin_ai_packages_path, notice: 'Scenario deleted.'
   end
 
   def ai_hub
     @account = Account.find(params[:id])
-    @row = N8n::PackageMonitor.new(Account.where(id: @account.id)).rows.first
+    @row = AiTools::PackageMonitor.new(Account.where(id: @account.id)).rows.first
     render :ai_hub
   end
 
   def ai_quota
     account = Account.find(params[:id])
-    quota = N8n::AiQuota.status(account.id)
-    render json: quota.merge(rag_reindex_quota: N8n::RagReindexQuota.status(account.id))
+    quota = AiTools::AiQuota.status(account.id)
+    render json: quota.merge(rag_reindex_quota: AiTools::RagReindexQuota.status(account.id))
   end
 
   def ai_usage
@@ -289,12 +289,12 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def ai_credits
     account = Account.find(params[:id])
     credit_params = params.require(:ai_credit).permit(:amount, :expires_in_days, :note)
-    balance = N8n::AiQuota.add_credits!(
+    balance = AiTools::AiQuota.add_credits!(
       account.id, amount: credit_params[:amount],
                   expires_in_days: credit_params[:expires_in_days].presence,
                   note: credit_params[:note], actor_id: current_super_admin.id
     )
-    render json: { balance: balance, ai_quota: N8n::AiQuota.status(account.id) }, status: :created
+    render json: { balance: balance, ai_quota: AiTools::AiQuota.status(account.id) }, status: :created
   rescue ArgumentError => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
@@ -302,11 +302,11 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def ai_credits_set
     account = Account.find(params[:id])
     set_params = params.require(:ai_credit_set).permit(:target_balance, :note)
-    balance = N8n::AiQuota.set_credits!(
+    balance = AiTools::AiQuota.set_credits!(
       account.id, target: set_params[:target_balance],
                   note: set_params[:note], actor_id: current_super_admin.id
     )
-    render json: { balance: balance, ai_quota: N8n::AiQuota.status(account.id) }
+    render json: { balance: balance, ai_quota: AiTools::AiQuota.status(account.id) }
   rescue ArgumentError, ActionController::ParameterMissing => e
     render json: { error: e.message }, status: :unprocessable_entity
   end
@@ -314,8 +314,8 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def renew
     account = Account.find(params[:id])
     renewal_date = params[:renewal_date].to_s.strip.presence
-    renewal = N8n::PackageRenewal.new(account, actor: current_super_admin, renewal_date: renewal_date).perform
-    notice = if renewal.mode == N8n::AiQuota::MODE_CREDIT
+    renewal = AiTools::PackageRenewal.new(account, actor: current_super_admin, renewal_date: renewal_date).perform
+    notice = if renewal.mode == AiTools::AiQuota::MODE_CREDIT
                action = renewal.reason == 'reset_to_manual_target' ? 'set credits to' : 'added'
                date_note = renewal_date ? " Expires #{renewal_date}." : ''
                "Renewed #{account.name}: #{action} #{renewal.top_up_amount} credits (balance #{renewal.credits_after}).#{date_note}"
@@ -324,7 +324,7 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
                "Renewed #{account.name}: AI and RAG usage reset for the current cycle.#{date_note}"
              end
     redirect_to super_admin_ai_packages_path, notice: notice
-  rescue N8n::PackageRenewal::Error => e
+  rescue AiTools::PackageRenewal::Error => e
     redirect_to super_admin_ai_packages_path, alert: e.message
   rescue StandardError => e
     Rails.logger.error("[SuperAdmin::AiPackagesController] renew failed: #{e.class}: #{e.message}")
@@ -336,7 +336,7 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def set_credits
     account = Account.find(params[:id])
     target = params[:target_balance].to_i
-    balance = N8n::AiQuota.set_credits!(
+    balance = AiTools::AiQuota.set_credits!(
       account.id, target: target, actor_id: current_super_admin.id,
                   note: "Set by superadmin #{current_super_admin.id}"
     )
@@ -385,7 +385,7 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     return scenario.inputs if scenario
 
     calc = plain_hash(params.fetch(:calc, {}))
-    package = N8nAiPackage.find_by(id: params[:package_id]) if params[:package_id].present? && (params[:calc].blank? || params[:load] == '1')
+    package = AiToolsAiPackage.find_by(id: params[:package_id]) if params[:package_id].present? && (params[:calc].blank? || params[:load] == '1')
     return calc unless package
 
     package_params = Ai::CostPackageMapping.calculator_params(package)
@@ -400,7 +400,7 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     return Ai::PackageSettings.defaults.merge(scenario.inputs['pkg'].to_h) if scenario&.inputs&.key?('pkg')
     return Ai::PackageSettings.defaults.merge(pkg_params) if params[:pkg].present? && params[:load] != '1'
 
-    package = N8nAiPackage.find_by(id: params[:package_id]) if params[:package_id].present?
+    package = AiToolsAiPackage.find_by(id: params[:package_id]) if params[:package_id].present?
     package ? package.values : Ai::PackageSettings.defaults
   end
 
@@ -415,7 +415,7 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   end
 
   def gap_spend(account_id)
-    scope = N8nAiUnansweredQuery.where(account_id: account_id)
+    scope = AiToolsAiUnansweredQuery.where(account_id: account_id)
     { analysis_cost_usd: scope.sum(:analysis_cost_usd).to_f, analyses_count: scope.where.not(analysed_at: nil).count,
       credits_charged: scope.sum(:fix_credits_charged).to_i }
   end
@@ -444,9 +444,9 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
 
   # Vectors from a different embedding model/provider are not comparable, so rebuild them.
   def package_info(account_id)
-    package = N8n::PackageCatalog.package_for(account_id)
-    diff = package ? N8n::PackageCatalog.diff(package, account_id) : []
-    { package: package, label: package && diff.empty? ? package.name : N8n::PackageCatalog::CUSTOMIZE,
+    package = AiTools::PackageCatalog.package_for(account_id)
+    diff = package ? AiTools::PackageCatalog.diff(package, account_id) : []
+    { package: package, label: package && diff.empty? ? package.name : AiTools::PackageCatalog::CUSTOMIZE,
       differs: diff.first(8).map do |field, expected, actual|
         "#{field.label}: #{Ai::PackageSettings.display(field, actual).presence || '-'} -> #{Ai::PackageSettings.display(field, expected).presence || '-'}"
       end }

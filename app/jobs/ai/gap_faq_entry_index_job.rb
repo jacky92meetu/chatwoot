@@ -4,10 +4,10 @@ class Ai::GapFaqEntryIndexJob < ApplicationJob
   sidekiq_options timeout: 120
 
   def perform(entry_id)
-    entry = N8nAiGapFaqEntry.find_by(id: entry_id)
+    entry = AiToolsAiGapFaqEntry.find_by(id: entry_id)
     return unless entry && !skip_if_account_suspended(entry.account_id)
 
-    source = N8nRagSource.find_by(account_id: entry.account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
+    source = AiToolsRagSource.find_by(account_id: entry.account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
     return unless source
 
     Ai::RagIndexer.index_entry(entry.account, source, Ai::GapFaqWriter.entry_key(source, entry), entry.indexed_text)

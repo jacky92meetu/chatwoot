@@ -114,7 +114,7 @@ class Account < ApplicationRecord
 
   before_validation :validate_limit_keys
   after_create_commit :notify_creation
-  after_create_commit :provision_n8n_tenant
+  after_create_commit :provision_ai_tools_tenant
   after_update_commit :sync_whatsapp_tenant, if: :saved_change_to_name?
   after_update_commit :enqueue_account_lifecycle_job, if: :saved_change_to_status?
   after_destroy_commit :cleanup_whatsapp_tenant
@@ -194,8 +194,8 @@ class Account < ApplicationRecord
 
   private
 
-  def provision_n8n_tenant
-    N8n::ProvisionAccountJob.perform_later(self)
+  def provision_ai_tools_tenant
+    AiTools::ProvisionAccountJob.perform_later(self)
   end
 
   def sync_whatsapp_tenant

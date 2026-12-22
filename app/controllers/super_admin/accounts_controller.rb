@@ -66,10 +66,10 @@ class SuperAdmin::AccountsController < SuperAdmin::ApplicationController
     # rubocop:enable Rails/I18nLocaleTexts
   end
 
-  def provision_n8n
-    provisioned = N8n::AccountProvisioner.new(requested_resource).perform
+  def provision_ai_tools
+    provisioned = AiTools::AccountProvisioner.new(requested_resource).perform
     # rubocop:disable Rails/I18nLocaleTexts
-    notice = provisioned ? 'n8n hub setup completed' : 'n8n hub setup skipped: template account has no n8n_tenant_routes row'
+    notice = provisioned ? 'AITOOLS hub setup completed' : 'AITOOLS hub setup skipped: template account has no ai_tools_tenant_routes row'
     redirect_back(fallback_location: [namespace, requested_resource], notice: notice)
     # rubocop:enable Rails/I18nLocaleTexts
   end

@@ -2,10 +2,10 @@ require 'rails_helper'
 
 RSpec.describe Ai::GapRuleCoverage do
   let(:account) { create(:account) }
-  before { N8nAiIntentRule.where(account_id: account.id).delete_all }
+  before { AiToolsAiIntentRule.where(account_id: account.id).delete_all }
 
   let!(:rule) do
-    N8nAiIntentRule.create!(account_id: account.id, name: 'meal_sets', description: 'Meal sets',
+    AiToolsAiIntentRule.create!(account_id: account.id, name: 'meal_sets', description: 'Meal sets',
                             keywords: ['5 set', 'meal plan'])
   end
 

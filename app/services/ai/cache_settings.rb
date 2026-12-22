@@ -37,13 +37,13 @@ class Ai::CacheSettings
   end
 
   def save(name, setting_value)
-    row = N8nHubConfig.find_or_initialize_by(account_id: @account_id, config_type: 'setting', name: name)
+    row = AiToolsHubConfig.find_or_initialize_by(account_id: @account_id, config_type: 'setting', name: name)
     config = { 'name' => name, 'type' => 'setting', 'value' => setting_value }
     row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
   end
 
   def value(name, default)
-    row = N8nHubConfig.find_by(account_id: @account_id, config_type: 'setting', name: name, is_active: true)
+    row = AiToolsHubConfig.find_by(account_id: @account_id, config_type: 'setting', name: name, is_active: true)
     return default unless row
 
     (row.value.presence || row.default_value).to_h.fetch('value', default)

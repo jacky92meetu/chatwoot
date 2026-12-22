@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe Ai::GapAnalysisJob do
   let(:account) { create(:account) }
   let(:record) do
-    N8nAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?',
                                  reason: 'model_no_answer', fix_status: 'queued')
   end
   let(:analyzer) { instance_double(Ai::GapAnalyzer) }
@@ -20,7 +20,7 @@ RSpec.describe Ai::GapAnalysisJob do
   end
 
   it 'reuses a ready suggestion for the same question without an LLM call' do
-    N8nAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?', reason: 'no_context',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?', reason: 'no_context',
                                  fix_status: 'ready', ai_analysis: { 'faq_answer' => 'RON is points.', 'cost_usd' => 0.01 })
 
     described_class.perform_now(record.id)
@@ -30,7 +30,7 @@ RSpec.describe Ai::GapAnalysisJob do
   end
 
   it 'reuses a ready keyword-rule suggestion for the same question without an LLM call' do
-    N8nAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?', reason: 'no_context',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?', reason: 'no_context',
                                  fix_status: 'ready', ai_analysis: { 'keyword_rule_draft' => { 'keywords' => ['ron'] }, 'cost_usd' => 0.01 })
 
     described_class.perform_now(record.id)
@@ -40,7 +40,7 @@ RSpec.describe Ai::GapAnalysisJob do
   end
 
   it 'marks a queued gap covered by an existing keyword rule without calling the LLM' do
-    N8nAiIntentRule.create!(account_id: account.id, name: 'ron_keyword', description: 'RON questions', keywords: ['ron'])
+    AiToolsAiIntentRule.create!(account_id: account.id, name: 'ron_keyword', description: 'RON questions', keywords: ['ron'])
 
     described_class.perform_now(record.id)
 
@@ -69,12 +69,12 @@ RSpec.describe Ai::GapAnalysisJob do
     let(:answer) { { 'verdict' => 'content_missing', 'faq_answer' => 'RON is points.', 'cost_usd' => 0.0004 } }
 
     before do
-      N8nTenantRoute.create!(account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid, bot_api_token: 'b',
+      AiToolsTenantRoute.create!(account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid, bot_api_token: 'b',
                              agent_api_token: 'a', chatwoot_base_url: 'http://chatwoot:3000', is_active: true)
-      N8nHubConfig.create!(account_id: account.id, config_type: 'setting', name: 'package_limit',
+      AiToolsHubConfig.create!(account_id: account.id, config_type: 'setting', name: 'package_limit',
                            default_value: { 'value' => { 'ai_quota_mode' => 'credit' } })
-      allow(N8n::AiQuota).to receive(:broadcast)
-      N8n::AiQuota.add_credits!(account.id, amount: 10)
+      allow(AiTools::AiQuota).to receive(:broadcast)
+      AiTools::AiQuota.add_credits!(account.id, amount: 10)
       Ai::ActionCharges.update!(account.id, 'gap_suggest' => 2)
     end
 
@@ -83,7 +83,7 @@ RSpec.describe Ai::GapAnalysisJob do
 
       described_class.perform_now(record.id)
 
-      expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(8)
+      expect(AiTools::AiQuota.status(account.id)[:remaining]).to eq(8)
       expect(record.reload.fix_credits_charged).to eq(0)
     end
 
@@ -92,7 +92,7 @@ RSpec.describe Ai::GapAnalysisJob do
 
       described_class.perform_now(record.id)
 
-      expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(8)
+      expect(AiTools::AiQuota.status(account.id)[:remaining]).to eq(8)
       expect(record.reload.fix_credits_charged).to eq(0)
     end
 
@@ -101,7 +101,7 @@ RSpec.describe Ai::GapAnalysisJob do
 
       described_class.perform_now(record.id)
 
-      expect(N8n::AiQuota.status(account.id)[:remaining]).to eq(10)
+      expect(AiTools::AiQuota.status(account.id)[:remaining]).to eq(10)
       expect(record.reload.fix_status).to eq('failed')
     end
 

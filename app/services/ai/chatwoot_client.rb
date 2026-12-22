@@ -3,7 +3,7 @@ require 'uri'
 require 'json'
 
 # Sends replies and status changes to Chatwoot on behalf of the account's AgentBot,
-# using the tenant-route tokens that the old n8n "Chatwoot API - Multi-account" workflow used.
+# using the tenant-route tokens that the old ai_tools "Chatwoot API - Multi-account" workflow used.
 class Ai::ChatwootClient
   def initialize(base_url:, bot_token:, agent_token:)
     @base_url = base_url.to_s.sub(%r{/+\z}, '')

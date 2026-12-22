@@ -9,7 +9,7 @@ class Ai::SpokeDescribeJob < ApplicationJob
   FIELDS = Ai::SpokeDescriber::FIELD_SPECS.keys.freeze
 
   def self.progress(account_id)
-    row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: RUN_NAME)
+    row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: RUN_NAME)
     value = row && (row.value.presence || row.default_value)
     return { 'state' => 'idle' } unless value.is_a?(Hash) && value['value'].is_a?(Hash)
 
@@ -24,7 +24,7 @@ class Ai::SpokeDescribeJob < ApplicationJob
   end
 
   def self.save_progress(account_id, data)
-    row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: RUN_NAME)
+    row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: RUN_NAME)
     row.assign_attributes(value: { 'value' => data }, default_value: { 'value' => data }, is_active: true,
                           description: 'Progress of the last import "Generate with AI" run.')
     row.save!
@@ -39,7 +39,7 @@ class Ai::SpokeDescribeJob < ApplicationJob
   end
 
   def perform(account_id, import_id) # rubocop:disable Metrics/AbcSize
-    spokes = N8nSpokeConfig.where(account_id: account_id, import_id: import_id).active.order(:name).to_a
+    spokes = AiToolsSpokeConfig.where(account_id: account_id, import_id: import_id).active.order(:name).to_a
     state = { 'state' => 'running', 'import_id' => import_id, 'started_at' => Time.current.iso8601,
               'total' => spokes.size, 'done' => 0, 'failed' => 0 }
     self.class.save_progress(account_id, state)
@@ -62,9 +62,9 @@ class Ai::SpokeDescribeJob < ApplicationJob
   end
 
   def describe_one(spoke, account_id, state)
-    parsed = N8n::SpokeTemplate.parse(spoke.api_template)
+    parsed = AiTools::SpokeTemplate.parse(spoke.api_template)
     suggestions = Ai::SpokeDescriber.new(
-      account_id: account_id, placeholders: N8n::SpokeRequest.placeholders(spoke.api_template), fields: FIELDS,
+      account_id: account_id, placeholders: AiTools::SpokeRequest.placeholders(spoke.api_template), fields: FIELDS,
       tool: {
         name: spoke.name, method: parsed[:method], url: parsed[:url], description: spoke.description,
         body: parsed[:body], required: spoke.required_parameters, parameters: spoke.parameters || {},

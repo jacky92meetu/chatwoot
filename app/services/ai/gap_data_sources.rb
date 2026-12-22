@@ -12,7 +12,7 @@ module Ai
     API_HINT = %r{\.json(?:\z|[?#])|/api/|/v\d+/}i
 
     def self.fetch_json(url, account_id:, redirects: 2)
-      return nil unless N8n::SpokeUrlGuard.allowed?(url, account_id: account_id, use_allowlist: false)
+      return nil unless AiTools::SpokeUrlGuard.allowed?(url, account_id: account_id, use_allowlist: false)
 
       uri = URI.parse(url)
       http = Net::HTTP.new(uri.host, uri.port)
@@ -58,14 +58,14 @@ module Ai
     end
 
     def source_urls
-      N8nRagSource.where(account_id: @account_id).filter_map do |row|
+      AiToolsRagSource.where(account_id: @account_id).filter_map do |row|
         config = row.value.presence || row.default_value
         config['url'].to_s if config.is_a?(Hash) && config['source_type'] == 'url'
       end
     end
 
     def ledger_urls
-      sql = ActiveRecord::Base.sanitize_sql_array(['SELECT url FROM n8n_rag_pages WHERE account_id = :a LIMIT 1000', { a: @account_id }])
+      sql = ActiveRecord::Base.sanitize_sql_array(['SELECT url FROM ai_tools_rag_pages WHERE account_id = :a LIMIT 1000', { a: @account_id }])
       ActiveRecord::Base.connection.select_values(sql).map(&:to_s)
     end
 

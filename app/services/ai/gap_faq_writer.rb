@@ -53,7 +53,7 @@ module Ai
     end
 
     def validate_status!
-      return if @manual && @query.status == 'open' && N8nAiUnansweredQuery::FIX_BUSY_STATUSES.exclude?(@query.fix_status)
+      return if @manual && @query.status == 'open' && AiToolsAiUnansweredQuery::FIX_BUSY_STATUSES.exclude?(@query.fix_status)
       return if !@manual && @query.fix_status == 'ready'
 
       raise Error, @manual ? 'This gap cannot be fixed manually right now.' : 'Only suggested fixes that are ready can be approved.'
@@ -66,7 +66,7 @@ module Ai
       analysis = @query.ai_analysis.to_h
       return true if analysis['data_url_is_api'] && analysis['data_url'].to_s.split('?').first == base
 
-      N8nSpokeConfig.where(account_id: @account_id).any? { |spoke| spoke.api_template.to_s.include?(base) }
+      AiToolsSpokeConfig.where(account_id: @account_id).any? { |spoke| spoke.api_template.to_s.include?(base) }
     end
 
     def persist!
@@ -83,7 +83,7 @@ module Ai
 
     # Reuses an existing source for the same URL, otherwise adds a single-page URL source.
     def url_source
-      existing = N8nRagSource.where(account_id: @account_id).find do |row|
+      existing = AiToolsRagSource.where(account_id: @account_id).find do |row|
         config = row.config
         config['source_type'] == 'url' && config['url'].to_s.chomp('/') == @url.chomp('/')
       end
@@ -91,12 +91,12 @@ module Ai
 
       @source_created = true
 
-      N8n::Limits.check!(@account_id, 'rag_sources')
+      AiTools::Limits.check!(@account_id, 'rag_sources')
       config = { 'type' => 'rag_site', 'source_type' => 'url', 'enabled' => true, 'exclude' => [], 'selector' => '',
                  'url' => @url, 'source_key' => @url }
-      N8nRagSource.create!(account_id: @account_id, name: url_source_name, default_value: config,
+      AiToolsRagSource.create!(account_id: @account_id, name: url_source_name, default_value: config,
                            value: config, is_active: true)
-    rescue N8n::Limits::LimitError => e
+    rescue AiTools::Limits::LimitError => e
       raise Error, e.message
     rescue ActiveRecord::RecordInvalid => e
       raise Error, e.record.errors.full_messages.to_sentence
@@ -116,25 +116,25 @@ module Ai
     end
 
     def faq_source
-      source = N8nRagSource.find_by(account_id: @account_id, name: ENTRY_SOURCE_NAME)
+      source = AiToolsRagSource.find_by(account_id: @account_id, name: ENTRY_SOURCE_NAME)
       return source if source
 
-      N8n::Limits.check!(@account_id, 'rag_sources')
+      AiTools::Limits.check!(@account_id, 'rag_sources')
       config = { 'type' => 'rag_site', 'source_type' => 'file', 'enabled' => true, 'exclude' => [], 'selector' => '',
                  'source_key' => "file://#{SecureRandom.uuid}" }
-      N8nRagSource.create!(account_id: @account_id, name: ENTRY_SOURCE_NAME, default_value: config,
+      AiToolsRagSource.create!(account_id: @account_id, name: ENTRY_SOURCE_NAME, default_value: config,
                            value: config, is_active: true)
-    rescue N8n::Limits::LimitError => e
+    rescue AiTools::Limits::LimitError => e
       raise Error, e.message
     end
 
     # Every approval is its own record, so many (auto) fixes never pile up in one shared file.
     def create_entry!
-      normalized = N8nAiUnansweredQuery.normalize(@question).first(500)
-      taken = N8nAiGapFaqEntry.exists?(account_id: @account_id, question_normalized: normalized)
+      normalized = AiToolsAiUnansweredQuery.normalize(@question).first(500)
+      taken = AiToolsAiGapFaqEntry.exists?(account_id: @account_id, question_normalized: normalized)
       raise Error, 'A saved answer for this question already exists.' if taken
 
-      N8nAiGapFaqEntry.create!(account_id: @account_id, query_id: @query.id, conversation_id: @query.conversation_id,
+      AiToolsAiGapFaqEntry.create!(account_id: @account_id, query_id: @query.id, conversation_id: @query.conversation_id,
                                created_by_id: @user&.id, question: @question, answer: @answer, auto_approved: @auto, origin: entry_origin)
     rescue ActiveRecord::RecordInvalid => e
       raise Error, e.record.errors.full_messages.to_sentence

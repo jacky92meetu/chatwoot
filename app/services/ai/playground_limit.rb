@@ -8,14 +8,14 @@ class Ai::PlaygroundLimit
 
   class << self
     def max_per_day(account_id)
-      row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME, is_active: true)
+      row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME, is_active: true)
       value = row && (row.value.presence || row.default_value).to_h['value']
       value.to_s.match?(/\A\d+\z/) ? value.to_i.clamp(0, MAX) : 0
     end
 
     def status(account_id)
       limit = max_per_day(account_id)
-      runs = limit.positive? ? N8nAiPlaygroundRun.where(account_id: account_id).where('created_at >= ?', 1.day.ago) : N8nAiPlaygroundRun.none
+      runs = limit.positive? ? AiToolsAiPlaygroundRun.where(account_id: account_id).where('created_at >= ?', 1.day.ago) : AiToolsAiPlaygroundRun.none
       used = runs.count
       reached = limit.positive? && used >= limit
       freeing = reached ? runs.order(:created_at).offset(used - limit).pick(:created_at) : nil
@@ -40,7 +40,7 @@ class Ai::PlaygroundLimit
         raise InvalidError, "Playground daily limit must be a whole number from 0 to #{MAX}"
       end
 
-      row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
+      row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
       config = { 'name' => NAME, 'type' => 'setting', 'value' => value.to_i }
       row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
       payload(account_id)

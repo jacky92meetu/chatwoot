@@ -4,7 +4,7 @@ class Ai::GapRevertIndexJob < ApplicationJob
 
   def perform(account_id)
     account = Account.find_by(id: account_id)
-    source = N8nRagSource.find_by(account_id: account_id, name: Ai::GapFaqWriter::SOURCE_NAME)
+    source = AiToolsRagSource.find_by(account_id: account_id, name: Ai::GapFaqWriter::SOURCE_NAME)
     return unless account && source && !skip_if_account_suspended(account_id)
 
     Ai::RagIndexer.index_file(account, source, force: true)

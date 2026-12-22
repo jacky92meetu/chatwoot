@@ -4,7 +4,7 @@ RSpec.describe Ai::HubConfig do
   let(:account) { create(:account) }
 
   before do
-    N8nTenantRoute.create!(
+    AiToolsTenantRoute.create!(
       account_id: account.id,
       chatwoot_api_workflow_id: SecureRandom.uuid,
       bot_api_token: 'bot-token',
@@ -15,7 +15,7 @@ RSpec.describe Ai::HubConfig do
   end
 
   def create_ai_bot_setting(attributes = {})
-    N8nHubConfig.create!(
+    AiToolsHubConfig.create!(
       account_id: account.id,
       config_type: 'setting',
       name: 'aiBotEnabled',
@@ -44,13 +44,13 @@ RSpec.describe Ai::HubConfig do
     end
 
     it 'excludes verified imported spokes when their import URL is disabled' do
-      allow(N8n::SpokeUrlGuard).to receive(:allowed?).and_return(true)
-      allow(N8n::SpokeUrlGuard).to receive(:template_error).and_return(nil)
-      import = N8nSpokeImport.create!(
+      allow(AiTools::SpokeUrlGuard).to receive(:allowed?).and_return(true)
+      allow(AiTools::SpokeUrlGuard).to receive(:template_error).and_return(nil)
+      import = AiToolsSpokeImport.create!(
         account: account, name: 'disabled-api', url: 'https://api.test/openapi.json',
         spec_type: 'openapi', is_active: false
       )
-      spoke = N8nSpokeConfig.create!(
+      spoke = AiToolsSpokeConfig.create!(
         account: account, name: 'imported_order', import_id: import.id, source: 'openapi',
         api_template: 'curl -X GET https://api.test/orders'
       )
@@ -62,16 +62,16 @@ RSpec.describe Ai::HubConfig do
 
   describe '.load source lists' do
     it 'separates searchable, re-indexable and preserved sources' do
-      active = N8nRagSource.create!(account: account, name: 'active', is_active: true,
+      active = AiToolsRagSource.create!(account: account, name: 'active', is_active: true,
                                     default_value: { 'source_type' => 'website', 'url' => 'https://example.com/active',
                                                      'enabled' => true, 'reindex_enabled' => true })
-      frozen = N8nRagSource.create!(account: account, name: 'frozen', is_active: true,
+      frozen = AiToolsRagSource.create!(account: account, name: 'frozen', is_active: true,
                                     default_value: { 'source_type' => 'website', 'url' => 'https://example.com/frozen',
                                                      'enabled' => true, 'reindex_enabled' => false })
-      inactive = N8nRagSource.create!(account: account, name: 'inactive', is_active: true,
+      inactive = AiToolsRagSource.create!(account: account, name: 'inactive', is_active: true,
                                       default_value: { 'source_type' => 'website', 'url' => 'https://example.com/inactive',
                                                        'enabled' => false, 'reindex_enabled' => true })
-      file = N8nRagSource.create!(account: account, name: 'file', is_active: true,
+      file = AiToolsRagSource.create!(account: account, name: 'file', is_active: true,
                                   default_value: { 'source_type' => 'file', 'source_key' => 'file://keep' })
       cfg = described_class.load(account.id)
       keys = ->(list) { list.map { |s| s['source_key'] } }
@@ -86,10 +86,10 @@ RSpec.describe Ai::HubConfig do
     end
 
     it 'preserves file page keys from the ledger' do
-      N8nRagSource.create!(account: account, name: 'file', is_active: true,
+      AiToolsRagSource.create!(account: account, name: 'file', is_active: true,
                            default_value: { 'source_type' => 'file', 'source_key' => 'file://keep' })
-      N8nRagRun.connection.execute(
-        'INSERT INTO n8n_rag_pages (account_id, url, site, content_hash, chunk_count) ' \
+      AiToolsRagRun.connection.execute(
+        'INSERT INTO ai_tools_rag_pages (account_id, url, site, content_hash, chunk_count) ' \
         "VALUES (#{account.id}, 'file://keep#page=1', 'file://keep#page=1', 'h', 1)"
       )
 

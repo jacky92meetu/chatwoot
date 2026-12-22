@@ -23,7 +23,7 @@ class Ai::SpokeDescribeFeature
 
     def status(account_id)
       limit = max_per_day(account_id)
-      used = N8nAiLlmUsage.where(account_id: account_id, source: SOURCE).where('created_at >= ?', 1.day.ago).count
+      used = AiToolsAiLlmUsage.where(account_id: account_id, source: SOURCE).where('created_at >= ?', 1.day.ago).count
       { limit: limit, used: used, reached: limit.positive? && used >= limit }
     end
 
@@ -54,12 +54,12 @@ class Ai::SpokeDescribeFeature
     private
 
     def setting(account_id, name)
-      row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: name, is_active: true)
+      row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: name, is_active: true)
       row && (row.value.presence || row.default_value).to_h['value']
     end
 
     def save(account_id, name, value)
-      row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: name)
+      row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: name)
       config = { 'name' => name, 'type' => 'setting', 'value' => value }
       row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
     end

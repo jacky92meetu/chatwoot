@@ -10,10 +10,10 @@ RSpec.describe Ai::GapFaqEntryManager do
       expect { manager.create(question: 'What is RON?', answer: 'RON is our loyalty currency.') }
         .to have_enqueued_job(Ai::GapFaqEntryIndexJob)
 
-      entry = N8nAiGapFaqEntry.find_by(account_id: account.id, question: 'What is RON?')
+      entry = AiToolsAiGapFaqEntry.find_by(account_id: account.id, question: 'What is RON?')
       expect(entry).to have_attributes(answer: 'RON is our loyalty currency.', origin: 'manual', auto_approved: false,
                                        created_by_id: user.id)
-      source = N8nRagSource.find_by(account_id: account.id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
+      source = AiToolsRagSource.find_by(account_id: account.id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
       expect(source.value).to include('source_type' => 'file', 'enabled' => true)
     end
 
@@ -31,7 +31,7 @@ RSpec.describe Ai::GapFaqEntryManager do
 
   describe '#update' do
     it 'updates an entry, syncs the linked gap analysis and queues indexing' do
-      query = N8nAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?',
+      query = AiToolsAiUnansweredQuery.create!(account: account, question: 'What is RON?', question_normalized: 'what is ron?',
                                            reason: 'no_context', fix_status: 'approved',
                                            ai_analysis: { 'approved_entry_id' => nil, 'approved_question' => 'What is RON?',
                                                           'approved_answer' => 'Old' })
@@ -58,18 +58,18 @@ RSpec.describe Ai::GapFaqEntryManager do
   describe '#destroy' do
     it 'removes the entry and its indexed key' do
       entry = manager.create(question: 'Q', answer: 'A')
-      source = N8nRagSource.find_by(account_id: account.id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
+      source = AiToolsRagSource.find_by(account_id: account.id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
       key = Ai::GapFaqWriter.entry_key(source, entry)
       allow(Ai::RagIndexer).to receive(:cleanup_file)
 
       manager.destroy(entry)
 
-      expect(N8nAiGapFaqEntry.exists?(entry.id)).to be(false)
+      expect(AiToolsAiGapFaqEntry.exists?(entry.id)).to be(false)
       expect(Ai::RagIndexer).to have_received(:cleanup_file).with(account.id, key)
     end
 
     it 'reverts the gap fix when the entry is linked to an approved gap' do
-      query = N8nAiUnansweredQuery.create!(account: account, question: 'Q', question_normalized: 'q', reason: 'no_context',
+      query = AiToolsAiUnansweredQuery.create!(account: account, question: 'Q', question_normalized: 'q', reason: 'no_context',
                                            fix_status: 'approved', ai_analysis: {})
       entry = manager.create(question: 'Q', answer: 'A')
       query.update!(ai_analysis: { 'approved_entry_id' => entry.id })

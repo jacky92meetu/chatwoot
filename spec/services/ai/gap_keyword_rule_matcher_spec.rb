@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe Ai::GapKeywordRuleMatcher do
   let(:account) { create(:account) }
   let(:rule) do
-    N8nAiIntentRule.create!(account_id: account.id, name: 'sugar_glider_meal_sets',
+    AiToolsAiIntentRule.create!(account_id: account.id, name: 'sugar_glider_meal_sets',
                             description: 'Use when asking about sugar glider meal sets.',
                             keywords: %w[set meal\ plan], reply: 'Old fixed reply')
   end
@@ -12,7 +12,7 @@ RSpec.describe Ai::GapKeywordRuleMatcher do
       'keywords' => %w[ratio high\ calcium], 'reply' => 'New fixed reply' }
   end
 
-  before { N8nAiIntentRule.where(account_id: account.id).delete_all }
+  before { AiToolsAiIntentRule.where(account_id: account.id).delete_all }
 
   it 'finds a rule with a similar name when LLM similarity is off' do
     rule
@@ -20,7 +20,7 @@ RSpec.describe Ai::GapKeywordRuleMatcher do
   end
 
   it 'does not match an unrelated rule' do
-    N8nAiIntentRule.create!(account_id: account.id, name: 'unrelated_office_contact', description: 'Office phone and email.',
+    AiToolsAiIntentRule.create!(account_id: account.id, name: 'unrelated_office_contact', description: 'Office phone and email.',
                             keywords: %w[phone email])
     expect(described_class.new(account.id).find(draft)).to be_nil
   end
@@ -40,7 +40,7 @@ RSpec.describe Ai::GapKeywordRuleMatcher do
 
     before do
       Ai::GapSettings.update!(account.id, 'llmKeywordRuleSimilarity' => true, 'model' => 'gap/model')
-      allow(Ai::HubConfig).to receive(:load).and_return({ n8n_rag: { 'chatModel' => 'gap/model' } })
+      allow(Ai::HubConfig).to receive(:load).and_return({ ai_tools_rag: { 'chatModel' => 'gap/model' } })
       allow(Ai::LlmClients).to receive(:for).and_return(client)
     end
 
@@ -52,7 +52,7 @@ RSpec.describe Ai::GapKeywordRuleMatcher do
     end
 
     it 'uses the rule id chosen by the LLM when deterministic matching finds nothing' do
-      other = N8nAiIntentRule.create!(account_id: account.id, name: 'random_topic', description: 'Something else.',
+      other = AiToolsAiIntentRule.create!(account_id: account.id, name: 'random_topic', description: 'Something else.',
                                       keywords: %w[random])
       rule
       unrelated_draft = { 'name' => 'delivery_policy', 'description' => 'Shipping and delivery terms.',

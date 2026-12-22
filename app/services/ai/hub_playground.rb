@@ -47,7 +47,7 @@ module Ai
     def record_run(tracker)
       return unless tracker.calls.positive?
 
-      N8nAiPlaygroundRun.create!(account_id: @account.id, cost_usd: tracker.cost, llm_calls: tracker.calls, created_at: Time.current)
+      AiToolsAiPlaygroundRun.create!(account_id: @account.id, cost_usd: tracker.cost, llm_calls: tracker.calls, created_at: Time.current)
     rescue StandardError => e
       Rails.logger.warn("[Ai::Playground] run not recorded: #{e.message}")
     end

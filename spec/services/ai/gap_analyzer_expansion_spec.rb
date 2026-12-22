@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe Ai::GapAnalyzer do
   let(:account) { create(:account) }
   let(:query) do
-    N8nAiUnansweredQuery.create!(account: account, question: 'how to feed baby sugar glider',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'how to feed baby sugar glider',
                                  question_normalized: 'how to feed baby sugar glider', reason: 'no_context')
   end
   let(:analyzer) do

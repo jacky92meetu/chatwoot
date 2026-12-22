@@ -40,7 +40,7 @@ module Ai
     end
 
     def self.previous_llm_fix?(record)
-      N8nAiUnansweredQuery.where(account_id: record.account_id, question_normalized: record.question_normalized)
+      AiToolsAiUnansweredQuery.where(account_id: record.account_id, question_normalized: record.question_normalized)
                           .where.not(id: record.id).where(fix_status: 'approved')
                           .where.not(analysed_at: nil).exists?
     end
@@ -59,7 +59,7 @@ module Ai
 
     # Queues every open gap of the conversation, and refreshes auto suggestions that predate the agents' latest replies.
     def self.conversation_resolved(conversation)
-      N8nAiUnansweredQuery.where(account_id: conversation.account_id, conversation_id: conversation.display_id, status: 'open').find_each do |record|
+      AiToolsAiUnansweredQuery.where(account_id: conversation.account_id, conversation_id: conversation.display_id, status: 'open').find_each do |record|
         refresh(record) || enqueue(record)
       end
     end
@@ -79,7 +79,7 @@ module Ai
     end
 
     def self.duplicate?(record)
-      N8nAiUnansweredQuery.where(account_id: record.account_id, question_normalized: record.question_normalized,
+      AiToolsAiUnansweredQuery.where(account_id: record.account_id, question_normalized: record.question_normalized,
                                  fix_status: ACTIVE_STATUSES).where.not(id: record.id).exists?
     end
   end

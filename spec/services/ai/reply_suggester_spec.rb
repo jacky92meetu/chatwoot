@@ -8,7 +8,7 @@ RSpec.describe Ai::ReplySuggester do
   let(:client) { instance_double(Ai::OpenRouter) }
 
   before do
-    allow(Ai::HubConfig).to receive(:load).and_return({ n8n_rag: { 'chatModel' => 'chat/model' }, sites: [] })
+    allow(Ai::HubConfig).to receive(:load).and_return({ ai_tools_rag: { 'chatModel' => 'chat/model' }, sites: [] })
     allow(Ai::LlmClients).to receive(:for).and_return(client)
     allow(client).to receive(:chat).and_return({ 'choices' => [{ 'message' => { 'content' => 'We open at 9am.' } }] })
   end

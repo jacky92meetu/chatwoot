@@ -8,7 +8,7 @@ class Ai::GapUrlIndexJob < ApplicationJob
   MAX_ATTEMPTS = 15
 
   def perform(query_id, attempt = 0)
-    query = N8nAiUnansweredQuery.find_by(id: query_id)
+    query = AiToolsAiUnansweredQuery.find_by(id: query_id)
     return unless query && query.fix_status == 'approved'
     return if skip_if_account_suspended(query.account_id)
 
@@ -31,12 +31,12 @@ class Ai::GapUrlIndexJob < ApplicationJob
   private
 
   def full_run_active?(account_id)
-    N8nRagRun.where(account_id: account_id, status: %w[running paused]).exists?
+    AiToolsRagRun.where(account_id: account_id, status: %w[running paused]).exists?
   end
 
   def gap_url_source(query)
     id = query.ai_analysis.to_h['approved_source_id']
-    id.present? ? N8nRagSource.find_by(id: id, account_id: query.account_id) : nil
+    id.present? ? AiToolsRagSource.find_by(id: id, account_id: query.account_id) : nil
   end
 
   def record_failure(query, message)

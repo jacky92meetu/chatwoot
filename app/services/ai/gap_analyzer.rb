@@ -109,7 +109,7 @@ module Ai
 
     def call
       @cfg = HubConfig.load(@account_id)
-      @rag = @cfg[:n8n_rag] || {}
+      @rag = @cfg[:ai_tools_rag] || {}
       @model = @settings['model'].presence || @rag['chatModel']
       raise 'No chat model configured for the AI hub' if @model.blank?
 
@@ -134,7 +134,7 @@ module Ai
 
     def diagnose
       top_k = (@rag['topK'] || 4).to_i
-      docs_count = connection.select_value(sanitize('SELECT COUNT(*) FROM n8n_docs WHERE account_id = :a', a: @account_id)).to_i
+      docs_count = connection.select_value(sanitize('SELECT COUNT(*) FROM ai_tools_docs WHERE account_id = :a', a: @account_id)).to_i
       base = { 'top_k' => top_k, 'docs_count' => docs_count, 'terms' => KeywordSearch.terms(@query.question) }
       return base.merge('hint' => 'content_missing', 'vector' => [], 'keyword' => [], 'evidence' => []) if docs_count.zero?
 
@@ -228,7 +228,7 @@ module Ai
     end
 
     def table
-      @rag['table'].presence || 'n8n_docs'
+      @rag['table'].presence || 'ai_tools_docs'
     end
 
     def sites
@@ -264,7 +264,7 @@ module Ai
       sources = @sources.each_with_index.map do |s, i|
         "[#{i + 1}] url=#{s['url']} size=#{s['bytes']} bytes records=#{s['records']} fields=#{s['keys'].join(',')}\nsample=#{s['sample']}"
       end
-      existing = N8nSpokeConfig.where(account_id: @account_id).limit(20).map do |sp|
+      existing = AiToolsSpokeConfig.where(account_id: @account_id).limit(20).map do |sp|
         summary = [sp.description, sp.ai_intent_instruction].compact_blank.join(' | ').squish.first(120)
         "#{sp.name}#{' [DISABLED]' unless sp.is_active}: #{summary}"
       end
@@ -272,7 +272,7 @@ module Ai
     end
 
     def existing_keyword_rules_text
-      rules = N8nAiIntentRule.where(account_id: @account_id).order(:id).limit(MAX_EXISTING_RULES)
+      rules = AiToolsAiIntentRule.where(account_id: @account_id).order(:id).limit(MAX_EXISTING_RULES)
       return "EXISTING_KEYWORD_RULES: (none)\n" if rules.empty?
 
       lines = rules.map do |rule|
@@ -288,7 +288,7 @@ module Ai
 
       base = url.split('?').first
       api = @sources.to_a.any? { |s| s['url'].split('?').first == base } ||
-            N8nSpokeConfig.where(account_id: @account_id).any? { |spoke| spoke.api_template.to_s.include?(base) }
+            AiToolsSpokeConfig.where(account_id: @account_id).any? { |spoke| spoke.api_template.to_s.include?(base) }
       analysis['data_url'] = url
       analysis['data_url_is_api'] = true if api
     end
@@ -296,7 +296,7 @@ module Ai
     # Records disabled spokes the analysis text refers to, so the dialog can tell the admin to enable them.
     def flag_disabled_spokes(analysis)
       text = analysis.values_at('summary', 'root_cause', 'admin_notes').join(' ').downcase
-      names = N8nSpokeConfig.where(account_id: @account_id, is_active: false).pluck(:name).select { |n| text.include?(n.downcase) }
+      names = AiToolsSpokeConfig.where(account_id: @account_id, is_active: false).pluck(:name).select { |n| text.include?(n.downcase) }
       names.any? ? analysis.merge('disabled_spokes' => names) : analysis
     end
 
@@ -362,7 +362,7 @@ module Ai
         'name' => sanitize_rule_name(raw['name'], keywords.first),
         'description' => clip(raw['description'], 500),
         'keywords' => keywords,
-        'reply' => clip(raw['reply'], N8nAiIntentRule::MAX_REPLY_LENGTH)
+        'reply' => clip(raw['reply'], AiToolsAiIntentRule::MAX_REPLY_LENGTH)
       }
       target_id = raw['target_rule_id'].to_i
       draft['target_rule_id'] = target_id if target_id.positive?
@@ -372,7 +372,7 @@ module Ai
     def normalize_rule_keywords(values)
       list = values.is_a?(Array) ? values : values.to_s.split(/[\n,]/)
       list.map { |value| value.to_s.strip.downcase }.compact_blank.uniq
-          .reject { |value| value.length > N8nAiIntentRule::MAX_KEYWORD_LENGTH }
+          .reject { |value| value.length > AiToolsAiIntentRule::MAX_KEYWORD_LENGTH }
           .first(MAX_RULE_KEYWORDS)
     end
 
@@ -392,7 +392,7 @@ module Ai
         derived = derive_rule_keywords(diagnostics)
         draft['keywords'] = (Array(draft['keywords']) + derived).uniq.first(MAX_RULE_KEYWORDS)
       end
-      rule = draft['target_rule_id'] && N8nAiIntentRule.find_by(account_id: @account_id, id: draft['target_rule_id'])
+      rule = draft['target_rule_id'] && AiToolsAiIntentRule.find_by(account_id: @account_id, id: draft['target_rule_id'])
       if rule
         draft['keywords'] = draft['keywords'] - rule.keywords
         draft['target_rule_name'] = rule.name
@@ -507,10 +507,10 @@ module Ai
 
     def candidate_pages(diagnostics, terms = diagnostics['terms'])
       matched = (diagnostics['vector'] + diagnostics['keyword']).map { |row| row['source'] }
-      ledger = connection.select_values(sanitize('SELECT url FROM n8n_rag_pages WHERE account_id = :a LIMIT 1000', a: @account_id))
+      ledger = connection.select_values(sanitize('SELECT url FROM ai_tools_rag_pages WHERE account_id = :a LIMIT 1000', a: @account_id))
       by_url = ledger.sort_by { |url| -terms.count { |term| url.downcase.include?(term) } }
       (matched + by_url).select { |url| url.to_s.match?(%r{\Ahttps?://}i) }.uniq
-                        .select { |url| N8n::SpokeUrlGuard.allowed?(url, account_id: @account_id, use_allowlist: false) }
+                        .select { |url| AiTools::SpokeUrlGuard.allowed?(url, account_id: @account_id, use_allowlist: false) }
                         .first(DEEP_PAGE_LIMIT)
     end
 
@@ -535,12 +535,12 @@ module Ai
       return true if fragment.length < 20
 
       pattern = "%#{KeywordSearch.escape_like(fragment)}%"
-      connection.select_value(sanitize('SELECT 1 FROM n8n_docs WHERE account_id = :a AND "pageContent" ILIKE :f LIMIT 1',
+      connection.select_value(sanitize('SELECT 1 FROM ai_tools_docs WHERE account_id = :a AND "pageContent" ILIKE :f LIMIT 1',
                                        a: @account_id, f: pattern)).present?
     end
 
     def fetch_page(url, redirects = 2)
-      return nil unless N8n::SpokeUrlGuard.allowed?(url, account_id: @account_id, use_allowlist: false)
+      return nil unless AiTools::SpokeUrlGuard.allowed?(url, account_id: @account_id, use_allowlist: false)
 
       uri = URI.parse(url)
       http = Net::HTTP.new(uri.host, uri.port)

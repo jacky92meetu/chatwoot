@@ -7,7 +7,7 @@ RSpec.describe Ai::HubRouter do
 
   let(:router) do
     described_class.new(account_id: 1, conversation_id: 1, inbox_id: 1, question: 'hi').tap do |instance|
-      instance.instance_variable_set(:@cfg, { ai_show_name: 'Melorita', settings: {}, messages: {}, n8n_rag: {}, instructions: {} })
+      instance.instance_variable_set(:@cfg, { ai_show_name: 'Melorita', settings: {}, messages: {}, ai_tools_rag: {}, instructions: {} })
       instance.instance_variable_set(:@chatwoot, chatwoot)
       instance.instance_variable_set(:@intent, 'greeting')
       instance.instance_variable_set(:@route, 'direct')
@@ -24,8 +24,8 @@ RSpec.describe Ai::HubRouter do
   end
 
   before do
-    allow(N8n::AiQuota).to receive(:consume!).and_return({ ok: true, mode: 'cycle', remaining: 10 })
-    allow(N8n::AiQuota).to receive(:exhausted_message).and_return('No AI credits left.')
+    allow(AiTools::AiQuota).to receive(:consume!).and_return({ ok: true, mode: 'cycle', remaining: 10 })
+    allow(AiTools::AiQuota).to receive(:exhausted_message).and_return('No AI credits left.')
   end
 
   describe 'spoke answers and the cache' do
@@ -59,7 +59,7 @@ RSpec.describe Ai::HubRouter do
       router.instance_variable_set(:@cache_key, { hash: 'h' })
       allow(router).to receive(:upsert_cache)
 
-      router.send(:cache_rag_result, { reply: 'x', source: 'n8n-rag' })
+      router.send(:cache_rag_result, { reply: 'x', source: 'ai_tools-rag' })
 
       expect(router).not_to have_received(:upsert_cache)
     end
@@ -73,7 +73,7 @@ RSpec.describe Ai::HubRouter do
       router.instance_variable_set(:@trace, { rag_context_count: 4, rag_lexical_count: 0 })
       allow(router).to receive(:upsert_cache)
 
-      router.send(:cache_rag_result, { reply: 'x', source: 'n8n-rag' })
+      router.send(:cache_rag_result, { reply: 'x', source: 'ai_tools-rag' })
 
       expect(router).not_to have_received(:upsert_cache)
     end
@@ -129,19 +129,19 @@ RSpec.describe Ai::HubRouter do
 
       router.send(:finish, result)
 
-      expect(N8n::AiQuota).to have_received(:consume!).with(1, reference: { type: 'message', id: 99 }, reason: 'usage')
+      expect(AiTools::AiQuota).to have_received(:consume!).with(1, reference: { type: 'message', id: 99 }, reason: 'usage')
     end
 
     it 'does not consume credit for a handoff-only reply' do
       router.send(:finish, result.merge(handoff: true))
 
-      expect(N8n::AiQuota).not_to have_received(:consume!)
+      expect(AiTools::AiQuota).not_to have_received(:consume!)
       expect(chatwoot).to have_received(:toggle_status).with(1, 1, 'open')
       expect(router).not_to have_received(:save_history)
     end
 
     it 'sends the exhausted message instead of the AI answer when the quota cannot be consumed' do
-      allow(N8n::AiQuota).to receive(:consume!).and_return({ ok: false, mode: 'credit', remaining: 0 })
+      allow(AiTools::AiQuota).to receive(:consume!).and_return({ ok: false, mode: 'credit', remaining: 0 })
 
       output = router.send(:finish, result)
 
@@ -168,7 +168,7 @@ RSpec.describe Ai::HubRouter do
                                      context_count: 0, rag_sources: [], handoff_requested: true
                                    })
 
-      router.send(:finish, result.merge(source: 'n8n-rag'))
+      router.send(:finish, result.merge(source: 'ai_tools-rag'))
 
       expect(Ai::UnansweredQueryLogger).to have_received(:log!)
         .with(hash_including(reason: 'model_no_answer', outcome: 'fallback_reply', question: 'hi'))
@@ -195,13 +195,13 @@ RSpec.describe Ai::HubRouter do
 
       expect(Ai::UnansweredQueryLogger).to have_received(:log!)
         .with(hash_including(origin: 'playground', conversation_id: nil, reason: 'no_context', outcome: 'playground'))
-      expect(N8n::AiQuota).not_to have_received(:consume!)
+      expect(AiTools::AiQuota).not_to have_received(:consume!)
       expect(chatwoot).not_to have_received(:send_message)
     end
 
     it 'records a knowledge gap blocked by quota' do
       allow(Ai::UnansweredQueryLogger).to receive(:log!)
-      allow(N8n::AiQuota).to receive(:consume!).and_return({ ok: false, mode: 'credit', remaining: 0 })
+      allow(AiTools::AiQuota).to receive(:consume!).and_return({ ok: false, mode: 'credit', remaining: 0 })
       router.instance_variable_set(:@unanswered, { reason: 'no_docs', attempts: 1 })
 
       router.send(:finish, result)
@@ -307,10 +307,10 @@ RSpec.describe Ai::HubRouter do
       values[0] = first
       vector = "[#{values.join(',')}]"
       metadata = { 'source' => site, 'site' => site }.to_json
-      N8nRagRun.connection.execute(
+      AiToolsRagRun.connection.execute(
         ActiveRecord::Base.sanitize_sql_array(
           [
-            'INSERT INTO n8n_docs (account_id, "pageContent", metadata, embedding) VALUES (?, ?, ?::jsonb, ?::vector)',
+            'INSERT INTO ai_tools_docs (account_id, "pageContent", metadata, embedding) VALUES (?, ?, ?::jsonb, ?::vector)',
             account_id, content, metadata, vector
           ]
         )
@@ -322,7 +322,7 @@ RSpec.describe Ai::HubRouter do
       router.instance_variable_set(:@question, 'What is MWD')
       router.instance_variable_set(:@trace, {})
       router.instance_variable_set(:@cfg, {
-                                     n8n_rag: { 'table' => 'n8n_docs', 'topK' => 4 },
+                                     ai_tools_rag: { 'table' => 'ai_tools_docs', 'topK' => 4 },
                                      settings: { 'knowledge_gap_ai' => { 'hybridSearch' => false } },
                                      sites: [{ 'source_key' => site }],
                                      instructions: {}
@@ -359,7 +359,7 @@ RSpec.describe Ai::HubRouter do
       described_class.new(account_id: 1, conversation_id: 1, inbox_id: 1, question: 'I want a human').tap do |instance|
         instance.instance_variable_set(:@cfg, {
                                          settings: { 'handoffEnabled' => false, 'aiBotEnabled' => false },
-                                         messages: {}, n8n_rag: {}, instructions: {}, spokes: {},
+                                         messages: {}, ai_tools_rag: {}, instructions: {}, spokes: {},
                                          intents: [{ 'name' => 'human_request', 'directMessage' => 'handoff', 'direct' => true }]
                                        })
         instance.instance_variable_set(:@custom_attributes, { 'pending_handoff' => true })
@@ -434,16 +434,16 @@ RSpec.describe Ai::HubRouter do
     it 'injects the customer phone into the built spoke request' do
       router = router_with_phone('+60123456789')
       request = { method: 'GET', url: 'https://api.test/orders', headers: {}, body: nil }
-      result = N8n::SpokeRequest::Result.new(status: 200, data: {}, raw: '{}', bytes: 2, ms: 1)
-      allow(N8n::SpokeRequest).to receive(:build).and_return(request)
-      allow(N8n::SpokeRequest).to receive(:perform).and_return(result)
+      result = AiTools::SpokeRequest::Result.new(status: 200, data: {}, raw: '{}', bytes: 2, ms: 1)
+      allow(AiTools::SpokeRequest).to receive(:build).and_return(request)
+      allow(AiTools::SpokeRequest).to receive(:perform).and_return(result)
       allow(router).to receive(:spoke_url_allowed?).and_return(true)
 
       router.send(:spoke_step3, {
                     spoke: 'order', action: 'call', needed: [], preset_params: {}, llm_body: nil
                   })
 
-      expect(N8n::SpokeRequest).to have_received(:build).with(
+      expect(AiTools::SpokeRequest).to have_received(:build).with(
         anything,
         hash_including('phone_number' => '+60123456789', 'customer_phone' => '+60123456789')
       )
@@ -454,14 +454,14 @@ RSpec.describe Ai::HubRouter do
       spoke_config['order']['required_parameters'] = ['phone_number']
       router = router_with_phone('+60123456789')
       request = { method: 'GET', url: 'https://api.test/orders', headers: {}, body: nil }
-      result = N8n::SpokeRequest::Result.new(status: 200, data: {}, raw: '{}', bytes: 2, ms: 1)
-      allow(N8n::SpokeRequest).to receive(:build).and_return(request)
-      allow(N8n::SpokeRequest).to receive(:perform).and_return(result)
+      result = AiTools::SpokeRequest::Result.new(status: 200, data: {}, raw: '{}', bytes: 2, ms: 1)
+      allow(AiTools::SpokeRequest).to receive(:build).and_return(request)
+      allow(AiTools::SpokeRequest).to receive(:perform).and_return(result)
       allow(router).to receive(:spoke_url_allowed?).and_return(true)
 
       router.send(:spoke_step3, { spoke: 'order', action: 'call', needed: [], preset_params: {}, llm_body: nil })
 
-      expect(N8n::SpokeRequest).to have_received(:build).with(
+      expect(AiTools::SpokeRequest).to have_received(:build).with(
         anything, hash_including('phone_number' => '+60123456789')
       )
     end
@@ -470,14 +470,14 @@ RSpec.describe Ai::HubRouter do
       spoke_config['order']['parameters'] = { 'phone_number' => '{customer_phone}' }
       router = router_with_phone('+60123456789')
       request = { method: 'GET', url: 'https://api.test/orders', headers: {}, body: nil }
-      result = N8n::SpokeRequest::Result.new(status: 200, data: {}, raw: '{}', bytes: 2, ms: 1)
-      allow(N8n::SpokeRequest).to receive(:build).and_return(request)
-      allow(N8n::SpokeRequest).to receive(:perform).and_return(result)
+      result = AiTools::SpokeRequest::Result.new(status: 200, data: {}, raw: '{}', bytes: 2, ms: 1)
+      allow(AiTools::SpokeRequest).to receive(:build).and_return(request)
+      allow(AiTools::SpokeRequest).to receive(:perform).and_return(result)
       allow(router).to receive(:spoke_url_allowed?).and_return(true)
 
       router.send(:spoke_step3, { spoke: 'order', action: 'call', needed: [], preset_params: {}, llm_body: nil })
 
-      expect(N8n::SpokeRequest).to have_received(:build).with(
+      expect(AiTools::SpokeRequest).to have_received(:build).with(
         anything, hash_including('phone_number' => '+60123456789')
       )
     end
@@ -663,14 +663,14 @@ RSpec.describe Ai::HubRouter do
 
     it 'maps a bare value to the field the previous question asked for' do
       allow(router).to receive_messages(spoke_url_allowed?: true)
-      allow(N8n::SpokeRequest).to receive(:perform).and_return(N8n::SpokeRequest::Result.new(status: 200, data: { 'ok' => true }, raw: '{}'))
+      allow(AiTools::SpokeRequest).to receive(:perform).and_return(AiTools::SpokeRequest::Result.new(status: 200, data: { 'ok' => true }, raw: '{}'))
       router.instance_variable_set(:@history, [{ 'role' => 'assistant', 'content' => 'What price should I set?' }])
       router.instance_variable_set(:@question, '222')
 
       _, result = step3('{"params":{"item_id":"5"},"ask_optional":false}')
 
       expect(result[:pending_op]).to eq('clear')
-      expect(N8n::SpokeRequest).to have_received(:perform) do |request, **|
+      expect(AiTools::SpokeRequest).to have_received(:perform) do |request, **|
         expect(JSON.parse(request[:body])).to eq('price' => 222)
       end
     end
@@ -678,46 +678,46 @@ RSpec.describe Ai::HubRouter do
 
     it 'does not ask again once an optional value is given and keeps it in the call' do
       allow(router).to receive_messages(spoke_url_allowed?: true)
-      allow(N8n::SpokeRequest).to receive(:perform).and_return(N8n::SpokeRequest::Result.new(status: 200, data: { 'ok' => true }, raw: '{}'))
+      allow(AiTools::SpokeRequest).to receive(:perform).and_return(AiTools::SpokeRequest::Result.new(status: 200, data: { 'ok' => true }, raw: '{}'))
 
       _, result = step3('{"params":{"item_id":"5","price":"9.5","junk":"x"},"ask_optional":true,"ask":"More?"}')
 
       expect(result[:pending_op]).to eq('clear')
-      expect(N8n::SpokeRequest).to have_received(:perform) { |request, **| expect(JSON.parse(request[:body])).to eq('price' => 9.5) }
+      expect(AiTools::SpokeRequest).to have_received(:perform) { |request, **| expect(JSON.parse(request[:body])).to eq('price' => 9.5) }
     end
 
     it 'keeps explicit optional values when the model returns only the required parameter' do
       allow(router).to receive_messages(spoke_url_allowed?: true)
-      allow(N8n::SpokeRequest).to receive(:perform).and_return(N8n::SpokeRequest::Result.new(status: 200, data: { 'ok' => true }, raw: '{}'))
+      allow(AiTools::SpokeRequest).to receive(:perform).and_return(AiTools::SpokeRequest::Result.new(status: 200, data: { 'ok' => true }, raw: '{}'))
       router.instance_variable_set(:@question, 'price=12, note="updated"')
 
       _, result = step3('{"params":{"item_id":"5"},"ask_optional":false}')
 
       expect(result[:pending_op]).to eq('clear')
-      expect(N8n::SpokeRequest).to have_received(:perform) do |request, **|
+      expect(AiTools::SpokeRequest).to have_received(:perform) do |request, **|
         expect(JSON.parse(request[:body])).to eq('price' => 12, 'note' => 'updated')
       end
     end
 
     it 'does not call the API when no optional update value was provided' do
       allow(router).to receive_messages(spoke_url_allowed?: true)
-      allow(N8n::SpokeRequest).to receive(:perform)
+      allow(AiTools::SpokeRequest).to receive(:perform)
 
       _, result = step3('{"params":{"item_id":"5"},"ask_optional":false}')
 
       expect(result).to include(pending_op: 'set', reply: 'Which field would you like to change: price, note?')
-      expect(N8n::SpokeRequest).not_to have_received(:perform)
+      expect(AiTools::SpokeRequest).not_to have_received(:perform)
     end
 
     it 'does not reuse optional values from an earlier update turn' do
       allow(router).to receive_messages(spoke_url_allowed?: true)
-      allow(N8n::SpokeRequest).to receive(:perform)
+      allow(AiTools::SpokeRequest).to receive(:perform)
       router.instance_variable_set(:@history, [{ 'role' => 'user', 'content' => 'update item 5, price=3' }])
 
       _, result = step3('{"params":{"item_id":"5"},"ask_optional":false}')
 
       expect(result).to include(pending_op: 'set', reply: 'Which field would you like to change: price, note?')
-      expect(N8n::SpokeRequest).not_to have_received(:perform)
+      expect(AiTools::SpokeRequest).not_to have_received(:perform)
     end
 
 
@@ -731,7 +731,7 @@ RSpec.describe Ai::HubRouter do
         '{"params":{"item_id":"5"},"ask_optional":false}',
         'Do you want to update item 5 with price 3? Reply yes or no.'
       )
-      allow(N8n::SpokeRequest).to receive(:perform)
+      allow(AiTools::SpokeRequest).to receive(:perform)
 
       s2 = router.send(:spoke_step2, { pending: '', spoke: 'update', need_match: false, slash: false, args: nil })
       result = router.send(:spoke_step3, s2)
@@ -740,7 +740,7 @@ RSpec.describe Ai::HubRouter do
       expect(result[:reply]).not_to include('PATCH')
       expect(result[:reply]).not_to include('patch__')
       expect(memory).to have_received(:store_pending_action)
-      expect(N8n::SpokeRequest).not_to have_received(:perform)
+      expect(AiTools::SpokeRequest).not_to have_received(:perform)
     end
 
     it 'does not stage a pending action when confirmation wording cannot be generated' do
@@ -750,14 +750,14 @@ RSpec.describe Ai::HubRouter do
       router.instance_variable_set(:@question, 'update item price=3')
       allow(router).to receive_messages(spoke_url_allowed?: true)
       allow(router).to receive(:ask_spoke_llm).and_return('{"params":{"item_id":"5"},"ask_optional":false}')
-      allow(N8n::SpokeRequest).to receive(:perform)
+      allow(AiTools::SpokeRequest).to receive(:perform)
 
       s2 = router.send(:spoke_step2, { pending: '', spoke: 'update', need_match: false, slash: false, args: nil })
       result = router.send(:spoke_step3, s2)
 
       expect(result[:reply]).to eq('Sorry, this service is not available.')
       expect(memory).not_to have_received(:store_pending_action)
-      expect(N8n::SpokeRequest).not_to have_received(:perform)
+      expect(AiTools::SpokeRequest).not_to have_received(:perform)
     end
 
     it 'uses the LLM wording for the confirmation question' do
@@ -766,7 +766,7 @@ RSpec.describe Ai::HubRouter do
       router.instance_variable_set(:@spoke_memory, memory)
       router.instance_variable_set(:@question, 'update item price=3')
       allow(router).to receive_messages(spoke_url_allowed?: true)
-      allow(N8n::SpokeRequest).to receive(:perform)
+      allow(AiTools::SpokeRequest).to receive(:perform)
       replies = ['{"params":{"item_id":"5"},"ask_optional":false}',
                  'Do you want to update item 5 with price 3? Reply yes or no.']
       prompts = []
@@ -782,7 +782,7 @@ RSpec.describe Ai::HubRouter do
       prompt = prompts.last[:messages].last[:content]
       expect(prompt).to include('Pending action', 'Record: 5', 'Changed fields:')
       expect(prompt).not_to include('patch__')
-      expect(N8n::SpokeRequest).not_to have_received(:perform)
+      expect(AiTools::SpokeRequest).not_to have_received(:perform)
     end
 
     it 'parses a JSON confirmation question from the LLM' do
@@ -814,14 +814,14 @@ RSpec.describe Ai::HubRouter do
       router.instance_variable_set(:@dry_run, true)
       router.instance_variable_set(:@question, 'yes')
       allow(router).to receive_messages(spoke_url_allowed?: true)
-      allow(N8n::SpokeRequest).to receive(:perform).and_return(N8n::SpokeRequest::Result.new(status: 200, data: { 'id' => '5' }, raw: '{}'))
+      allow(AiTools::SpokeRequest).to receive(:perform).and_return(AiTools::SpokeRequest::Result.new(status: 200, data: { 'id' => '5' }, raw: '{}'))
 
       action = { 'spoke' => 'update', 'method' => 'PATCH', 'params' => { 'item_id' => '5', 'price' => 3 } }
       result = router.send(:handle_pending_action, action)
 
       expect(result[:reply]).to be_present
       expect(memory).to have_received(:clear_pending_action)
-      expect(N8n::SpokeRequest).to have_received(:perform)
+      expect(AiTools::SpokeRequest).to have_received(:perform)
     end
 
 

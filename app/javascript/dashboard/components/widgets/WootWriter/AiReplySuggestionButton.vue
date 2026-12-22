@@ -8,7 +8,7 @@ import aiReplySuggestionAPI from 'dashboard/api/aiReplySuggestion';
 import {
   AI_USAGE_CHANGED,
   notifyAiUsageChanged,
-} from 'dashboard/routes/dashboard/settings/n8nSettings/usageEvents';
+} from 'dashboard/routes/dashboard/settings/aiToolsSettings/usageEvents';
 import NextButton from 'dashboard/components-next/button/Button.vue';
 
 const props = defineProps({

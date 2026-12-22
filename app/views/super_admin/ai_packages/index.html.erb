@@ -51,7 +51,7 @@
     <div>
       <%= label_tag :alert, 'Alert', class: 'block text-xs uppercase text-slate-500' %>
       <%= select_tag :alert,
-                     options_for_select([['All', '']] + N8n::PackageMonitor::ALERT_LABELS.map { |code, label| [label, code.to_s] }, @filters[:alert]),
+                     options_for_select([['All', '']] + AiTools::PackageMonitor::ALERT_LABELS.map { |code, label| [label, code.to_s] }, @filters[:alert]),
                      class: 'mt-1 rounded border border-slate-300 px-2 py-1' %>
     </div>
     <%= submit_tag 'Filter', class: 'button' %>
@@ -141,7 +141,7 @@
               <% if row.alert_codes.any? %>
                 <% row.alert_codes.each do |code| %>
                   <span class="inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-xs text-amber-900">
-                    <%= N8n::PackageMonitor::ALERT_LABELS[code] || code %>
+                    <%= AiTools::PackageMonitor::ALERT_LABELS[code] || code %>
                   </span>
                 <% end %>
               <% else %>
@@ -152,7 +152,7 @@
               <% if row.last_renewal %>
                 <%= row.last_renewal.renewed_at.strftime('%Y-%m-%d %H:%M') %>
                 <div class="text-xs text-slate-500">
-                  <% if row.last_renewal.mode == N8n::AiQuota::MODE_CREDIT %>
+                  <% if row.last_renewal.mode == AiTools::AiQuota::MODE_CREDIT %>
                     <%= row.last_renewal.reason == 'reset_to_manual_target' ? "Set to #{row.last_renewal.top_up_amount} credits" : "+#{row.last_renewal.top_up_amount} credits" %>
                   <% else %>
                     Usage reset

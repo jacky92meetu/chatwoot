@@ -8,17 +8,17 @@ RSpec.describe V2::Reports::AiUsageBuilder do
     { since: since_time.to_i.to_s, until: until_time.to_i.to_s, group_by: 'day', timezone_offset: '0' }
   end
   let!(:source) do
-    N8nRagSource.create!(
+    AiToolsRagSource.create!(
       account: account,
       name: 'main_site',
       default_value: { 'type' => 'rag_site', 'url' => 'https://example.com', 'enabled' => true },
       is_active: true
     )
   end
-  let!(:run) { N8nRagRun.create!(account: account, status: 'success', started_at: Time.current, finished_at: Time.current) }
+  let!(:run) { AiToolsRagRun.create!(account: account, status: 'success', started_at: Time.current, finished_at: Time.current) }
 
   before do
-    N8nTenantRoute.create!(
+    AiToolsTenantRoute.create!(
       account_id: account.id,
       chatwoot_api_workflow_id: SecureRandom.uuid,
       bot_api_token: 'bot-token',
@@ -26,7 +26,7 @@ RSpec.describe V2::Reports::AiUsageBuilder do
       chatwoot_base_url: 'http://chatwoot:3000',
       is_active: true
     )
-    N8nHubConfig.create!(
+    AiToolsHubConfig.create!(
       account_id: account.id,
       config_type: 'setting',
       name: 'package_limit',
@@ -39,14 +39,14 @@ RSpec.describe V2::Reports::AiUsageBuilder do
   end
 
   it 'includes RAG cycle usage in the summary, series, and periods' do
-    period_start = Time.zone.parse(N8n::AiQuota.status(account.id)[:period_start])
-    period = N8nAiUsagePeriod.find_or_initialize_by(account_id: account.id, period_start: period_start)
+    period_start = Time.zone.parse(AiTools::AiQuota.status(account.id)[:period_start])
+    period = AiToolsAiUsagePeriod.find_or_initialize_by(account_id: account.id, period_start: period_start)
     period.update!(period_end: period_start + 1.month, used: 2)
-    N8nRagEmbeddingBucket.create!(
+    AiToolsRagEmbeddingBucket.create!(
       account_id: account.id, bucket_key: "cycle:#{period_start.iso8601}",
       period_start: period_start, tokens_used: 100_000, credits_charged: 1
     )
-    N8nRagReindexUsage.create!(
+    AiToolsRagReindexUsage.create!(
       account_id: account.id,
       hub_config: source,
       source_key: 'https://example.com',

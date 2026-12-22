@@ -1,5 +1,5 @@
 # Handles the AI reply for hub-enabled accounts directly (no external webhook),
-# replacing the old n8n Hub Router webhook that AgentBotListener used to call.
+# replacing the old AITOOLS Hub Router webhook that AgentBotListener used to call.
 class AiReplyListener < BaseListener
   def message_created(event)
     message = extract_message_and_account(event)[0]
@@ -43,10 +43,10 @@ class AiReplyListener < BaseListener
     return unless ai_reply_allowed?(inbox, chat_id, message, conversation)
 
     account_id = message.account_id
-    return unless N8nTenantRoute.exists?(account_id: account_id, is_active: true)
+    return unless AiToolsTenantRoute.exists?(account_id: account_id, is_active: true)
     return if self_chat && !guard.claim!
 
-    if N8n::AiQuota.available?(account_id)
+    if AiTools::AiQuota.available?(account_id)
       customer_phone = Ai::CustomerPhone.for(message: message, conversation: conversation)
       Ai::HubReplyJob.perform_later(account_id, conversation.display_id, conversation.inbox_id,
                                     message.content, conversation.custom_attributes, message.id, customer_phone)
@@ -104,7 +104,7 @@ class AiReplyListener < BaseListener
 
   def send_quota_handoff(account_id, conversation, question, source_message_id = nil, quote_reply: false)
     cfg = Ai::HubConfig.load(account_id)
-    reply = Ai::HubConfig.reply_with_show_name(N8n::AiQuota.exhausted_message(account_id, question), cfg)
+    reply = Ai::HubConfig.reply_with_show_name(AiTools::AiQuota.exhausted_message(account_id, question), cfg)
     client = Ai::ChatwootClient.new(base_url: cfg[:tenant][:chatwoot_base_url],
                                     bot_token: cfg[:tenant][:bot_api_token],
                                     agent_token: cfg[:tenant][:agent_api_token])

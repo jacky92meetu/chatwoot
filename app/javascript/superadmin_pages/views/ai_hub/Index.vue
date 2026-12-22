@@ -1,39 +1,39 @@
 <script setup>
 import { onBeforeUnmount } from 'vue';
-import N8nSettingsIndex from 'dashboard/routes/dashboard/settings/n8nSettings/Index.vue';
+import AiToolsSettingsIndex from 'dashboard/routes/dashboard/settings/aiToolsSettings/Index.vue';
 import SnackbarContainer from 'dashboard/components/SnackbarContainer.vue';
 import {
-  n8nHubConfigsAPI,
+  aiToolsHubConfigsAPI,
   aiQuotaAPI,
   aiCreditsAPI,
-  n8nAiCacheAPI,
-  n8nAiHandoffAPI,
-  n8nGapFeatureAPI,
-  n8nActionChargesAPI,
-  n8nAiUsageAPI,
-  n8nReindexCooldownAPI,
-  n8nSpokeLimitsAPI,
-  n8nSpokeRoutingAPI,
-  n8nHumanTakeoverAPI,
-  n8nModelProvidersAPI,
-  n8nRagImageSettingsAPI,
-  n8nRagUploadSettingsAPI,
-  n8nRagMediaSettingsAPI,
-  n8nReindexScheduleAPI,
-  n8nSpokeDescribeAPI,
-  n8nReplySuggestionAPI,
-  n8nPlaygroundLimitAPI,
-  n8nAssistantSettingsAPI,
-  n8nMessageSettingsAPI,
-  n8nBehaviorSettingsAPI,
-  n8nBuiltinIntentSettingsAPI,
-  n8nOpenRouterSettingsAPI,
-  n8nSpokeAllowedHostsSettingsAPI,
-  n8nPackageLimitSettingsAPI,
-  n8nPiiSettingsAPI,
-  n8nRateLimitSettingsAPI,
-  n8nDebugSettingsAPI,
-} from 'dashboard/api/n8nSettings';
+  aiToolsAiCacheAPI,
+  aiToolsAiHandoffAPI,
+  aiToolsGapFeatureAPI,
+  aiToolsActionChargesAPI,
+  aiToolsAiUsageAPI,
+  aiToolsReindexCooldownAPI,
+  aiToolsSpokeLimitsAPI,
+  aiToolsSpokeRoutingAPI,
+  aiToolsHumanTakeoverAPI,
+  aiToolsModelProvidersAPI,
+  aiToolsRagImageSettingsAPI,
+  aiToolsRagUploadSettingsAPI,
+  aiToolsRagMediaSettingsAPI,
+  aiToolsReindexScheduleAPI,
+  aiToolsSpokeDescribeAPI,
+  aiToolsReplySuggestionAPI,
+  aiToolsPlaygroundLimitAPI,
+  aiToolsAssistantSettingsAPI,
+  aiToolsMessageSettingsAPI,
+  aiToolsBehaviorSettingsAPI,
+  aiToolsBuiltinIntentSettingsAPI,
+  aiToolsOpenRouterSettingsAPI,
+  aiToolsSpokeAllowedHostsSettingsAPI,
+  aiToolsPackageLimitSettingsAPI,
+  aiToolsPiiSettingsAPI,
+  aiToolsRateLimitSettingsAPI,
+  aiToolsDebugSettingsAPI,
+} from 'dashboard/api/aiToolsSettings';
 
 const props = defineProps({
   componentData: {
@@ -42,76 +42,76 @@ const props = defineProps({
   },
 });
 
-n8nHubConfigsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsHubConfigsAPI.setSuperAdminAccount(props.componentData.accountId);
 aiQuotaAPI.setSuperAdminAccount(props.componentData.accountId);
 aiCreditsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nAiCacheAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nAiHandoffAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nGapFeatureAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nActionChargesAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nAiUsageAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nReindexCooldownAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nSpokeLimitsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nSpokeRoutingAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nHumanTakeoverAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nModelProvidersAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nRagImageSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nRagUploadSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nRagMediaSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nReindexScheduleAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nSpokeDescribeAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nReplySuggestionAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nPlaygroundLimitAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nAssistantSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nMessageSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nBehaviorSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nBuiltinIntentSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nOpenRouterSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nSpokeAllowedHostsSettingsAPI.setSuperAdminAccount(
+aiToolsAiCacheAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsAiHandoffAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsGapFeatureAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsActionChargesAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsAiUsageAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsReindexCooldownAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsSpokeLimitsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsSpokeRoutingAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsHumanTakeoverAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsModelProvidersAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsRagImageSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsRagUploadSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsRagMediaSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsReindexScheduleAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsSpokeDescribeAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsReplySuggestionAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsPlaygroundLimitAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsAssistantSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsMessageSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsBehaviorSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsBuiltinIntentSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsOpenRouterSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsSpokeAllowedHostsSettingsAPI.setSuperAdminAccount(
   props.componentData.accountId
 );
-n8nPackageLimitSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nPiiSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nRateLimitSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-n8nDebugSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsPackageLimitSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsPiiSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsRateLimitSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsDebugSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 
 onBeforeUnmount(() => {
-  n8nHubConfigsAPI.setSuperAdminAccount(null);
+  aiToolsHubConfigsAPI.setSuperAdminAccount(null);
   aiQuotaAPI.setSuperAdminAccount(null);
   aiCreditsAPI.setSuperAdminAccount(null);
-  n8nAiCacheAPI.setSuperAdminAccount(null);
-  n8nAiHandoffAPI.setSuperAdminAccount(null);
-  n8nGapFeatureAPI.setSuperAdminAccount(null);
-  n8nActionChargesAPI.setSuperAdminAccount(null);
-  n8nAiUsageAPI.setSuperAdminAccount(null);
-  n8nReindexCooldownAPI.setSuperAdminAccount(null);
-  n8nSpokeLimitsAPI.setSuperAdminAccount(null);
-  n8nSpokeRoutingAPI.setSuperAdminAccount(null);
-  n8nHumanTakeoverAPI.setSuperAdminAccount(null);
-  n8nModelProvidersAPI.setSuperAdminAccount(null);
-  n8nRagImageSettingsAPI.setSuperAdminAccount(null);
-  n8nRagUploadSettingsAPI.setSuperAdminAccount(null);
-  n8nRagMediaSettingsAPI.setSuperAdminAccount(null);
-  n8nReindexScheduleAPI.setSuperAdminAccount(null);
-  n8nSpokeDescribeAPI.setSuperAdminAccount(null);
-  n8nReplySuggestionAPI.setSuperAdminAccount(null);
-  n8nPlaygroundLimitAPI.setSuperAdminAccount(null);
-  n8nAssistantSettingsAPI.setSuperAdminAccount(null);
-  n8nMessageSettingsAPI.setSuperAdminAccount(null);
-  n8nBehaviorSettingsAPI.setSuperAdminAccount(null);
-  n8nBuiltinIntentSettingsAPI.setSuperAdminAccount(null);
-  n8nOpenRouterSettingsAPI.setSuperAdminAccount(null);
-  n8nSpokeAllowedHostsSettingsAPI.setSuperAdminAccount(null);
-  n8nPackageLimitSettingsAPI.setSuperAdminAccount(null);
-  n8nPiiSettingsAPI.setSuperAdminAccount(null);
-  n8nRateLimitSettingsAPI.setSuperAdminAccount(null);
-  n8nDebugSettingsAPI.setSuperAdminAccount(null);
+  aiToolsAiCacheAPI.setSuperAdminAccount(null);
+  aiToolsAiHandoffAPI.setSuperAdminAccount(null);
+  aiToolsGapFeatureAPI.setSuperAdminAccount(null);
+  aiToolsActionChargesAPI.setSuperAdminAccount(null);
+  aiToolsAiUsageAPI.setSuperAdminAccount(null);
+  aiToolsReindexCooldownAPI.setSuperAdminAccount(null);
+  aiToolsSpokeLimitsAPI.setSuperAdminAccount(null);
+  aiToolsSpokeRoutingAPI.setSuperAdminAccount(null);
+  aiToolsHumanTakeoverAPI.setSuperAdminAccount(null);
+  aiToolsModelProvidersAPI.setSuperAdminAccount(null);
+  aiToolsRagImageSettingsAPI.setSuperAdminAccount(null);
+  aiToolsRagUploadSettingsAPI.setSuperAdminAccount(null);
+  aiToolsRagMediaSettingsAPI.setSuperAdminAccount(null);
+  aiToolsReindexScheduleAPI.setSuperAdminAccount(null);
+  aiToolsSpokeDescribeAPI.setSuperAdminAccount(null);
+  aiToolsReplySuggestionAPI.setSuperAdminAccount(null);
+  aiToolsPlaygroundLimitAPI.setSuperAdminAccount(null);
+  aiToolsAssistantSettingsAPI.setSuperAdminAccount(null);
+  aiToolsMessageSettingsAPI.setSuperAdminAccount(null);
+  aiToolsBehaviorSettingsAPI.setSuperAdminAccount(null);
+  aiToolsBuiltinIntentSettingsAPI.setSuperAdminAccount(null);
+  aiToolsOpenRouterSettingsAPI.setSuperAdminAccount(null);
+  aiToolsSpokeAllowedHostsSettingsAPI.setSuperAdminAccount(null);
+  aiToolsPackageLimitSettingsAPI.setSuperAdminAccount(null);
+  aiToolsPiiSettingsAPI.setSuperAdminAccount(null);
+  aiToolsRateLimitSettingsAPI.setSuperAdminAccount(null);
+  aiToolsDebugSettingsAPI.setSuperAdminAccount(null);
 });
 </script>
 
 <template>
   <div class="w-full">
-    <N8nSettingsIndex resource="hubConfigs" />
+    <AiToolsSettingsIndex resource="hubConfigs" />
     <SnackbarContainer />
   </div>
 </template>

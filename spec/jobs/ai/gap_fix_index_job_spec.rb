@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe Ai::GapFixIndexJob do
   let(:account) { create(:account) }
   let(:record) do
-    N8nAiUnansweredQuery.create!(account: account, question: 'What it eat', question_normalized: 'what it eat', reason: 'no_context',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'What it eat', question_normalized: 'what it eat', reason: 'no_context',
                                  fix_status: 'approved')
   end
 
@@ -23,7 +23,7 @@ RSpec.describe Ai::GapFixIndexJob do
 
   it 'replays the full pipeline when full verification is on' do
     Ai::GapSettings.update!(account.id, 'fullVerify' => true)
-    router = instance_double(Ai::HubRouter, call: { reply: 'Grass', source: 'n8n-rag', handoff: false }, unanswered: nil)
+    router = instance_double(Ai::HubRouter, call: { reply: 'Grass', source: 'ai_tools-rag', handoff: false }, unanswered: nil)
     allow(Ai::HubRouter).to receive(:new).with(hash_including(skip_intent: true)).and_return(router)
 
     described_class.perform_now(record.id)

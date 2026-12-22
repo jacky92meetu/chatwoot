@@ -46,7 +46,7 @@ class Ai::GapFeature
         gap_auto_approve_enabled: read(account_id, AUTO_APPROVE, false),
         approve_charge_credits: Ai::GapSettings.for(account_id)['approveChargeCredits'],
         settings: Ai::GapSettings.for(account_id).slice(*ADMIN_SETTING_KEYS),
-        daily_analysis: N8nAiUnansweredQuery.daily_analysis_limit(account_id) }
+        daily_analysis: AiToolsAiUnansweredQuery.daily_analysis_limit(account_id) }
     end
 
     def update!(account_id, fix_enabled: nil, auto_fix_enabled: nil, auto_approve_enabled: nil, approve_charge_credits: nil, settings: nil)
@@ -69,13 +69,13 @@ class Ai::GapFeature
 
     def save(account_id, name, enabled)
       flag = ActiveModel::Type::Boolean.new.cast(enabled) == true
-      row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: name)
+      row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: name)
       config = { 'name' => name, 'type' => 'setting', 'value' => flag }
       row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
     end
 
     def read(account_id, name, default = true)
-      row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: name, is_active: true)
+      row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: name, is_active: true)
       return default unless row
 
       value = (row.value.presence || row.default_value).to_h.fetch('value', default)

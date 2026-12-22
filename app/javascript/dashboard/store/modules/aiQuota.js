@@ -1,4 +1,4 @@
-import { aiQuotaAPI } from 'dashboard/api/n8nSettings';
+import { aiQuotaAPI } from 'dashboard/api/aiToolsSettings';
 
 export const SET_AI_QUOTA = 'SET_AI_QUOTA';
 export const SET_AI_QUOTA_LOADING = 'SET_AI_QUOTA_LOADING';

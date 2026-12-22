@@ -14,7 +14,7 @@ class Ai::GapFaqEntryManager
     entry = nil
     ActiveRecord::Base.transaction do
       ensure_source!
-      entry = N8nAiGapFaqEntry.create!(
+      entry = AiToolsAiGapFaqEntry.create!(
         account_id: @account_id, question: attrs[:question], answer: attrs[:answer],
         origin: 'manual', auto_approved: false, created_by_id: @user&.id
       )
@@ -66,32 +66,32 @@ class Ai::GapFaqEntryManager
     raise Error, "The answer must be #{Ai::GapFaqWriter::ANSWER_MAX} characters or fewer." if text_answer.length > Ai::GapFaqWriter::ANSWER_MAX
 
     { question: text_question, answer: text_answer,
-      question_normalized: N8nAiUnansweredQuery.normalize(text_question).first(500) }
+      question_normalized: AiToolsAiUnansweredQuery.normalize(text_question).first(500) }
   end
 
   def ensure_unique!(normalized, except: nil)
-    scope = N8nAiGapFaqEntry.where(account_id: @account_id, question_normalized: normalized)
+    scope = AiToolsAiGapFaqEntry.where(account_id: @account_id, question_normalized: normalized)
     scope = scope.where.not(id: except.id) if except
     raise Error, 'A saved answer for this question already exists.' if scope.exists?
   end
 
   def ensure_source!
-    existing = N8nRagSource.find_by(account_id: @account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
+    existing = AiToolsRagSource.find_by(account_id: @account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
     return existing if existing
 
-    N8n::Limits.check!(@account_id, 'rag_sources')
+    AiTools::Limits.check!(@account_id, 'rag_sources')
     config = { 'type' => 'rag_site', 'source_type' => 'file', 'enabled' => true, 'exclude' => [], 'selector' => '',
                'source_key' => "file://#{SecureRandom.uuid}" }
-    N8nRagSource.create!(account_id: @account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME, default_value: config,
+    AiToolsRagSource.create!(account_id: @account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME, default_value: config,
                          value: config, is_active: true)
-  rescue N8n::Limits::LimitError => e
+  rescue AiTools::Limits::LimitError => e
     raise Error, e.message
   end
 
   def linked_query(entry)
     return unless entry.query_id
 
-    query = N8nAiUnansweredQuery.find_by(id: entry.query_id, account_id: @account_id)
+    query = AiToolsAiUnansweredQuery.find_by(id: entry.query_id, account_id: @account_id)
     return unless query && query.ai_analysis.to_h['approved_entry_id'].to_i == entry.id
 
     query
@@ -107,7 +107,7 @@ class Ai::GapFaqEntryManager
   end
 
   def entry_key(entry)
-    source = N8nRagSource.find_by(account_id: @account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
+    source = AiToolsRagSource.find_by(account_id: @account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
     Ai::GapFaqWriter.entry_key(source, entry) if source
   end
 

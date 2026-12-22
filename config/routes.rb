@@ -332,22 +332,22 @@ Rails.application.routes.draw do
             end
           end
           resources :labels, only: [:index, :show, :create, :update, :destroy]
-          resources :n8n_hub_configs, only: [:index, :show, :create, :update, :destroy] do
+          resources :ai_tools_hub_configs, only: [:index, :show, :create, :update, :destroy] do
             collection { post :bulk }
           end
-          resources :n8n_hub_global_vars, only: [:index, :show, :create, :update, :destroy] do
+          resources :ai_tools_hub_global_vars, only: [:index, :show, :create, :update, :destroy] do
             collection { post :bulk }
           end
-          resources :n8n_rag_sources, only: [:index, :create, :update, :destroy] do
+          resources :ai_tools_rag_sources, only: [:index, :create, :update, :destroy] do
             collection do
               post :bulk
               get :upload_limits
             end
           end
-          resources :n8n_ai_gap_faq_entries, only: [:index, :create, :update, :destroy]
-          resources :n8n_rag_runs, only: [:index, :create]
-          resources :n8n_rag_uploads, only: [:index, :show]
-          resources :n8n_spoke_configs, only: [:index, :show, :create, :update, :destroy] do
+          resources :ai_tools_ai_gap_faq_entries, only: [:index, :create, :update, :destroy]
+          resources :ai_tools_rag_runs, only: [:index, :create]
+          resources :ai_tools_rag_uploads, only: [:index, :show]
+          resources :ai_tools_spoke_configs, only: [:index, :show, :create, :update, :destroy] do
             collection do
               post :bulk
               post :test
@@ -357,21 +357,21 @@ Rails.application.routes.draw do
             end
             member { post :verify }
           end
-          resources :n8n_spoke_imports, only: [:index, :create, :update, :destroy] do
+          resources :ai_tools_spoke_imports, only: [:index, :create, :update, :destroy] do
             collection { post :bulk }
             collection { post :preview }
             collection { get :describe_progress }
             member { post :sync }
           end
-          resource :n8n_ai_playground, only: [:create], controller: 'n8n_ai_playground'
-          resource :n8n_ai_reply_suggestion, only: [:show, :update], controller: 'n8n_ai_reply_suggestion'
-          resource :n8n_ai_privacy, only: [:show, :update], controller: 'n8n_ai_privacy'
-          resource :n8n_ai_assistant, only: [:show, :update], controller: 'n8n_ai_assistant'
-          resource :n8n_ai_handoff, path: 'ai_handoff', only: [:show, :update], controller: 'n8n_ai_handoff'
-          resources :n8n_ai_intent_rules, only: [:index, :show, :create, :update, :destroy] do
+          resource :ai_tools_ai_playground, only: [:create], controller: 'ai_tools_ai_playground'
+          resource :ai_tools_ai_reply_suggestion, only: [:show, :update], controller: 'ai_tools_ai_reply_suggestion'
+          resource :ai_tools_ai_privacy, only: [:show, :update], controller: 'ai_tools_ai_privacy'
+          resource :ai_tools_ai_assistant, only: [:show, :update], controller: 'ai_tools_ai_assistant'
+          resource :ai_tools_ai_handoff, path: 'ai_handoff', only: [:show, :update], controller: 'ai_tools_ai_handoff'
+          resources :ai_tools_ai_intent_rules, only: [:index, :show, :create, :update, :destroy] do
             collection { post :bulk }
           end
-          resources :n8n_ai_unanswered_queries, only: [:index, :update, :destroy] do
+          resources :ai_tools_ai_unanswered_queries, only: [:index, :update, :destroy] do
             collection do
               post :bulk
               get :settings
@@ -391,8 +391,8 @@ Rails.application.routes.draw do
               post :reject
             end
           end
-          get :n8n_limits, to: 'n8n_limits#show'
-          get :ai_usage, to: 'n8n_limits#ai_usage'
+          get :ai_tools_limits, to: 'ai_tools_limits#show'
+          get :ai_usage, to: 'ai_tools_limits#ai_usage'
           get :ai_quota, to: 'ai_quota#show'
           post :ai_credits, to: 'ai_credits#create'
           post :ai_credits_set, to: 'ai_credits#set'
@@ -817,7 +817,7 @@ Rails.application.routes.draw do
       resources :accounts, only: [:index, :new, :create, :show, :edit, :update, :destroy] do
         post :seed, on: :member
         post :reset_cache, on: :member
-        post :provision_n8n, on: :member
+        post :provision_ai_tools, on: :member
         post :provision_whatsapp, on: :member
         get :whatsapp_connection, on: :member
         post :reconnect_whatsapp_connection, on: :member

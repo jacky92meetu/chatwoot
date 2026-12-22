@@ -72,7 +72,7 @@ class V2::Reports::AiUsageBuilder
   end
 
   def reply_credits_used
-    if current_status[:mode] == N8n::AiQuota::MODE_CREDIT
+    if current_status[:mode] == AiTools::AiQuota::MODE_CREDIT
       series.sum { |row| row[:reply_credits_used].to_i }
     elsif current_cycle_covered?
       [current_status[:used].to_i - rag_reindex_credits_used - gap_fix_credits_used - action_credits_used, 0].max
@@ -83,7 +83,7 @@ class V2::Reports::AiUsageBuilder
   end
 
   def range_credits_used
-    if current_status[:mode] == N8n::AiQuota::MODE_CREDIT
+    if current_status[:mode] == AiTools::AiQuota::MODE_CREDIT
       series.sum { |row| row[:credits_used].to_i }
     else
       reply_credits_used + rag_reindex_credits_used + gap_fix_credits_used + action_credits_used
@@ -115,34 +115,34 @@ class V2::Reports::AiUsageBuilder
   end
 
   def action_counts
-    @action_counts ||= N8nAiActionCharge.where(account_id: account.id, created_at: since_time...until_time)
+    @action_counts ||= AiToolsAiActionCharge.where(account_id: account.id, created_at: since_time...until_time)
                                        .group(:action).count.transform_keys(&:to_s)
   end
 
   def gap_analysis_count
     connection.select_value(sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time)).to_i
-      SELECT count(*) FROM n8n_ai_unanswered_queries
+      SELECT count(*) FROM ai_tools_ai_unanswered_queries
       WHERE account_id = :account_id AND analysed_at >= :since AND analysed_at < :until
     SQL
   end
 
   def gap_approve_count
     connection.select_value(sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time)).to_i
-      SELECT count(*) FROM n8n_ai_unanswered_queries
+      SELECT count(*) FROM ai_tools_ai_unanswered_queries
       WHERE account_id = :account_id AND fix_approved_at >= :since AND fix_approved_at < :until
     SQL
   end
 
   def playground_runs
-    N8nAiPlaygroundRun.where(account_id: account.id, created_at: since_time...until_time).count
+    AiToolsAiPlaygroundRun.where(account_id: account.id, created_at: since_time...until_time).count
   end
 
   def reply_suggestion_runs
-    N8nAiLlmUsage.where(account_id: account.id, source: 'reply_suggestion', kind: 'chat', created_at: since_time...until_time).count
+    AiToolsAiLlmUsage.where(account_id: account.id, source: 'reply_suggestion', kind: 'chat', created_at: since_time...until_time).count
   end
 
   def spoke_runs
-    N8nAiLlmUsage.where(account_id: account.id, source: 'spoke_describe', created_at: since_time...until_time).count
+    AiToolsAiLlmUsage.where(account_id: account.id, source: 'spoke_describe', created_at: since_time...until_time).count
   end
 
   def series
@@ -156,8 +156,8 @@ class V2::Reports::AiUsageBuilder
           credits_used: credit_rows.dig(bucket, :used).to_i,
           credits_granted: credit_rows.dig(bucket, :granted).to_i,
           credits_expired: credit_rows.dig(bucket, :expired).to_i,
-          reply_credits_used: current_status[:mode] == N8n::AiQuota::MODE_CREDIT ? credit_rows.dig(bucket, :reply_used).to_i : reply_rows.fetch(bucket, 0),
-          rag_reindex_credits_used: current_status[:mode] == N8n::AiQuota::MODE_CREDIT ? credit_rows.dig(bucket, :rag_used).to_i : rag_credit_rows.fetch(bucket, 0),
+          reply_credits_used: current_status[:mode] == AiTools::AiQuota::MODE_CREDIT ? credit_rows.dig(bucket, :reply_used).to_i : reply_rows.fetch(bucket, 0),
+          rag_reindex_credits_used: current_status[:mode] == AiTools::AiQuota::MODE_CREDIT ? credit_rows.dig(bucket, :rag_used).to_i : rag_credit_rows.fetch(bucket, 0),
           gap_fix_credits_used: gap_rows.fetch(bucket, 0),
           gap_approve_credits_used: actions['gap_approve'].to_i,
           action_credits_used: actions.except('gap_approve').values.sum(&:to_i),
@@ -180,7 +180,7 @@ class V2::Reports::AiUsageBuilder
         sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time, offset_minutes: timezone_offset_minutes)
           SELECT to_char(date_trunc('#{group_by}', created_at + make_interval(mins => :offset_minutes)), 'YYYY-MM-DD') AS bucket,
                  count(*) AS count
-          FROM n8n_chat_history
+          FROM ai_tools_chat_history
           WHERE account_id = :account_id
             AND role = 'assistant'
             AND created_at >= :since
@@ -203,7 +203,7 @@ class V2::Reports::AiUsageBuilder
                COALESCE(SUM(CASE WHEN reason = 'rag_reindex' THEN -delta ELSE 0 END), 0) AS rag_used,
                COALESCE(SUM(CASE WHEN reason = 'grant' THEN delta ELSE 0 END), 0) AS granted,
                COALESCE(SUM(CASE WHEN reason = 'expiry' THEN -delta ELSE 0 END), 0) AS expired
-        FROM n8n_ai_credit_transactions
+        FROM ai_tools_ai_credit_transactions
         WHERE account_id = :account_id
           AND created_at >= :since
           AND created_at < :until
@@ -230,7 +230,7 @@ class V2::Reports::AiUsageBuilder
         sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time, offset_minutes: timezone_offset_minutes)
           SELECT to_char(date_trunc('#{group_by}', analysed_at + make_interval(mins => :offset_minutes)), 'YYYY-MM-DD') AS bucket,
                  COALESCE(SUM(fix_credits_charged), 0) AS credits
-          FROM n8n_ai_unanswered_queries
+          FROM ai_tools_ai_unanswered_queries
           WHERE account_id = :account_id
             AND fix_credits_charged > 0
             AND analysed_at >= :since
@@ -250,7 +250,7 @@ class V2::Reports::AiUsageBuilder
       sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time, offset_minutes: timezone_offset_minutes)
         SELECT to_char(date_trunc('#{group_by}', created_at + make_interval(mins => :offset_minutes)), 'YYYY-MM-DD') AS bucket,
                action, COALESCE(SUM(credits), 0) AS credits
-        FROM n8n_ai_action_charges
+        FROM ai_tools_ai_action_charges
         WHERE account_id = :account_id
           AND created_at >= :since
           AND created_at < :until
@@ -263,12 +263,12 @@ class V2::Reports::AiUsageBuilder
   end
 
   def periods
-    rag_by_period = N8nRagReindexUsage.where(account_id: account.id)
+    rag_by_period = AiToolsRagReindexUsage.where(account_id: account.id)
                                       .where('created_at >= ? AND created_at < ?', since_time, until_time)
                                       .group(:period_start)
                                       .sum(:input_tokens)
 
-    N8nAiUsagePeriod.where(account_id: account.id)
+    AiToolsAiUsagePeriod.where(account_id: account.id)
                     .where('period_end > ? AND period_start < ?', since_time, until_time)
                     .order(period_start: :desc)
                     .limit(24)
@@ -288,7 +288,7 @@ class V2::Reports::AiUsageBuilder
   end
 
   def transactions
-    N8nAiCreditTransaction.where(account_id: account.id)
+    AiToolsAiCreditTransaction.where(account_id: account.id)
                           .where(created_at: since_time...until_time)
                           .order(created_at: :desc)
                           .limit(100)
@@ -314,7 +314,7 @@ class V2::Reports::AiUsageBuilder
         sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time, offset_minutes: timezone_offset_minutes)
           SELECT to_char(date_trunc('#{group_by}', created_at + make_interval(mins => :offset_minutes)), 'YYYY-MM-DD') AS bucket,
                  COALESCE(SUM(input_tokens), 0) AS tokens
-          FROM n8n_rag_reindex_usages
+          FROM ai_tools_rag_reindex_usages
           WHERE account_id = :account_id
             AND created_at >= :since
             AND created_at < :until
@@ -333,7 +333,7 @@ class V2::Reports::AiUsageBuilder
         sanitize(<<~SQL.squish, account_id: account.id, since: since_time, until: until_time, offset_minutes: timezone_offset_minutes)
           SELECT to_char(date_trunc('#{group_by}', created_at + make_interval(mins => :offset_minutes)), 'YYYY-MM-DD') AS bucket,
                  COALESCE(SUM(credits_charged), 0) AS credits
-          FROM n8n_rag_reindex_usages
+          FROM ai_tools_rag_reindex_usages
           WHERE account_id = :account_id
             AND created_at >= :since
             AND created_at < :until
@@ -345,14 +345,14 @@ class V2::Reports::AiUsageBuilder
   end
 
   def rag_status
-    @rag_status ||= N8n::RagReindexQuota.status(account.id)
+    @rag_status ||= AiTools::RagReindexQuota.status(account.id)
   rescue StandardError => e
     Rails.logger.warn("[V2::Reports::AiUsageBuilder] RAG quota status failed: #{e.class}: #{e.message}")
     { enabled: false, mode: current_status[:mode], used: 0, limit: nil, remaining: nil, unlimited: true }
   end
 
   def current_status
-    @current_status ||= N8n::AiQuota.status(account.id)
+    @current_status ||= AiTools::AiQuota.status(account.id)
   rescue StandardError => e
     Rails.logger.warn("[V2::Reports::AiUsageBuilder] quota status failed: #{e.class}: #{e.message}")
     { enabled: false, mode: 'cycle', remaining: 0, used: 0, limit: nil }
@@ -387,6 +387,6 @@ class V2::Reports::AiUsageBuilder
   end
 
   def sanitize(sql, binds)
-    N8nRagRun.sanitize_sql_array([sql, binds])
+    AiToolsRagRun.sanitize_sql_array([sql, binds])
   end
 end

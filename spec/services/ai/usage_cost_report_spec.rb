@@ -8,7 +8,7 @@ RSpec.describe Ai::UsageCostReport do
   let(:month) { Time.zone.local(2026, 5, 10) }
 
   def usage(acct, role, cost, at: month, **extra)
-    N8nAiLlmUsage.create!({ account_id: acct.id, role: role, cost_usd: cost, input_tokens: 100, output_tokens: 20, created_at: at }.merge(extra))
+    AiToolsAiLlmUsage.create!({ account_id: acct.id, role: role, cost_usd: cost, input_tokens: 100, output_tokens: 20, created_at: at }.merge(extra))
   end
 
   before do
@@ -28,7 +28,7 @@ RSpec.describe Ai::UsageCostReport do
   end
 
   it 'includes RAG and gap analysis cost from their own tables and totals every account' do
-    N8nAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
+    AiToolsAiUnansweredQuery.create!(account: account, question: 'q', question_normalized: 'q', reason: 'no_docs',
                                  analysis_cost_usd: 0.25, analysed_at: month)
     row = report.rows.find { |r| r.account_id == account.id }
 
@@ -40,9 +40,9 @@ RSpec.describe Ai::UsageCostReport do
   it 'separates gap test cost from reply cost and reports action credits' do
     usage(account, 'chat', 0.005, source: 'gap_faq_test')
     usage(account, 'chat', 0.007, source: 'spoke_describe')
-    N8nAiActionCharge.create!(account_id: account.id, action: 'playground', credits: 3, mode: 'cycle', created_at: month)
-    N8nAiActionCharge.create!(account_id: account.id, action: 'spoke_describe', credits: 2, mode: 'cycle', created_at: month)
-    N8nAiActionCharge.create!(account_id: account.id, action: 'gap_faq_test', credits: 1, mode: 'cycle', created_at: month)
+    AiToolsAiActionCharge.create!(account_id: account.id, action: 'playground', credits: 3, mode: 'cycle', created_at: month)
+    AiToolsAiActionCharge.create!(account_id: account.id, action: 'spoke_describe', credits: 2, mode: 'cycle', created_at: month)
+    AiToolsAiActionCharge.create!(account_id: account.id, action: 'gap_faq_test', credits: 1, mode: 'cycle', created_at: month)
 
     row = report.rows.find { |r| r.account_id == account.id }
 

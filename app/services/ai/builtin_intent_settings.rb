@@ -1,5 +1,5 @@
 # Built-in router intents stored as legacy `intent` hub config rows (greeting,
-# handoff, simple_chat). User-defined keyword rules live in N8nAiIntentRule.
+# handoff, simple_chat). User-defined keyword rules live in AiToolsAiIntentRule.
 module Ai
   class BuiltinIntentSettings
     ORDER = %w[greeting handoff simple_chat].freeze
@@ -8,13 +8,13 @@ module Ai
 
     class << self
       def payload(account_id)
-        rows = N8nHubConfig.where(account_id: account_id, config_type: 'intent').order(:name).to_a
+        rows = AiToolsHubConfig.where(account_id: account_id, config_type: 'intent').order(:name).to_a
         intents = rows.map { |row| serialize(row) }.sort_by { |entry| [ORDER.index(entry[:name]) || 99, entry[:name]] }
         { intents: intents }
       end
 
       def update!(account_id, intents)
-        rows = N8nHubConfig.where(account_id: account_id, config_type: 'intent').index_by(&:name)
+        rows = AiToolsHubConfig.where(account_id: account_id, config_type: 'intent').index_by(&:name)
         updated = 0
         HubSettingStore.entries(intents).each do |entry|
           attrs = entry.stringify_keys

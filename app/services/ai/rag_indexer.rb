@@ -4,8 +4,8 @@ require 'json'
 require 'digest'
 require 'nokogiri'
 
-# Ports the n8n "RAG re-index" workflow: crawls the account's sites, extracts + chunks
-# text, embeds it, then atomically swaps the live n8n_docs index for the account.
+# Ports the ai_tools "RAG re-index" workflow: crawls the account's sites, extracts + chunks
+# text, embeds it, then atomically swaps the live ai_tools_docs index for the account.
 module Ai
   class RagIndexer
     TIMEOUT_MS = 20
@@ -27,7 +27,7 @@ module Ai
       @run = run
       @account_id = account.id
       @cfg = HubConfig.load(@account_id)
-      @rag = @cfg[:n8n_rag]
+      @rag = @cfg[:ai_tools_rag]
       retrieval = Ai::RagRetrievalSettings.resolve(@rag.to_h)
       @chunk_size = retrieval['chunkSize']
       @chunk_overlap = retrieval['chunkOverlap']
@@ -54,20 +54,20 @@ module Ai
 
       connection = ActiveRecord::Base.connection
       binds = { a: account_id, key: source_key, prefix: "#{source_key}#page=%" }
-      connection.execute(N8nRagRun.sanitize_sql_array(
-        ["DELETE FROM n8n_docs WHERE account_id = :a AND (metadata->>'site' = :key OR metadata->>'site' LIKE :prefix OR metadata->>'source' = :key)", binds]
+      connection.execute(AiToolsRagRun.sanitize_sql_array(
+        ["DELETE FROM ai_tools_docs WHERE account_id = :a AND (metadata->>'site' = :key OR metadata->>'site' LIKE :prefix OR metadata->>'source' = :key)", binds]
       ))
-      connection.execute(N8nRagRun.sanitize_sql_array(
-        ['DELETE FROM n8n_rag_pages WHERE account_id = :a AND (url = :key OR url LIKE :prefix)', binds]
+      connection.execute(AiToolsRagRun.sanitize_sql_array(
+        ['DELETE FROM ai_tools_rag_pages WHERE account_id = :a AND (url = :key OR url LIKE :prefix)', binds]
       ))
-      connection.execute(N8nRagRun.sanitize_sql_array(
-        ['DELETE FROM n8n_qa_cache WHERE account_id = :a', binds]
+      connection.execute(AiToolsRagRun.sanitize_sql_array(
+        ['DELETE FROM ai_tools_qa_cache WHERE account_id = :a', binds]
       ))
       Rails.logger.info("[Ai::RagFileIndexer] account=#{account_id} cleaned key=#{source_key}")
       true
     end
 
-    # Replaces only one file source's rows in n8n_docs. Website/URL sources are
+    # Replaces only one file source's rows in ai_tools_docs. Website/URL sources are
     # refreshed by the normal re-index; uploads are the manual refresh for files.
     def index_file(hub_config, force: false, on_progress: nil)
       config = hub_config.value.presence || hub_config.default_value
@@ -112,19 +112,19 @@ module Ai
 
       connection.transaction do
         connection.execute(sanitize(
-          "DELETE FROM n8n_docs WHERE account_id = :a AND (metadata->>'site' = :site OR metadata->>'site' LIKE :prefix)",
+          "DELETE FROM ai_tools_docs WHERE account_id = :a AND (metadata->>'site' = :site OR metadata->>'site' LIKE :prefix)",
           a: @account_id, site: key, prefix: "#{key}#page=%"
         ))
         connection.execute(sanitize(
-          'DELETE FROM n8n_rag_pages WHERE account_id = :a AND (url = :site OR url LIKE :prefix)',
+          'DELETE FROM ai_tools_rag_pages WHERE account_id = :a AND (url = :site OR url LIKE :prefix)',
           a: @account_id, site: key, prefix: "#{key}#page=%"
         ))
-        vectors.each { |doc, vector| insert_row(doc, vector, 'n8n_docs') }
+        vectors.each { |doc, vector| insert_row(doc, vector, 'ai_tools_docs') }
         update_ledger(records, [])
       end
       if tokens.positive?
-        usage = N8n::RagReindexQuota.file_usage_for(@account_id, hub_config, key)
-        N8n::RagReindexQuota.record_tokens!(account_id: @account_id, tokens: tokens, usage: usage)
+        usage = AiTools::RagReindexQuota.file_usage_for(@account_id, hub_config, key)
+        AiTools::RagReindexQuota.record_tokens!(account_id: @account_id, tokens: tokens, usage: usage)
       end
       clear_qa_cache
 
@@ -138,8 +138,8 @@ module Ai
       docs = record[:chunks].map { |piece| { page_content: piece, metadata: { 'source' => key, 'site' => key } } }
       vectors, = embed_vectors(docs)
       connection.transaction do
-        connection.execute(sanitize("DELETE FROM n8n_docs WHERE account_id = :a AND metadata->>'site' = :site", a: @account_id, site: key))
-        vectors.each { |doc, vector| insert_row(doc, vector, 'n8n_docs') }
+        connection.execute(sanitize("DELETE FROM ai_tools_docs WHERE account_id = :a AND metadata->>'site' = :site", a: @account_id, site: key))
+        vectors.each { |doc, vector| insert_row(doc, vector, 'ai_tools_docs') }
         update_ledger([record], [])
       end
       clear_qa_cache
@@ -174,14 +174,14 @@ module Ai
 
       connection.transaction do
         connection.execute(sanitize(
-          "DELETE FROM n8n_docs WHERE account_id = :a AND metadata->>'site' = :site", a: @account_id, site: key
+          "DELETE FROM ai_tools_docs WHERE account_id = :a AND metadata->>'site' = :site", a: @account_id, site: key
         ))
-        vectors.each { |doc, vector| insert_row(doc, vector, 'n8n_docs') }
+        vectors.each { |doc, vector| insert_row(doc, vector, 'ai_tools_docs') }
         update_ledger([rec], [])
       end
       if tokens.positive?
-        usage = N8n::RagReindexQuota.file_usage_for(@account_id, hub_config, key, source_type: 'url')
-        N8n::RagReindexQuota.record_tokens!(account_id: @account_id, tokens: tokens, usage: usage)
+        usage = AiTools::RagReindexQuota.file_usage_for(@account_id, hub_config, key, source_type: 'url')
+        AiTools::RagReindexQuota.record_tokens!(account_id: @account_id, tokens: tokens, usage: usage)
       end
       clear_qa_cache
 
@@ -216,7 +216,7 @@ module Ai
       pages = pages.select { |page| hub_config_id_for(page[:site]) }
       records = build_page_records(pages)
       raise 'No page content extracted - aborting so the live index is kept' if records.empty?
-      N8n::Limits.check_rag_pages!(@account_id, records.length)
+      AiTools::Limits.check_rag_pages!(@account_id, records.length)
 
       ledger = load_ledger
       existing = existing_chunk_counts
@@ -247,7 +247,7 @@ module Ai
         return
       end
 
-      N8n::RagReindexQuota.ensure_usage_rows!(@account_id, @run, crawlable_sources)
+      AiTools::RagReindexQuota.ensure_usage_rows!(@account_id, @run, crawlable_sources)
       prepare_staging
       process_pages
     end
@@ -266,7 +266,7 @@ module Ai
 
       @crawl_summary = Array(@run.crawl_summary).map { |row| row.respond_to?(:symbolize_keys) ? row.symbolize_keys : row }
       @removed_urls = Array(@run.removed_urls)
-      N8n::RagReindexQuota.ensure_usage_rows!(@account_id, @run, crawlable_sources)
+      AiTools::RagReindexQuota.ensure_usage_rows!(@account_id, @run, crawlable_sources)
       process_pages
     end
 
@@ -309,7 +309,7 @@ module Ai
       return false unless settle_pending_credits!(task)
 
       while start < chunks.length
-        unless N8n::RagReindexQuota.available?(@account_id)
+        unless AiTools::RagReindexQuota.available?(@account_id)
           pause_run!(task)
           return false
         end
@@ -345,7 +345,7 @@ module Ai
         end
         task.update!(chunks_embedded: start + batch.length,
                      input_tokens: task.input_tokens.to_i + tokens)
-        result = N8n::RagReindexQuota.record_tokens!(
+        result = AiTools::RagReindexQuota.record_tokens!(
           account_id: @account_id, tokens: tokens, usage: usage, embedding_calls: 1,
           provider_cost_usd: response.dig('usage', 'cost')
         )
@@ -365,7 +365,7 @@ module Ai
     end
 
     def settle_pending_credits!(task)
-      result = N8n::RagReindexQuota.settle!(@account_id)
+      result = AiTools::RagReindexQuota.settle!(@account_id)
       if result[:ok]
         @run.update!(embedding_credits_charged: @run.embedding_credits_charged.to_i + result[:charged].to_i) if result[:charged].to_i.positive?
         return true
@@ -407,7 +407,7 @@ module Ai
     end
 
     def usage_for(task)
-      N8nRagReindexUsage.find_by!(account_id: @account_id, hub_config_id: task.hub_config_id, run_id: @run.id)
+      AiToolsRagReindexUsage.find_by!(account_id: @account_id, hub_config_id: task.hub_config_id, run_id: @run.id)
     end
 
     def embedding_tokens(response, batch)
@@ -434,7 +434,7 @@ module Ai
     end
 
     def sanitize(sql, binds = {})
-      binds.empty? ? sql : N8nRagRun.sanitize_sql_array([sql, binds])
+      binds.empty? ? sql : AiToolsRagRun.sanitize_sql_array([sql, binds])
     end
 
     # Throttled progress write for the live RAG panel. Progress must never take
@@ -456,7 +456,7 @@ module Ai
           binds[key] = value
         end
       end
-      sql = "UPDATE n8n_rag_index_runs SET #{assignments.join(', ')} WHERE id = :id AND account_id = :account_id"
+      sql = "UPDATE ai_tools_rag_index_runs SET #{assignments.join(', ')} WHERE id = :id AND account_id = :account_id"
       connection.execute(sanitize(sql, binds))
     rescue StandardError => e
       Rails.logger.warn("[Ai::RagIndexer] progress update failed: #{e.message}")
@@ -474,7 +474,7 @@ module Ai
 
     def source_type(source)
       type = source['source_type'].to_s
-      N8nRagSource::SOURCE_TYPES.include?(type) ? type : 'website'
+      AiToolsRagSource::SOURCE_TYPES.include?(type) ? type : 'website'
     end
 
     def source_key(source)
@@ -482,7 +482,7 @@ module Ai
     end
 
     def crawlable_sources
-      live_ids = N8nRagSource.where(account_id: @account_id).pluck(:id)
+      live_ids = AiToolsRagSource.where(account_id: @account_id).pluck(:id)
       enabled_sites.filter_map do |source|
         next unless source['id'].present? && live_ids.include?(source['id'])
 
@@ -493,12 +493,12 @@ module Ai
     # ---- Staging ------------------------------------------------------------
 
     def staging_table
-      "n8n_rag_reindex_staging_account_#{@account_id}"
+      "ai_tools_rag_reindex_staging_account_#{@account_id}"
     end
 
     def prepare_staging
       connection.execute("DROP TABLE IF EXISTS #{staging_table}")
-      connection.execute("CREATE TABLE #{staging_table} (LIKE n8n_docs INCLUDING ALL)")
+      connection.execute("CREATE TABLE #{staging_table} (LIKE ai_tools_docs INCLUDING ALL)")
       connection.execute("ALTER TABLE #{staging_table} ALTER COLUMN account_id SET DEFAULT #{@account_id}")
       connection.execute("ALTER TABLE #{staging_table} ADD CONSTRAINT #{staging_table}_account_check CHECK (account_id = #{@account_id})")
     end
@@ -509,13 +509,13 @@ module Ai
         if preserved_keys.any?
           quoted = preserved_keys.map { |key| connection.quote(key) }.join(', ')
           connection.execute(
-            "DELETE FROM n8n_docs WHERE account_id = #{@account_id} " \
+            "DELETE FROM ai_tools_docs WHERE account_id = #{@account_id} " \
             "AND COALESCE(metadata->>'site', '') NOT IN (#{quoted})"
           )
         else
-          connection.execute("DELETE FROM n8n_docs WHERE account_id = #{@account_id}")
+          connection.execute("DELETE FROM ai_tools_docs WHERE account_id = #{@account_id}")
         end
-        connection.execute("INSERT INTO n8n_docs SELECT * FROM #{staging_table} WHERE account_id = #{@account_id}")
+        connection.execute("INSERT INTO ai_tools_docs SELECT * FROM #{staging_table} WHERE account_id = #{@account_id}")
         connection.execute("DROP TABLE #{staging_table}")
       end
     end
@@ -524,7 +524,7 @@ module Ai
     # frozen while this run is crawling is not deleted by the website/URL index swap.
     def current_preserved_source_keys
       crawled_sites = Array(@crawl_summary).map { |row| (row[:site] || row['site']).to_s }.compact_blank
-      keys = N8nRagSource.where(account_id: @account_id).filter_map do |row|
+      keys = AiToolsRagSource.where(account_id: @account_id).filter_map do |row|
         config = row.value.presence || row.default_value
         type = config['source_type'].presence || 'website'
         next unless !row.is_active || type == 'file' || config['enabled'] == false || config['reindex_enabled'] == false
@@ -538,7 +538,7 @@ module Ai
     # only store the base key (`file://uuid`). Expand base keys to their page keys so
     # website swaps and removed-page cleanup never delete a local file's index.
     def expand_preserved_keys(keys)
-      live_file_keys = N8nRagSource.where(account_id: @account_id).filter_map do |row|
+      live_file_keys = AiToolsRagSource.where(account_id: @account_id).filter_map do |row|
         config = row.value.presence || row.default_value
         next unless config['source_type'] == 'file'
 
@@ -546,7 +546,7 @@ module Ai
       end
       keys = (Array(keys).compact.map(&:to_s) + live_file_keys).uniq
       page_keys = connection.select_values(
-        sanitize("SELECT url FROM n8n_rag_pages WHERE account_id = :a AND url LIKE 'file://%#page=%'", a: @account_id)
+        sanitize("SELECT url FROM ai_tools_rag_pages WHERE account_id = :a AND url LIKE 'file://%#page=%'", a: @account_id)
       )
       (keys + page_keys.select { |url| keys.any? { |key| url.start_with?("#{key}#page=") } }).uniq
     end
@@ -556,7 +556,7 @@ module Ai
     end
 
     def clear_qa_cache
-      connection.execute("DELETE FROM n8n_qa_cache WHERE account_id = #{@account_id}")
+      connection.execute("DELETE FROM ai_tools_qa_cache WHERE account_id = #{@account_id}")
     end
 
     # ---- Crawl --------------------------------------------------------------
@@ -1020,14 +1020,14 @@ module Ai
     end
 
     def load_ledger
-      sql = 'SELECT url, content_hash, chunk_count FROM n8n_rag_pages WHERE account_id = :a'
+      sql = 'SELECT url, content_hash, chunk_count FROM ai_tools_rag_pages WHERE account_id = :a'
       connection.select_all(sanitize(sql, a: @account_id)).to_h do |row|
         [row['url'], { hash: row['content_hash'], chunks: row['chunk_count'].to_i }]
       end
     end
 
     def existing_chunk_counts
-      sql = "SELECT metadata->>'source' AS url, count(*) AS n FROM n8n_docs WHERE account_id = :a GROUP BY 1"
+      sql = "SELECT metadata->>'source' AS url, count(*) AS n FROM ai_tools_docs WHERE account_id = :a GROUP BY 1"
       connection.select_all(sanitize(sql, a: @account_id)).to_h { |row| [row['url'], row['n'].to_i] }
     end
 
@@ -1056,7 +1056,7 @@ module Ai
 
     def copy_chunks(url)
       sql = "INSERT INTO #{staging_table} (account_id, \"pageContent\", metadata, embedding) " \
-            "SELECT account_id, \"pageContent\", metadata, embedding FROM n8n_docs " \
+            "SELECT account_id, \"pageContent\", metadata, embedding FROM ai_tools_docs " \
             "WHERE account_id = :a AND metadata->>'source' = :url"
       result = connection.execute(sanitize(sql, a: @account_id, url: url))
       result.respond_to?(:cmd_tuples) ? result.cmd_tuples : 0
@@ -1064,7 +1064,7 @@ module Ai
 
     def update_ledger(records, removed_urls)
       sql = <<~SQL.squish
-        INSERT INTO n8n_rag_pages (account_id, url, site, content_hash, chunk_count, updated_at)
+        INSERT INTO ai_tools_rag_pages (account_id, url, site, content_hash, chunk_count, updated_at)
         VALUES (:a, :url, :site, :hash, :chunks, now())
         ON CONFLICT (account_id, url) DO UPDATE
           SET site = EXCLUDED.site, content_hash = EXCLUDED.content_hash,
@@ -1075,7 +1075,7 @@ module Ai
                                          hash: rec[:hash], chunks: rec[:chunks].length))
       end
       removed_urls.each do |url|
-        connection.execute(sanitize('DELETE FROM n8n_rag_pages WHERE account_id = :a AND url = :url',
+        connection.execute(sanitize('DELETE FROM ai_tools_rag_pages WHERE account_id = :a AND url = :url',
                                     a: @account_id, url: url))
       end
     end
@@ -1176,20 +1176,20 @@ module Ai
     def index_stats
       sql = <<~SQL.squish
         SELECT
-          (SELECT count(*) FROM n8n_docs WHERE account_id = :a) AS chunks,
-          (SELECT count(DISTINCT metadata->>'source') FROM n8n_docs WHERE account_id = :a) AS pages,
+          (SELECT count(*) FROM ai_tools_docs WHERE account_id = :a) AS chunks,
+          (SELECT count(DISTINCT metadata->>'source') FROM ai_tools_docs WHERE account_id = :a) AS pages,
           (SELECT jsonb_object_agg(site, jsonb_build_object('pages', p, 'chunks', c)) FROM (
              SELECT metadata->>'site' AS site, count(DISTINCT metadata->>'source') AS p, count(*) AS c
-             FROM n8n_docs WHERE account_id = :a GROUP BY 1) s) AS per_site,
-          (SELECT jsonb_agg(DISTINCT metadata->>'source') FROM n8n_docs WHERE account_id = :a) AS page_list,
-          (SELECT page_list FROM n8n_rag_index_runs WHERE account_id = :a AND status = 'success' ORDER BY id DESC LIMIT 1) AS prev_pages
+             FROM ai_tools_docs WHERE account_id = :a GROUP BY 1) s) AS per_site,
+          (SELECT jsonb_agg(DISTINCT metadata->>'source') FROM ai_tools_docs WHERE account_id = :a) AS page_list,
+          (SELECT page_list FROM ai_tools_rag_index_runs WHERE account_id = :a AND status = 'success' ORDER BY id DESC LIMIT 1) AS prev_pages
       SQL
       connection.select_one(sanitize(sql, a: @account_id))
     end
 
     def log_success(stats)
       sql = <<~SQL.squish
-        UPDATE n8n_rag_index_runs
+        UPDATE ai_tools_rag_index_runs
         SET status = 'success', finished_at = now(), error = NULL, stage = 'done', progress_at = now(),
             pages_total = :pages, pages_done = :pages, current_site = NULL, current_page = NULL,
             pages = :pages, chunks = :chunks, per_site = :per_site::jsonb, page_list = :page_list::jsonb
@@ -1201,7 +1201,7 @@ module Ai
     end
 
     def log_failure(error)
-      sql = "UPDATE n8n_rag_index_runs SET status = 'failed', finished_at = now(), stage = 'failed', progress_at = now(), " \
+      sql = "UPDATE ai_tools_rag_index_runs SET status = 'failed', finished_at = now(), stage = 'failed', progress_at = now(), " \
             'error = :err WHERE id = :id AND account_id = :a'
       connection.execute(sanitize(sql, a: @account_id, id: @run.id, err: "#{error.class}: #{error.message}"[0, 2000]))
     rescue StandardError => e

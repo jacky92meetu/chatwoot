@@ -4,7 +4,7 @@ RSpec.describe Ai::SpokeDescribeFeature do
   let(:account) { create(:account) }
 
   def use!(count, at: Time.current)
-    count.times { N8nAiLlmUsage.create!(account_id: account.id, role: 'gap', source: described_class::SOURCE, cost_usd: 0.001, created_at: at) }
+    count.times { AiToolsAiLlmUsage.create!(account_id: account.id, role: 'gap', source: described_class::SOURCE, cost_usd: 0.001, created_at: at) }
   end
 
   it 'is enabled and unlimited by default' do

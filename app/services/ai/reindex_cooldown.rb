@@ -11,7 +11,7 @@ class Ai::ReindexCooldown
 
   class << self
     def minutes(account_id)
-      row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME, is_active: true)
+      row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME, is_active: true)
       value = row && (row.value.presence || row.default_value).to_h['value']
       value.to_s.match?(/\A\d+\z/) ? value.to_i.clamp(0, MAX_MINUTES) : DEFAULT_MINUTES
     end
@@ -27,14 +27,14 @@ class Ai::ReindexCooldown
 
     # Re-index runs allowed in a rolling 24 hours. 0 means no limit.
     def max_runs_per_day(account_id)
-      row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: MAX_RUNS_NAME, is_active: true)
+      row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: MAX_RUNS_NAME, is_active: true)
       value = row && (row.value.presence || row.default_value).to_h['value']
       value.to_s.match?(/\A\d+\z/) ? value.to_i.clamp(0, MAX_RUNS_LIMIT) : 0
     end
 
     def daily_status(account_id)
       limit = max_runs_per_day(account_id)
-      runs = limit.positive? ? N8nRagRun.where(account_id: account_id).where('started_at >= ?', 1.day.ago) : N8nRagRun.none
+      runs = limit.positive? ? AiToolsRagRun.where(account_id: account_id).where('started_at >= ?', 1.day.ago) : AiToolsRagRun.none
       used = runs.count
       reached = limit.positive? && used >= limit
       # The run that frees a slot is the (used - limit + 1)th oldest one.
@@ -45,7 +45,7 @@ class Ai::ReindexCooldown
 
     # Seconds left of the short wait between two re-index runs.
     def wait_seconds(account_id)
-      last = N8nRagRun.where(account_id: account_id).order(started_at: :desc).pick(:started_at)
+      last = AiToolsRagRun.where(account_id: account_id).order(started_at: :desc).pick(:started_at)
       return 0 unless last
 
       [((last + duration(account_id)) - Time.current).ceil, 0].max
@@ -56,7 +56,7 @@ class Ai::ReindexCooldown
         raise InvalidError, "Daily re-index limit must be a whole number from 0 to #{MAX_RUNS_LIMIT}"
       end
 
-      row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: MAX_RUNS_NAME)
+      row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: MAX_RUNS_NAME)
       config = { 'name' => MAX_RUNS_NAME, 'type' => 'setting', 'value' => value.to_i }
       row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
     end
@@ -66,7 +66,7 @@ class Ai::ReindexCooldown
         raise InvalidError, "Wait time must be a whole number of minutes from 0 to #{MAX_MINUTES}"
       end
 
-      row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
+      row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
       config = { 'name' => NAME, 'type' => 'setting', 'value' => value.to_i }
       row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
       payload(account_id)

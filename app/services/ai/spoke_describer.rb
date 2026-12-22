@@ -46,7 +46,7 @@ module Ai
       raise Error, 'No fields to generate.' if @fields.empty?
 
       cfg = HubConfig.load(@account_id)
-      model = GapSettings.for(@account_id)['model'].presence || (cfg[:n8n_rag] || {})['chatModel']
+      model = GapSettings.for(@account_id)['model'].presence || (cfg[:ai_tools_rag] || {})['chatModel']
       raise Error, 'No chat model configured for the AI hub.' if model.blank?
 
       Ai::ActionCharges.ensure_credits!(@account_id, 'spoke_describe')

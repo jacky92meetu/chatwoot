@@ -67,7 +67,7 @@ RSpec.describe Ai::SpokeDescriber do
 
   it 'requests JSON output from the model' do
     describer = build_describer
-    allow(Ai::HubConfig).to receive(:load).and_return(n8n_rag: { 'chatModel' => 'test-model' }, model_providers: {}, openrouter: {})
+    allow(Ai::HubConfig).to receive(:load).and_return(ai_tools_rag: { 'chatModel' => 'test-model' }, model_providers: {}, openrouter: {})
     allow(Ai::GapSettings).to receive(:for).and_return('model' => 'test-model')
     client = instance_double(Ai::OpenRouter)
     allow(Ai::LlmClients).to receive(:for).and_return(client)

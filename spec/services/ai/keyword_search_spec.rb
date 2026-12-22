@@ -21,10 +21,10 @@ RSpec.describe Ai::KeywordSearch do
       values[0] = first
       vector = "[#{values.join(',')}]"
       metadata = { 'source' => site, 'site' => site }.to_json
-      N8nRagRun.connection.execute(
+      AiToolsRagRun.connection.execute(
         ActiveRecord::Base.sanitize_sql_array(
           [
-            'INSERT INTO n8n_docs (account_id, "pageContent", metadata, embedding) VALUES (?, ?, ?::jsonb, ?::vector)',
+            'INSERT INTO ai_tools_docs (account_id, "pageContent", metadata, embedding) VALUES (?, ?, ?::jsonb, ?::vector)',
             account_id, content, metadata, vector
           ]
         )
@@ -36,7 +36,7 @@ RSpec.describe Ai::KeywordSearch do
       insert_doc(account.id, '30% Protein Staple: MWD (Modified Wombaroo Diet) or HPS.')
       insert_doc(account.id, 'Serve MWD every day.', first: 0.2)
 
-      rows = described_class.search(account_id: account.id, question: 'What is MWD', table: 'n8n_docs',
+      rows = described_class.search(account_id: account.id, question: 'What is MWD', table: 'ai_tools_docs',
                                     sites: [site], limit: 2)
 
       expect(rows.first['content']).to include('Modified Wombaroo Diet')

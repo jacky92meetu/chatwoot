@@ -4,7 +4,7 @@ RSpec.describe Ai::PlaygroundLimit do
   let(:account) { create(:account) }
 
   def run!(count)
-    count.times { N8nAiPlaygroundRun.create!(account_id: account.id, cost_usd: 0.01, llm_calls: 1, created_at: Time.current) }
+    count.times { AiToolsAiPlaygroundRun.create!(account_id: account.id, cost_usd: 0.01, llm_calls: 1, created_at: Time.current) }
   end
 
   it 'is unlimited by default' do
@@ -21,7 +21,7 @@ RSpec.describe Ai::PlaygroundLimit do
 
   it 'only counts runs from the last 24 hours' do
     described_class.update!(account.id, 1)
-    N8nAiPlaygroundRun.create!(account_id: account.id, cost_usd: 0, llm_calls: 1, created_at: 2.days.ago)
+    AiToolsAiPlaygroundRun.create!(account_id: account.id, cost_usd: 0, llm_calls: 1, created_at: 2.days.ago)
 
     expect { described_class.check!(account.id) }.not_to raise_error
   end

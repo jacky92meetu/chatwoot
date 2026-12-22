@@ -33,7 +33,7 @@ describe AiReplyListener do
       status: 'open',
       metadata: {}
     )
-    N8nTenantRoute.create!(
+    AiToolsTenantRoute.create!(
       account_id: account.id,
       chatwoot_api_workflow_id: SecureRandom.uuid,
       bot_api_token: 'bot-token',
@@ -41,7 +41,7 @@ describe AiReplyListener do
       chatwoot_base_url: 'http://chatwoot:3000',
       is_active: true
     )
-    allow(N8n::AiQuota).to receive(:available?).with(account.id).and_return(true)
+    allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(true)
   end
 
   def enable_self_chat

@@ -4,7 +4,7 @@ module Ai
     NAME = 'piiGuardEnabled'.freeze
 
     def self.enabled?(account_id)
-      row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME, is_active: true)
+      row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME, is_active: true)
       return false unless row
 
       config = row.value.presence || row.default_value

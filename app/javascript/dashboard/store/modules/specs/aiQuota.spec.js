@@ -5,9 +5,9 @@ import {
   SET_AI_QUOTA,
   SET_AI_QUOTA_LOADING,
 } from '../aiQuota';
-import { aiQuotaAPI } from 'dashboard/api/n8nSettings';
+import { aiQuotaAPI } from 'dashboard/api/aiToolsSettings';
 
-vi.mock('dashboard/api/n8nSettings', () => ({
+vi.mock('dashboard/api/aiToolsSettings', () => ({
   aiQuotaAPI: { get: vi.fn() },
 }));
 

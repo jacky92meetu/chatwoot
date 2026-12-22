@@ -83,7 +83,7 @@ ai_rag_reindex_dispatch_job:
   queue: scheduled_jobs
 
 # hourly expiry sweep for prepaid AI credit lots
-n8n_ai_credit_expiry_job:
+ai_tools_ai_credit_expiry_job:
   cron: '0 * * * *'
-  class: 'N8n::AiCreditExpiryJob'
+  class: 'AiTools::AiCreditExpiryJob'
   queue: scheduled_jobs

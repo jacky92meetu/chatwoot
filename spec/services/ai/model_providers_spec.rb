@@ -5,8 +5,8 @@ RSpec.describe Ai::ModelProviders do
   let(:openai_roles) { { 'embedding' => { 'provider' => 'openai', 'api_key' => 'sk-secret' } } }
 
   before do
-    N8nHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
-                         default_value: { 'engine' => 'n8n', 'embeddingModel' => 'openai/text-embedding-3-small',
+    AiToolsHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+                         default_value: { 'engine' => 'ai_tools', 'embeddingModel' => 'openai/text-embedding-3-small',
                                           'chatModel' => 'openai/gpt-4o-mini', 'topK' => 4 })
   end
 
@@ -67,7 +67,7 @@ RSpec.describe Ai::ModelProviders do
   end
 
   it 'is hidden from the loaded hub settings' do
-    N8nTenantRoute.create!(account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid, bot_api_token: 'b',
+    AiToolsTenantRoute.create!(account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid, bot_api_token: 'b',
                            agent_api_token: 'a', chatwoot_base_url: 'http://chatwoot:3000', is_active: true)
     described_class.update!(account.id, roles: openai_roles)
     cfg = Ai::HubConfig.load(account.id)

@@ -18,10 +18,10 @@ module Ai
       # Embeds every active spoke of the account whose vector is missing or outdated.
       def call(account_id, cfg: nil)
         cfg ||= Ai::HubConfig.load(account_id)
-        model = cfg[:n8n_rag].to_h['embeddingModel'].to_s
+        model = cfg[:ai_tools_rag].to_h['embeddingModel'].to_s
         return 0 if model.blank?
 
-        stale = N8nSpokeConfig.where(account_id: account_id).active.to_a.select do |spoke|
+        stale = AiToolsSpokeConfig.where(account_id: account_id).active.to_a.select do |spoke|
           spoke.intent_embedding_digest != digest_for(model, spoke)
         end
         client = Ai::LlmClients.for(cfg, 'embedding', account_id: account_id)
@@ -39,11 +39,11 @@ module Ai
       end
 
       def store(spoke, digest, vector)
-        sql = N8nSpokeConfig.sanitize_sql_array(
-          ['UPDATE n8n_spoke_configs SET intent_embedding = ?::vector, intent_embedding_digest = ? WHERE id = ?',
+        sql = AiToolsSpokeConfig.sanitize_sql_array(
+          ['UPDATE ai_tools_spoke_configs SET intent_embedding = ?::vector, intent_embedding_digest = ? WHERE id = ?',
            "[#{vector.join(',')}]", digest, spoke.id]
         )
-        N8nSpokeConfig.connection.execute(sql)
+        AiToolsSpokeConfig.connection.execute(sql)
       end
     end
   end

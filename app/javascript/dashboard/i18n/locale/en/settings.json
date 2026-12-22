@@ -451,7 +451,7 @@
     "CAPTAIN_AI": "Captain",
     "CONVERSATION_WORKFLOW": "Conversation Workflow"
   },
-  "N8N_SETTINGS": {
+  "AI_TOOLS_SETTINGS": {
     "TABS": {
       "USAGE": "Usage",
       "ASSISTANT_BEHAVIOUR": "Assistant & behaviour",

@@ -18,7 +18,7 @@ module Ai
 
       def update!(account_id, attrs)
         values = clean(defaults(account_id).merge(attrs.to_h.stringify_keys.slice(*DEFAULTS.keys)))
-        row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
+        row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
         row.assign_attributes(default_value: { 'value' => values }, value: { 'value' => values }, is_active: true,
                               description: 'Temporary AI pause after the owner or an agent replies on Personal WhatsApp.')
         row.save!
@@ -70,7 +70,7 @@ module Ai
       private
 
       def stored(account_id)
-        row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME)
+        row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME)
         value = row && (row.value.presence || row.default_value)
         raw = value.is_a?(Hash) ? value['value'] : nil
         raw.is_a?(Hash) ? raw.slice(*DEFAULTS.keys) : {}
@@ -135,7 +135,7 @@ module Ai
     # Resume keyword: clear the pause and force the conversation back to the AI.
     def resume!
       clear!
-      return false unless N8n::AiQuota.available?(@conversation.account_id)
+      return false unless AiTools::AiQuota.available?(@conversation.account_id)
 
       attrs = { status: :pending, assignee_id: nil }
       attrs[:custom_attributes] = @conversation.custom_attributes.to_h.merge('pending_handoff' => false)
@@ -156,7 +156,7 @@ module Ai
       return false if @conversation.assignee_id.present?
       return false unless %w[open pending].include?(@conversation.status) &&
                           ::Redis::Alfred.get(last_key).to_s == message_id.to_s
-      return false unless N8n::AiQuota.available?(@conversation.account_id)
+      return false unless AiTools::AiQuota.available?(@conversation.account_id)
 
       @conversation.update!(status: :pending, assignee_id: nil)
       clear!

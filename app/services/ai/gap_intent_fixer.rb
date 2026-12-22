@@ -51,16 +51,16 @@ module Ai
 
     def validate_keywords!
       raise Error, 'At least one keyword is required.' if @keywords.empty?
-      raise Error, "At most #{N8nAiIntentRule::MAX_KEYWORDS} keywords are allowed." if @keywords.size > N8nAiIntentRule::MAX_KEYWORDS
+      raise Error, "At most #{AiToolsAiIntentRule::MAX_KEYWORDS} keywords are allowed." if @keywords.size > AiToolsAiIntentRule::MAX_KEYWORDS
 
-      max_length = N8nAiIntentRule::MAX_KEYWORD_LENGTH
+      max_length = AiToolsAiIntentRule::MAX_KEYWORD_LENGTH
       return unless @keywords.any? { |keyword| keyword.length > max_length }
 
       raise Error, "Each keyword must be at most #{max_length} characters."
     end
 
     def append_keywords!
-      rule = N8nAiIntentRule.find_by(account_id: @account_id, id: @rule_id)
+      rule = AiToolsAiIntentRule.find_by(account_id: @account_id, id: @rule_id)
       raise Error, 'Keyword rule not found.' unless rule
 
       rule.update!(keywords: rule.keywords + @keywords)
@@ -75,17 +75,17 @@ module Ai
       similar = matcher.find(draft)
       return matcher.merge!(similar, draft) if similar
 
-      N8n::Limits.check!(@account_id, 'keyword_rules')
-      N8nAiIntentRule.create!(account_id: @account_id, name: unique_name, reply: @reply, keywords: @keywords,
+      AiTools::Limits.check!(@account_id, 'keyword_rules')
+      AiToolsAiIntentRule.create!(account_id: @account_id, name: unique_name, reply: @reply, keywords: @keywords,
                               description: @description.presence || "Created from a knowledge gap: #{@query.question}".first(500))
-    rescue N8n::Limits::LimitError => e
+    rescue AiTools::Limits::LimitError => e
       raise Error, e.message
     rescue ActiveRecord::RecordInvalid => e
       raise Error, e.record.errors.full_messages.to_sentence
     end
 
     def mark_covered_gaps!(rule)
-      N8nAiUnansweredQuery.where(account_id: @account_id, status: 'open')
+      AiToolsAiUnansweredQuery.where(account_id: @account_id, status: 'open')
                           .where.not(id: @query.id)
                           .where(fix_status: [nil, 'ready', 'queued'])
                           .find_each do |gap|
@@ -108,8 +108,8 @@ module Ai
     end
 
     def name_taken?(name)
-      N8nAiIntentRule.exists?(account_id: @account_id, name: name) ||
-        N8nHubConfig.exists?(account_id: @account_id, config_type: 'intent', name: name)
+      AiToolsAiIntentRule.exists?(account_id: @account_id, name: name) ||
+        AiToolsHubConfig.exists?(account_id: @account_id, config_type: 'intent', name: name)
     end
   end
 end

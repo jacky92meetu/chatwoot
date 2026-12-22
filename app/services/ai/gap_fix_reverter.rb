@@ -28,7 +28,7 @@ module Ai
 
     def undo!
       if @analysis['approved_spoke'].present?
-        N8nSpokeConfig.where(account_id: @account_id, name: @analysis['approved_spoke']).destroy_all
+        AiToolsSpokeConfig.where(account_id: @account_id, name: @analysis['approved_spoke']).destroy_all
       elsif @analysis['approved_keywords'].present? || @analysis['approved_keyword'].present?
         remove_keyword
       elsif @analysis['approved_url'].present?
@@ -41,7 +41,7 @@ module Ai
     end
 
     def remove_keyword
-      rule = N8nAiIntentRule.find_by(account_id: @account_id, name: @analysis['approved_rule'])
+      rule = AiToolsAiIntentRule.find_by(account_id: @account_id, name: @analysis['approved_rule'])
       return unless rule
 
       removed = Array(@analysis['approved_keywords'].presence || @analysis['approved_keyword']).map(&:to_s)
@@ -59,7 +59,7 @@ module Ai
 
     # Fixes approved before the source was recorded are matched by the "Gap fix:" name the writer gives new URL sources.
     def created_sources
-      scope = N8nRagSource.where(account_id: @account_id)
+      scope = AiToolsRagSource.where(account_id: @account_id)
       return scope.where(id: @analysis['approved_source_id']).to_a if @analysis['approved_source_created']
       return [] if @analysis.key?('approved_source_created')
 
@@ -68,8 +68,8 @@ module Ai
     end
 
     def remove_entry
-      entry = N8nAiGapFaqEntry.find_by(id: @analysis['approved_entry_id'], account_id: @account_id)
-      source = N8nRagSource.find_by(account_id: @account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
+      entry = AiToolsAiGapFaqEntry.find_by(id: @analysis['approved_entry_id'], account_id: @account_id)
+      source = AiToolsRagSource.find_by(account_id: @account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
       return unless entry
 
       key = Ai::GapFaqWriter.entry_key(source, entry) if source
@@ -78,7 +78,7 @@ module Ai
     end
 
     def remove_faq_entry
-      source = N8nRagSource.find_by(account_id: @account_id, name: Ai::GapFaqWriter::SOURCE_NAME)
+      source = AiToolsRagSource.find_by(account_id: @account_id, name: Ai::GapFaqWriter::SOURCE_NAME)
       file = source&.rag_file
       return unless file
 
@@ -107,7 +107,7 @@ module Ai
 
     # Reopens this gap and its twins that the fix resolved after it was approved.
     def reopen_resolved_rows
-      N8nAiUnansweredQuery.where(account_id: @account_id, question_normalized: @query.question_normalized, status: 'resolved')
+      AiToolsAiUnansweredQuery.where(account_id: @account_id, question_normalized: @query.question_normalized, status: 'resolved')
                           .where(resolved_at: @query.fix_approved_at..)
                           .find_each { |row| row.update!(status: 'open', resolved_at: nil, resolved_by_id: nil) }
     end

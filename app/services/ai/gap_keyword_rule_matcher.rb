@@ -30,7 +30,7 @@ module Ai
     def merge!(rule, draft)
       draft = (draft || {}).to_h
       keywords = (Array(rule.keywords) + Array(draft['keywords'])).map { |value| value.to_s.strip.downcase }
-                                                                    .compact_blank.uniq.first(N8nAiIntentRule::MAX_KEYWORDS)
+                                                                    .compact_blank.uniq.first(AiToolsAiIntentRule::MAX_KEYWORDS)
       rule.update!(keywords: keywords, description: merged_description(rule.description, draft['description']), reply: '')
       rule
     end
@@ -70,7 +70,7 @@ module Ai
       return [nil, false] if rules_list.empty?
 
       cfg = Ai::HubConfig.load(@account_id)
-      model = Ai::GapSettings.for(@account_id)['model'].presence || cfg[:n8n_rag].to_h['chatModel']
+      model = Ai::GapSettings.for(@account_id)['model'].presence || cfg[:ai_tools_rag].to_h['chatModel']
       return [nil, false] if model.blank?
 
       data = Ai::LlmClients.for(cfg, 'gap', account_id: @account_id).chat(
@@ -111,7 +111,7 @@ module Ai
     end
 
     def rules
-      @rules ||= N8nAiIntentRule.where(account_id: @account_id).order(:id).limit(MAX_RULES).to_a
+      @rules ||= AiToolsAiIntentRule.where(account_id: @account_id).order(:id).limit(MAX_RULES).to_a
     end
 
     def normalize_keywords(values)

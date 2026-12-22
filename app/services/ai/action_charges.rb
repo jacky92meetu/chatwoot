@@ -46,9 +46,9 @@ module Ai
 
       def ensure_credits!(account_id, action = nil, amount: nil)
         amount ||= amount_for(account_id, action)
-        return if amount.zero? || !N8n::AiQuota.active?(account_id)
+        return if amount.zero? || !AiTools::AiQuota.active?(account_id)
 
-        status = N8n::AiQuota.status(account_id)
+        status = AiTools::AiQuota.status(account_id)
         return if status[:unlimited] || status[:remaining].nil? || status[:remaining] >= amount
 
         raise InsufficientCreditsError, "Not enough AI credits for this action (#{amount} required)."
@@ -56,9 +56,9 @@ module Ai
 
       def charge!(account_id, action, reference: nil, reason: 'ai_action_charge')
         amount = amount_for(account_id, action)
-        return 0 if amount.zero? || !N8n::AiQuota.active?(account_id)
+        return 0 if amount.zero? || !AiTools::AiQuota.active?(account_id)
 
-        result = N8n::AiQuota.consume!(account_id, reference: reference, amount: amount, reason: reason)
+        result = AiTools::AiQuota.consume!(account_id, reference: reference, amount: amount, reason: reason)
         raise InsufficientCreditsError, "Not enough AI credits for this action (#{amount} required)." unless result[:ok]
 
         record_charge!(account_id, action, amount, result[:mode], reference)
@@ -67,9 +67,9 @@ module Ai
 
       def record_charge!(account_id, action, credits, mode, reference = nil)
         reference_type, reference_id = reference_values(reference)
-        N8nAiActionCharge.create!(
+        AiToolsAiActionCharge.create!(
           account_id: account_id, action: action.to_s, credits: credits.to_i,
-          mode: mode.presence || N8n::AiQuota.mode_for(account_id),
+          mode: mode.presence || AiTools::AiQuota.mode_for(account_id),
           reference_type: reference_type, reference_id: reference_id, created_at: Time.current
         )
       rescue StandardError => e
@@ -86,7 +86,7 @@ module Ai
       end
 
       def stored(account_id)
-        row = N8nHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME)
+        row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: NAME)
         value = row && (row.value.presence || row.default_value)
         raw = value.is_a?(Hash) ? value['value'] : nil
         raw.is_a?(Hash) ? raw : {}
@@ -102,7 +102,7 @@ module Ai
       end
 
       def write!(account_id, values)
-        row = N8nHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
+        row = AiToolsHubConfig.find_or_initialize_by(account_id: account_id, config_type: 'setting', name: NAME)
         config = { 'name' => NAME, 'type' => 'setting', 'value' => values }
         row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
       end

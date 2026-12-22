@@ -4,11 +4,11 @@ RSpec.describe Ai::GapFaqEntryIndexJob do
   let(:account) { create(:account) }
   let(:config) { { 'type' => 'rag_site', 'source_type' => 'file', 'enabled' => true, 'source_key' => 'file://gap' } }
   let!(:source) do
-    N8nRagSource.create!(account_id: account.id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME,
+    AiToolsRagSource.create!(account_id: account.id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME,
                          default_value: config, value: config, is_active: true)
   end
   let(:entry) do
-    N8nAiGapFaqEntry.create!(account_id: account.id, question: 'Q', answer: 'A')
+    AiToolsAiGapFaqEntry.create!(account_id: account.id, question: 'Q', answer: 'A')
   end
 
   it 'indexes the entry under its source key' do
