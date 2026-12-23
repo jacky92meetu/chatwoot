@@ -102,6 +102,7 @@
                     <div>RAG index: <%= usd.call(r.rag_cost) %></div>
                     <div>Gap analysis: <%= usd.call(r.gap_cost) %></div>
                     <div>Gap tests: <%= usd.call(r.gap_test_cost) %></div>
+                    <div>Reply suggestion: <%= usd.call(r.reply_suggestion_cost) %> (<%= r.reply_suggestion_credits %> credits)</div>
                     <div>Vision image: <%= usd.call(r.vision_cost) %></div>
                     <div>AI playground: <%= usd.call(r.playground_cost) %> (<%= r.playground_runs %> replies, <%= r.playground_credits %> credits)</div>
                     <div>Spoke AI generate: <%= usd.call(r.spoke_cost) %> (<%= r.spoke_runs %> runs<%= r.spoke_models.any? ? ", model: #{r.spoke_models.join(', ')}" : '' %>, <%= r.spoke_credits %> credits)</div>
@@ -125,6 +126,7 @@
                       <div>RAG re-index: <%= usd.call(r.rag_cost * scale) %></div>
                       <div>Knowledge gap AI fix: <%= usd.call(r.gap_cost * scale) %></div>
                       <div>Knowledge gap tests: <%= usd.call(r.gap_test_cost * scale) %></div>
+                      <div>Reply suggestion: <%= usd.call(r.reply_suggestion_cost * scale) %></div>
                       <div>AI playground<%= r.playground_limit.to_i.positive? ? " (#{r.playground_limit}/day limit)" : ' (no limit, actual)' %>: <%= usd.call(r.playground_package_cost) %></div>
                       <div>Spoke AI generate<%= r.spoke_limit.to_i.positive? ? " (#{r.spoke_limit}/day limit)" : ' (no limit, actual)' %>: <%= usd.call(r.spoke_package_cost) %></div>
                     <% end %>

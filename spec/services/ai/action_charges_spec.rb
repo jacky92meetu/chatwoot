@@ -41,4 +41,12 @@ RSpec.describe Ai::ActionCharges do
     expect { described_class.ensure_credits!(account.id, 'gap_suggest') }
       .to raise_error(described_class::InsufficientCreditsError, /2 required/)
   end
+
+  it 'requires available credits even when the configured action charge is zero' do
+    allow(AiTools::AiQuota).to receive(:active?).and_return(true)
+    allow(AiTools::AiQuota).to receive(:status).and_return(unlimited: false, remaining: 0)
+
+    expect { described_class.ensure_credits!(account.id, 'playground') }
+      .to raise_error(described_class::InsufficientCreditsError, /Not enough AI credits/)
+  end
 end

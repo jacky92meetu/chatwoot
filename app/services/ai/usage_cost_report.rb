@@ -9,7 +9,7 @@ module Ai
                      :reply_cost, :rag_cost, :gap_cost, :gap_test_cost, :vision_cost, :roles, :package_credits, :package_unlimited,
                      :playground_cost, :playground_runs, :playground_limit, :days_in_month,
                      :peak_rate, :peak_run_cost, :low_rate, :low_run_cost, :spoke_cost, :spoke_runs, :spoke_models, :spoke_limit, :spoke_peak_cost, :spoke_low_cost,
-                     :action_credits, :gap_fix_credits, :feature_usage, :rerank_cost, keyword_init: true) do
+                     :action_credits, :gap_fix_credits, :feature_usage, :rerank_cost, :reply_suggestion_cost, keyword_init: true) do
       def action_credits_for(action)
         action_credits.to_h[action.to_s].to_i
       end
@@ -39,6 +39,10 @@ module Ai
         action_credits_for('gap_faq_test') + action_credits_for('gap_draft_test')
       end
 
+      def reply_suggestion_credits
+        action_credits_for('reply_suggestion')
+      end
+
       def other_action_credits
         known = action_credits_for('spoke_describe') + action_credits_for('reply_suggestion') + action_credits_for('gap_suggest') + action_credits_for('gap_approve') +
                 gap_test_credits + action_credits_for('playground')
@@ -49,12 +53,14 @@ module Ai
       def credit_cost
         reply_cost.to_f + rerank_cost.to_f + rag_cost.to_f + gap_cost.to_f + gap_test_cost.to_f + vision_cost.to_f +
           (playground_credits.positive? ? playground_cost.to_f : 0) +
-          (spoke_credits.positive? ? spoke_cost.to_f : 0)
+          (spoke_credits.positive? ? spoke_cost.to_f : 0) +
+          (reply_suggestion_credits.positive? ? reply_suggestion_cost.to_f : 0)
       end
 
       def total_cost
         credit_cost + (playground_credits.positive? ? 0 : playground_cost.to_f) +
-          (spoke_credits.positive? ? 0 : spoke_cost.to_f)
+          (spoke_credits.positive? ? 0 : spoke_cost.to_f) +
+          (reply_suggestion_credits.positive? ? 0 : reply_suggestion_cost.to_f)
       end
 
       def cost_per_credit
@@ -144,6 +150,7 @@ module Ai
                 output_tokens: llm[id]&.dig(:output).to_i, reply_cost: roles.except('rerank').values.sum,
                 rerank_cost: roles['rerank'].to_f,
                 rag_cost: rag_cost[id].to_f, gap_cost: gap_cost[id].to_f, gap_test_cost: gap_test_cost[id].to_f,
+                reply_suggestion_cost: reply_suggestion_cost[id].to_f,
                 vision_cost: vision_cost[id].to_f, action_credits: action_credits[id] || {},
                 gap_fix_credits: gap_fix_credits[id].to_i, roles: roles,
                 package_credits: pkg_credits, package_unlimited: unlimited,
@@ -164,6 +171,7 @@ module Ai
                           output_tokens: rows.sum(&:output_tokens), reply_cost: rows.sum(&:reply_cost),
                           rerank_cost: rows.sum(&:rerank_cost),
                           rag_cost: rows.sum(&:rag_cost), gap_cost: rows.sum(&:gap_cost), gap_test_cost: rows.sum(&:gap_test_cost),
+                          reply_suggestion_cost: rows.sum(&:reply_suggestion_cost),
                           vision_cost: rows.sum(&:vision_cost), gap_fix_credits: rows.sum(&:gap_fix_credits),
                           action_credits: rows.each_with_object(Hash.new(0)) { |row, h| row.action_credits.to_h.each { |k, v| h[k] += v.to_i } },
                           package_credits: nil, package_unlimited: false,
@@ -203,7 +211,8 @@ module Ai
 
     def active?(row)
       row.replies.positive? || row.credits.positive? || row.action_credits_total.positive? ||
-        row.gap_fix_credits.positive? || row.llm_calls.positive? || row.total_cost.positive?
+        row.gap_fix_credits.positive? || row.llm_calls.positive? || row.total_cost.positive? ||
+        row.reply_suggestion_cost.positive?
     end
 
     def days_in_month
@@ -331,6 +340,15 @@ module Ai
       @gap_test_cost ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, r['cost'].to_f] }
         SELECT account_id, sum(cost_usd) AS cost FROM ai_tools_ai_llm_usages
         WHERE account_id IS NOT NULL AND source IN ('gap_faq_test', 'gap_draft_test')
+          AND created_at >= :since AND created_at < :until GROUP BY 1
+      SQL
+    end
+
+    # LLM cost of conversation AI reply suggestions (chat + retrieval embedding).
+    def reply_suggestion_cost
+      @reply_suggestion_cost ||= query(<<~SQL.squish).to_h { |r| [r['account_id'].to_i, r['cost'].to_f] }
+        SELECT account_id, sum(cost_usd) AS cost FROM ai_tools_ai_llm_usages
+        WHERE account_id IS NOT NULL AND source = 'reply_suggestion'
           AND created_at >= :since AND created_at < :until GROUP BY 1
       SQL
     end

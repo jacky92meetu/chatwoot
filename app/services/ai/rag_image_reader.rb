@@ -48,9 +48,14 @@ module Ai
       cached = cached_description(key)
       return cached if cached.present?
 
+      AiTools::RagReindexQuota.ensure_available!(
+        @account_id, message: 'Not enough AI credits to read images. Please top up AI credits and try again.'
+      )
       text = call_vision(fetched, model).presence
       store_description(key, text) if text.present?
       text || alt_text
+    rescue AiTools::Limits::LimitError
+      raise
     rescue StandardError => e
       Rails.logger.warn("[Ai::RagImageReader] vision failed for #{url}: #{e.class} #{e.message}")
       alt_text

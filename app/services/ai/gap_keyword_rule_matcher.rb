@@ -69,6 +69,7 @@ module Ai
       rules_list = rules
       return [nil, false] if rules_list.empty?
 
+      Ai::ActionCharges.ensure_credits!(@account_id)
       cfg = Ai::HubConfig.load(@account_id)
       model = Ai::GapSettings.for(@account_id)['model'].presence || cfg[:ai_tools_rag].to_h['chatModel']
       return [nil, false] if model.blank?
@@ -82,6 +83,8 @@ module Ai
 
       id = parsed['rule_id'].to_i
       [rules_list.find { |rule| rule.id == id }, true]
+    rescue Ai::ActionCharges::InsufficientCreditsError
+      raise
     rescue StandardError => e
       Rails.logger.warn("[Ai::GapKeywordRuleMatcher] LLM similarity failed: #{e.class}: #{e.message}")
       [nil, false]

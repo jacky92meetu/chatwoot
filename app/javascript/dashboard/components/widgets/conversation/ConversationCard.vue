@@ -12,6 +12,8 @@ import UnreadBadge from 'dashboard/components-next/Conversation/ConversationCard
 import SLACardLabel from './components/SLACardLabel.vue';
 import VoiceCallStatus from './VoiceCallStatus.vue';
 import Checkbox from 'dashboard/components-next/checkbox/Checkbox.vue';
+import ConversationStatusBadge from 'dashboard/components-next/Conversation/ConversationStatusBadge.vue';
+import ConversationManagerBadge from 'dashboard/components-next/Conversation/ConversationManagerBadge.vue';
 
 const props = defineProps({
   chat: { type: Object, required: true },
@@ -52,6 +54,7 @@ const voiceCallData = computed(() => {
 
 const showMetaSection = computed(() => {
   return (
+    !!props.chat.status ||
     props.showInboxName ||
     (props.showAssignee && props.assignee.name) ||
     props.chat.priority
@@ -155,6 +158,8 @@ watch(
           'mx-2': compact,
         }"
       >
+        <ConversationStatusBadge :status="chat.status" />
+        <ConversationManagerBadge :conversation="chat" :inbox="inbox" />
         <InboxName v-if="showInboxName" :inbox="inbox" class="flex-1 min-w-0" />
         <div
           class="flex items-baseline gap-2 flex-shrink-0"

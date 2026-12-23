@@ -3,6 +3,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
+import { useAlert } from 'dashboard/composables';
 import { aiToolsSpokeConfigsAPI } from 'dashboard/api/aiToolsSettings';
 import { notifyAiUsageChanged } from './usageEvents';
 import Button from 'dashboard/components-next/button/Button.vue';
@@ -256,7 +257,10 @@ const generateWithAI = async () => {
   if (!canGenerate.value) return;
   const filled = GENERATED_FIELDS.some(key => String(form[key]).trim());
   // eslint-disable-next-line no-alert
-  if (filled && !window.confirm(t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.CONFIRM'))) {
+  if (
+    filled &&
+    !window.confirm(t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.CONFIRM'))
+  ) {
     return;
   }
   isDescribing.value = true;
@@ -292,6 +296,7 @@ const generateWithAI = async () => {
   } catch (error) {
     const body = error?.response?.data || {};
     describeError.value = body.error || t('AI_TOOLS_SETTINGS.API.ERROR');
+    useAlert(describeError.value);
   } finally {
     isDescribing.value = false;
     await refreshDescribeStatus();
@@ -302,7 +307,8 @@ const canSubmit = computed(() => !props.isSaving);
 
 const submit = () => {
   Object.keys(errors).forEach(key => delete errors[key]);
-  if (!form.name.trim()) errors.name = t('AI_TOOLS_SETTINGS.VALIDATION.REQUIRED');
+  if (!form.name.trim())
+    errors.name = t('AI_TOOLS_SETTINGS.VALIDATION.REQUIRED');
   if (!form.api_url.trim())
     errors.api_url = t('AI_TOOLS_SETTINGS.VALIDATION.REQUIRED');
   if (Object.keys(errors).length) return;
@@ -588,7 +594,9 @@ const submit = () => {
             <input
               v-model="param.value"
               class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-              :placeholder="t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.VALUE_PLACEHOLDER')"
+              :placeholder="
+                t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.VALUE_PLACEHOLDER')
+              "
             />
             <label
               class="flex items-center gap-1 text-xs text-n-slate-11 whitespace-nowrap"
@@ -772,7 +780,11 @@ const submit = () => {
           :is-loading="isSaving"
           :disabled="!canSubmit"
           :label="
-            t(record ? 'AI_TOOLS_SETTINGS.FORM.UPDATE' : 'AI_TOOLS_SETTINGS.FORM.CREATE')
+            t(
+              record
+                ? 'AI_TOOLS_SETTINGS.FORM.UPDATE'
+                : 'AI_TOOLS_SETTINGS.FORM.CREATE'
+            )
           "
         />
       </div>

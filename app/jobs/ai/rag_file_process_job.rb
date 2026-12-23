@@ -9,6 +9,9 @@ class Ai::RagFileProcessJob < ApplicationJob
     return unless upload
     return if upload.account&.suspended?
 
+    AiTools::RagReindexQuota.ensure_available!(
+      upload.account_id, message: 'Not enough AI credits to process this file. Please top up AI credits and try again.'
+    )
     start!(upload)
     bytes = upload.raw_content.to_s.b
     raise 'The uploaded file data is missing.' if bytes.empty?

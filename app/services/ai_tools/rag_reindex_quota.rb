@@ -47,6 +47,16 @@ module AiTools
         ai[:unlimited] || ai[:remaining].to_i.positive?
       end
 
+      # Guard for embedding/OCR/vision work. Restores the previous permissive
+      # behavior when the account has no active AI service route; otherwise
+      # refuses to spend provider calls when the balance is exhausted.
+      def ensure_available!(account_id, message: 'Not enough AI credits for knowledge base indexing. Please top up AI credits and try again.')
+        return true unless AiTools::AiQuota.active?(account_id)
+        return true if available?(account_id)
+
+        raise AiTools::Limits::LimitError, message
+      end
+
       def check_for_run!(account_id, _sources = nil)
         if paused_run(account_id)
           raise AiTools::Limits::LimitError,

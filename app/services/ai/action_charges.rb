@@ -46,12 +46,22 @@ module Ai
 
       def ensure_credits!(account_id, action = nil, amount: nil)
         amount ||= amount_for(account_id, action)
-        return if amount.zero? || !AiTools::AiQuota.active?(account_id)
+        return unless AiTools::AiQuota.active?(account_id)
 
         status = AiTools::AiQuota.status(account_id)
-        return if status[:unlimited] || status[:remaining].nil? || status[:remaining] >= amount
+        return if status[:unlimited]
 
-        raise InsufficientCreditsError, "Not enough AI credits for this action (#{amount} required)."
+        remaining = status[:remaining]
+        if amount.positive?
+          return if !remaining.nil? && remaining >= amount
+
+          raise InsufficientCreditsError,
+                "Not enough AI credits for this action (#{amount} required). Please top up AI credits and try again."
+        end
+
+        return if !remaining.nil? && remaining > 0
+
+        raise InsufficientCreditsError, 'Not enough AI credits to run this action. Please top up AI credits and try again.'
       end
 
       def charge!(account_id, action, reference: nil, reason: 'ai_action_charge')

@@ -26,11 +26,11 @@
         "UPDATE_SUCCESS": "Your settings have been updated successfully",
         "CARD": {
           "ENTER_KEY": {
-            "HEADING": "Enter (↵)",
+            "HEADING": "Enter (\u21b5)",
             "CONTENT": "Send messages by pressing Enter key instead of clicking the send button."
           },
           "CMD_ENTER_KEY": {
-            "HEADING": "Cmd/Ctrl + Enter (⌘ + ↵)",
+            "HEADING": "Cmd/Ctrl + Enter (\u2318 + \u21b5)",
             "CONTENT": "Send messages by pressing Cmd/Ctrl + enter key instead of clicking the send button."
           }
         }
@@ -174,7 +174,7 @@
           "SLA_MISSED_NEXT_RESPONSE": "A conversation misses next response SLA",
           "SLA_MISSED_RESOLUTION": "A conversation misses resolution SLA"
         },
-        "BROWSER_PERMISSION": "Enable push notifications for your browser so you’re able to receive them"
+        "BROWSER_PERMISSION": "Enable push notifications for your browser so you\u2019re able to receive them"
       },
       "API": {
         "UPDATE_SUCCESS": "Your notification preferences are updated successfully",
@@ -263,12 +263,12 @@
       "DETAIL_BALANCE": "AI credit balance: {count}",
       "PACKAGE": "Package: {name}",
       "DETAIL_RAG_REINDEX": "Knowledge base indexing: {count} tokens",
-      "DETAIL_RAG_TOKENS": "Knowledge base indexing: {tokens} tokens · {credits} AI credits used (1 per {per} tokens)",
-      "DETAIL_RAG_TOKENS_CYCLE": "Knowledge base indexing: {tokens} tokens · {credits} AI credits used (1 per {per} tokens)",
-      "DETAIL_RAG_TOKENS_CREDIT": "Knowledge base indexing: {tokens} tokens · {credits} AI credits used (1 per {per} tokens)",
-      "DETAIL_CHARGED": "Credits charged: {replies} for AI usage · {gap} for knowledge gap fixes",
+      "DETAIL_RAG_TOKENS": "Knowledge base indexing: {tokens} tokens \u00b7 {credits} AI credits used (1 per {per} tokens)",
+      "DETAIL_RAG_TOKENS_CYCLE": "Knowledge base indexing: {tokens} tokens \u00b7 {credits} AI credits used (1 per {per} tokens)",
+      "DETAIL_RAG_TOKENS_CREDIT": "Knowledge base indexing: {tokens} tokens \u00b7 {credits} AI credits used (1 per {per} tokens)",
+      "DETAIL_CHARGED": "Credits charged: {replies} for AI usage \u00b7 {gap} for knowledge gap fixes",
       "DETAIL_GAP_FIX": "Knowledge gap fixes: {credits} AI credits used",
-      "DETAIL_RAG_PAUSED": "Knowledge base re-index paused — {pages} pages waiting for AI credits",
+      "DETAIL_RAG_PAUSED": "Knowledge base re-index paused \u2014 {pages} pages waiting for AI credits",
       "RESET": "Resets {date}",
       "EXPIRES": "AI credits expire {date}",
       "EXHAUSTED": "AI credits exhausted. Contact an administrator."
@@ -472,7 +472,7 @@
     },
     "AI_HUB": {
       "TITLE": "AI configuration",
-      "SUBTITLE": "{accountName} · Super Admin only",
+      "SUBTITLE": "{accountName} \u00b7 Super Admin only",
       "BACK": "Back to AI Packages"
     },
     "HUB_CONFIGS": {
@@ -548,7 +548,7 @@
       "CONFIRM_EMBEDDING": "Changing the embedding model or provider requires a manual full re-index. Existing indexed data will not be changed now. Continue?",
       "SAVE": "Save model settings",
       "SAVED": "Model settings saved.",
-      "REINDEX_REQUIRED": "Model settings saved. Embedding settings changed — run RAG Re-index manually to rebuild vectors."
+      "REINDEX_REQUIRED": "Model settings saved. Embedding settings changed \u2014 run RAG Re-index manually to rebuild vectors."
     },
     "RAG_SETTINGS": {
       "TITLE": "RAG settings",
@@ -573,7 +573,7 @@
     },
     "RAG_UPLOAD": {
       "TITLE": "Recent local uploads",
-      "LOADING": "Refreshing…",
+      "LOADING": "Refreshing\u2026",
       "NO_UPLOADS": "No local uploads yet.",
       "PROGRESS": "{percent}% complete",
       "PAGES": "{count} page(s)",
@@ -660,7 +660,7 @@
       "CANDIDATES": "Candidates to rerank",
       "TOP_K": "APIs kept for the AI",
       "DIRECT_SCORE": "Skip the AI when the top score is at least (%)",
-      "DIRECT_MARGIN": "…and it leads the runner-up by at least (%)",
+      "DIRECT_MARGIN": "\u2026and it leads the runner-up by at least (%)",
       "SAVE": "Save API routing",
       "SAVED": "API routing saved.",
       "HINT": "Off by default. The reranker needs the pre-filter. If anything fails, the AI falls back to choosing from all active APIs. The reranker model and key are set under Model providers."
@@ -717,7 +717,7 @@
       "CLEAR": "Clear AI cache",
       "CLEAR_CONFIRM": "Delete all cached AI answers for this account? Future questions will be answered from the knowledge base again.",
       "CLEARED": "Cleared {count} cached answers.",
-      "ENTRIES": "Cached answers: {count} · Size: {size}"
+      "ENTRIES": "Cached answers: {count} \u00b7 Size: {size}"
     },
     "PII_GUARD": {
       "TITLE": "Enable PII Guard",
@@ -783,6 +783,19 @@
         "playground": "Playground",
         "rag": "RAG index",
         "reply": "AI responses"
+      },
+      "DATE_RANGE": "Date range",
+      "START_DATE": "Start date",
+      "END_DATE": "End date",
+      "PRESET": "Date range preset",
+      "PRESETS": {
+        "TODAY": "Today",
+        "LAST_7_DAYS": "Last 7 days",
+        "LAST_30_DAYS": "Last 30 days",
+        "THIS_MONTH": "This month",
+        "LAST_MONTH": "Last month",
+        "THIS_YEAR": "This year",
+        "CUSTOM": "Custom"
       }
     },
     "ACTION_CHARGES": {
@@ -960,7 +973,7 @@
         "NEXT_ANALYSIS_IN": "Next analysis available in {time}.",
         "DAILY_LIMIT_REACHED": "Daily AI analysis limit reached ({used} of {limit} in the last 24 hours). New gap analyses, manual or automatic, are paused until usage drops below the limit. Contact support to raise it.",
         "APPROVAL_CREDITS": "Gap approval credits",
-        "APPROVAL_VALUE": "{month} this month · {total} total",
+        "APPROVAL_VALUE": "{month} this month \u00b7 {total} total",
         "SUGGEST_CREDITS": "AI suggest credits this cycle",
         "ANALYSE": "Suggest a fix with AI",
         "ANALYSE_CHARGED": "Suggest a fix with AI ({count} credit(s))",
@@ -970,7 +983,7 @@
         "ANALYSE_HINT": "Let the AI suggest an answer, or write one yourself below.",
         "AI_TITLE": "Suggest a fix with AI",
         "AI_SUBTITLE": "Searches your knowledge base and drafts an answer or a keyword rule.",
-        "AI_PROGRESS": "Searching your content and checking related keyword rules…",
+        "AI_PROGRESS": "Searching your content and checking related keyword rules\u2026",
         "AI_CARD_TITLE": "What the AI found",
         "WHAT_TO_DO": "What to do next:",
         "ANSWER_CARD_TITLE": "Answer from your content",
@@ -1015,7 +1028,7 @@
           "KEYWORD_PLACEHOLDER": "Type a keyword and press Enter",
           "ADD_KEYWORD": "Add",
           "REMOVE_KEYWORD": "Remove keyword",
-          "REMOVE_SYMBOL": "×",
+          "REMOVE_SYMBOL": "\u00d7",
           "KEYWORD_EMPTY": "Add at least one keyword.",
           "REPLY": "Fixed reply",
           "REPLY_OPTIONAL": "Fixed reply (optional)",
@@ -1210,7 +1223,7 @@
       "URL": "Specification URL",
       "TYPE": "Specification type",
       "API_COUNT": "{count} APIs",
-      "SEPARATOR": "·",
+      "SEPARATOR": "\u00b7",
       "OPENAPI3": "OpenAPI 3",
       "SWAGGER2": "Swagger 2",
       "SAVE": "Save import",
@@ -1254,12 +1267,12 @@
       "SPOKE_AI_GENERATE": "Generate with AI (last 24 hours)",
       "SPOKE_AI_GENERATE_HINT": "Used by the Generate with AI button on the API spoke form. Charged to AI credits only when an AI action charge is configured. Each generation becomes available again 24 hours after use.",
       "SPOKE_AI_GENERATE_USAGE": "AI Spoke/APIs Generate credits charged this cycle",
-      "AI_USAGE": "AI credits this period: {credits} charged · {remaining} remaining",
+      "AI_USAGE": "AI credits this period: {credits} charged \u00b7 {remaining} remaining",
       "AI_USAGE_UNLIMITED": "AI credits this period: {credits} charged",
       "AI_USAGE_BREAKDOWN": "By action: {breakdown}",
       "AI_USAGE_COST": "Provider cost: ${cost}",
       "RAG_CREDITS_CHARGED": "Knowledge base credits charged this cycle",
-      "RAG_CYCLE_USAGE": "{tokens} indexing tokens · {pending} toward next credit (1 per {per})",
+      "RAG_CYCLE_USAGE": "{tokens} indexing tokens \u00b7 {pending} toward next credit (1 per {per})",
       "RAG_FREE": "Knowledge base indexing is not charged to AI credits.",
       "REACHED": "{label} limit reached.",
       "TITLE": "Package limits",
@@ -1350,7 +1363,7 @@
         "SUCCESS": "Completed",
         "FAILED": "Failed",
         "RUNNING_STATUS": "Running",
-        "PAUSED_STATUS": "Paused — waiting for credits",
+        "PAUSED_STATUS": "Paused \u2014 waiting for credits",
         "RESULT": "{pages} pages, {chunks} chunks in {seconds}s",
         "ADDED": "{count} pages added",
         "REMOVED": "{count} pages removed",
@@ -1358,13 +1371,13 @@
         "EMBEDDED": "{count} chunks embedded",
         "REUSED": "{count} chunks reused",
         "CURRENT_PAGE": "Current: {page}",
-        "REINDEX_TOKENS": "Knowledge base credits charged this cycle: {credits} · {tokens} indexing tokens · {pending} toward next (1 per {per})",
-        "REINDEX_TOKENS_CYCLE": "Knowledge base credits charged this cycle: {credits} · {tokens} indexing tokens · {pending} toward next (1 per {per})",
-        "REINDEX_TOKENS_CREDIT": "Knowledge base credits charged this cycle: {credits} · {tokens} indexing tokens · {pending} toward next (1 per {per})",
-        "REINDEX_PAUSED": "Knowledge base re-index paused — {pages} pages / {chunks} chunks waiting for AI credits",
-        "REINDEX_CYCLE": "RAG re-index attempts: {used} / {limit} used · {remaining} remaining",
+        "REINDEX_TOKENS": "Knowledge base credits charged this cycle: {credits} \u00b7 {tokens} indexing tokens \u00b7 {pending} toward next (1 per {per})",
+        "REINDEX_TOKENS_CYCLE": "Knowledge base credits charged this cycle: {credits} \u00b7 {tokens} indexing tokens \u00b7 {pending} toward next (1 per {per})",
+        "REINDEX_TOKENS_CREDIT": "Knowledge base credits charged this cycle: {credits} \u00b7 {tokens} indexing tokens \u00b7 {pending} toward next (1 per {per})",
+        "REINDEX_PAUSED": "Knowledge base re-index paused \u2014 {pages} pages / {chunks} chunks waiting for AI credits",
+        "REINDEX_CYCLE": "RAG re-index attempts: {used} / {limit} used \u00b7 {remaining} remaining",
         "REINDEX_UNLIMITED": "RAG re-index attempts: unlimited",
-        "REINDEX_CREDIT": "RAG re-index: {cost} credits per source · {balance} credits available",
+        "REINDEX_CREDIT": "RAG re-index: {cost} credits per source \u00b7 {balance} credits available",
         "STAGE_CRAWLING": "Crawling pages",
         "STAGE_EMBEDDING": "Embedding changed pages",
         "STAGE_SWAPPING": "Updating index",

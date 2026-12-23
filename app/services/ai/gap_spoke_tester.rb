@@ -14,6 +14,7 @@ module Ai
 
     def call
       validate!
+      Ai::ActionCharges.ensure_credits!(@account_id)
       count_test!
       fetched = GapDataSources.fetch_json(GapDataSources.without_placeholders(@draft['url']), account_id: @account_id)
       raise Error, 'Could not fetch valid JSON from this URL.' unless fetched

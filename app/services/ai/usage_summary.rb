@@ -3,14 +3,15 @@
 class Ai::UsageSummary
   ACTION_KEYS = %w[spoke_describe reply_suggestion gap_suggest gap_approve gap_faq_test gap_draft_test playground].freeze
 
-  def self.for(account_id, include_cost: false)
-    new(account_id, include_cost: include_cost).payload
+  def self.for(account_id, include_cost: false, start_date: nil, end_date: nil)
+    new(account_id, include_cost: include_cost, start_date: start_date, end_date: end_date).payload
   end
 
-  def initialize(account_id, include_cost: false)
+  def initialize(account_id, include_cost: false, start_date: nil, end_date: nil)
     @account_id = account_id
     @include_cost = include_cost
     @quota = AiTools::AiQuota.status(account_id)
+    @custom_range = custom_range(start_date, end_date)
   end
 
   def payload
@@ -113,8 +114,27 @@ class Ai::UsageSummary
     ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql([sql, binds])).to_i
   end
 
+  def custom_range(start_date, end_date)
+    start_on = parse_date(start_date)
+    end_on = parse_date(end_date)
+    return unless start_on && end_on && start_on <= end_on
+
+    zone = Time.zone
+    [zone.local(start_on.year, start_on.month, start_on.day), zone.local(end_on.year, end_on.month, end_on.day) + 1.day]
+  end
+
+  def parse_date(value)
+    return nil if value.blank?
+
+    Date.iso8601(value.to_s)
+  rescue ArgumentError
+    nil
+  end
+
   def period_start
-    @period_start ||= if @quota[:period_start].present?
+    @period_start ||= if @custom_range
+                        @custom_range.first
+                      elsif @quota[:period_start].present?
                         Time.zone.parse(@quota[:period_start])
                       else
                         Time.current.beginning_of_month
@@ -122,7 +142,9 @@ class Ai::UsageSummary
   end
 
   def period_end
-    @period_end ||= if @quota[:period_end].present?
+    @period_end ||= if @custom_range
+                      @custom_range.last
+                    elsif @quota[:period_end].present?
                       Time.zone.parse(@quota[:period_end])
                     else
                       period_start.end_of_month
@@ -147,6 +169,8 @@ class Ai::UsageSummary
     @rag_credits = if @quota[:mode] == AiTools::AiQuota::MODE_CREDIT
                      AiToolsAiCreditTransaction.where(account_id: @account_id, reason: 'rag_reindex',
                                                   created_at: period_range).sum(:delta).abs
+                   elsif @custom_range
+                     AiToolsRagReindexUsage.where(account_id: @account_id, created_at: period_range).sum(:credits_charged).to_i
                    else
                      AiTools::RagReindexQuota.status(@account_id)[:credits_used].to_i
                    end
@@ -157,6 +181,8 @@ class Ai::UsageSummary
                          AiToolsAiCreditTransaction.where(account_id: @account_id,
                                                       reason: %w[usage rag_reindex knowledge_gap_fix ai_action_charge],
                                                       created_at: period_range).sum(:delta).abs
+                       elsif @custom_range
+                         replies_count + rag_credits + gap_fix_credits + action_credits.except('gap_approve').values.sum
                        else
                          @quota[:used].to_i
                        end

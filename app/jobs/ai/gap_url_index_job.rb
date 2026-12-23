@@ -20,6 +20,10 @@ class Ai::GapUrlIndexJob < ApplicationJob
 
     source = gap_url_source(query)
     return record_failure(query, 'The URL source was not found.') unless source
+
+    AiTools::RagReindexQuota.ensure_available!(
+      query.account_id, message: 'Not enough AI credits to index this URL. Please top up AI credits and try again.'
+    )
     return record_failure(query, 'The URL could not be indexed.') unless Ai::RagIndexer.index_url_source(query.account, source)
 
     Ai::GapFixIndexJob.perform_later(query.id, false)

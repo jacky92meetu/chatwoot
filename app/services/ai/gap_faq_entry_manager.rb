@@ -11,6 +11,7 @@ class Ai::GapFaqEntryManager
   def create(question:, answer:)
     attrs = validated_attributes(question, answer)
     ensure_unique!(attrs[:question_normalized])
+    ensure_index_credits!
     entry = nil
     ActiveRecord::Base.transaction do
       ensure_source!
@@ -23,11 +24,14 @@ class Ai::GapFaqEntryManager
     entry
   rescue ActiveRecord::RecordInvalid => e
     raise Error, e.record.errors.full_messages.to_sentence
+  rescue AiTools::Limits::LimitError => e
+    raise Error, e.message
   end
 
   def update(entry, question:, answer:)
     attrs = validated_attributes(question, answer)
     ensure_unique!(attrs[:question_normalized], except: entry)
+    ensure_index_credits!
     ActiveRecord::Base.transaction do
       ensure_source!
       entry.update!(question: attrs[:question], answer: attrs[:answer])
@@ -37,6 +41,8 @@ class Ai::GapFaqEntryManager
     entry
   rescue ActiveRecord::RecordInvalid => e
     raise Error, e.record.errors.full_messages.to_sentence
+  rescue AiTools::Limits::LimitError => e
+    raise Error, e.message
   end
 
   def destroy(entry)
@@ -67,6 +73,12 @@ class Ai::GapFaqEntryManager
 
     { question: text_question, answer: text_answer,
       question_normalized: AiToolsAiUnansweredQuery.normalize(text_question).first(500) }
+  end
+
+  def ensure_index_credits!
+    AiTools::RagReindexQuota.ensure_available!(
+      @account_id, message: 'Not enough AI credits to index this answer. Please top up AI credits and try again.'
+    )
   end
 
   def ensure_unique!(normalized, except: nil)

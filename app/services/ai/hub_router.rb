@@ -51,6 +51,11 @@ module Ai
       @history = load_history
       @spoke_memory = build_spoke_memory
 
+      if !@dry_run && !AiTools::AiQuota.available?(@account_id)
+        @question = @question_raw
+        return finish_quota_exceeded({ reply: '', handoff: false, source: 'quota-exceeded' }, { ok: false })
+      end
+
       @question = scrub_pii(@question_raw)
       classify_intent
       @route = resolve_route

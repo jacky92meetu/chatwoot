@@ -6,21 +6,19 @@ import CardContent from './CardContent.vue';
 import CardLabels from './CardLabelsV5.vue';
 import CardPriorityIcon from './CardPriorityIcon.vue';
 import InboxName from 'dashboard/components-next/Conversation/InboxName.vue';
-import Avatar from 'next/avatar/Avatar.vue';
 import TimeAgo from 'dashboard/components/ui/TimeAgo.vue';
 import SLACardLabel from 'dashboard/components-next/Conversation/Sla/SLACardLabel.vue';
-import CardStatusIcon from './CardStatusIcon.vue';
-import Checkbox from 'dashboard/components-next/checkbox/Checkbox.vue';
+import ConversationStatusBadge from 'dashboard/components-next/Conversation/ConversationStatusBadge.vue';
+import ConversationManagerBadge from 'dashboard/components-next/Conversation/ConversationManagerBadge.vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
+import Checkbox from 'dashboard/components-next/checkbox/Checkbox.vue';
 
 const props = defineProps({
   chat: { type: Object, required: true },
   currentContact: { type: Object, required: true },
-  assignee: { type: Object, default: () => ({}) },
   inbox: { type: Object, default: () => ({}) },
   selected: { type: Boolean, default: false },
   isActiveChat: { type: Boolean, default: false },
-  showAssignee: { type: Boolean, default: false },
   showInboxName: { type: Boolean, default: false },
   isInboxView: { type: Boolean, default: false },
 });
@@ -94,28 +92,12 @@ const selectedModel = computed({
         <CardPriorityIcon :priority="chat.priority" show-empty />
       </div>
 
-      <div class="w-4 flex items-center justify-center flex-shrink-0">
-        <Avatar
-          v-if="showAssignee && assignee.name"
-          v-tooltip.top="{
-            content: assignee.name,
-            delay: { show: 500, hide: 0 },
-          }"
-          :name="assignee.name"
-          :src="assignee.thumbnail"
-          :size="14"
-          :status="assignee.availability_status"
-          hide-offline-status
-        />
-        <Icon
-          v-else
-          icon="i-woot-empty-assignee"
-          class="size-4 text-n-slate-7"
-        />
+      <div class="flex items-center justify-center flex-shrink-0">
+        <ConversationManagerBadge :conversation="chat" :inbox="inbox" compact />
       </div>
 
-      <div class="w-4 flex items-center justify-center flex-shrink-0">
-        <CardStatusIcon :status="chat.status" show-empty />
+      <div class="flex items-center justify-center flex-shrink-0">
+        <ConversationStatusBadge :status="chat.status" compact />
       </div>
 
       <div class="w-px h-3 bg-n-slate-6 flex-shrink-0" />

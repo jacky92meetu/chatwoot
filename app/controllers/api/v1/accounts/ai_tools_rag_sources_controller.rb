@@ -271,6 +271,11 @@ class Api::V1::Accounts::AiToolsRagSourcesController < Api::V1::Accounts::AiTool
     plain_text = raw[:content].to_s
     return false if file_data.blank? && plain_text.blank? && record.rag_file.present?
     return false if file_data.blank? && record.rag_file && plain_text == record.rag_file.content
+    if file_data.present? || plain_text.present?
+      AiTools::RagReindexQuota.ensure_available!(
+        Current.account.id, message: 'Not enough AI credits to index this file. Please top up AI credits and try again.'
+      )
+    end
 
     if file_data.blank? && plain_text.blank?
       record.errors.add(:base, 'Upload a supported document or text file for this source.')

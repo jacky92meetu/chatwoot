@@ -14,6 +14,7 @@ import wootConstants from 'dashboard/constants/globals';
 import AgentLoadingPlaceholder from './agentLoadingPlaceholder.vue';
 import NextInput from 'dashboard/components-next/input/Input.vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
+import ConversationStatusBadge from 'dashboard/components-next/Conversation/ConversationStatusBadge.vue';
 
 const MENU = {
   MARK_AS_READ: 'mark-as-read',
@@ -38,6 +39,7 @@ export default {
     AgentLoadingPlaceholder,
     NextInput,
     Icon,
+    ConversationStatusBadge,
   },
   props: {
     chatId: {
@@ -243,7 +245,9 @@ export default {
     showAssignToAi() {
       const inbox = this.$store.getters['inboxes/getInbox'](this.inboxId);
       if (!inbox?.ai_available) return false;
-      return this.hasAssignee || this.status !== wootConstants.STATUS_TYPE.PENDING;
+      return (
+        this.hasAssignee || this.status !== wootConstants.STATUS_TYPE.PENDING
+      );
     },
     filteredLabels() {
       const labels = this.labelSearchQuery
@@ -336,6 +340,13 @@ export default {
       <hr class="m-1 rounded border-b border-n-weak dark:border-n-weak" />
     </template>
     <template v-if="isAllowed([MENU.STATUS, MENU.SNOOZE])">
+      <div
+        v-if="status && isAllowed([MENU.STATUS])"
+        class="flex items-center justify-between gap-2 px-2 py-1 text-xs text-n-slate-11"
+      >
+        <span>{{ $t('CONVERSATION.HEADER.CURRENT_STATUS') }}</span>
+        <ConversationStatusBadge :status="status" />
+      </div>
       <template v-for="option in statusMenuConfig">
         <MenuItem
           v-if="show(option.key) && isAllowed([MENU.STATUS])"
@@ -361,9 +372,7 @@ export default {
       />
       <hr class="m-1 rounded border-b border-n-weak dark:border-n-weak" />
     </template>
-    <template
-      v-if="isAllowed([MENU.ASSIGN_TO_ME])"
-    >
+    <template v-if="isAllowed([MENU.ASSIGN_TO_ME])">
       <MenuItem
         :option="assignToMeOption"
         variant="icon"

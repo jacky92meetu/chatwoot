@@ -9,6 +9,8 @@ import MoreActions from './MoreActions.vue';
 import Avatar from 'next/avatar/Avatar.vue';
 import SLACardLabel from './components/SLACardLabel.vue';
 import ConversationCallButton from './ConversationCallButton.vue';
+import ConversationStatusBadge from 'dashboard/components-next/Conversation/ConversationStatusBadge.vue';
+import ConversationManagerBadge from 'dashboard/components-next/Conversation/ConversationManagerBadge.vue';
 import wootConstants from 'dashboard/constants/globals';
 import { conversationListPageURL } from 'dashboard/helper/URLHelper';
 import { snoozedReopenTime } from 'dashboard/helper/snoozeHelpers';
@@ -155,6 +157,11 @@ const copyConversationId = async () => {
           </button>
           <span v-if="hasMultipleInboxes">•</span>
           <InboxName v-if="hasMultipleInboxes" :inbox="inbox" class="!mx-0" />
+          <ConversationStatusBadge :status="currentChat.status" />
+          <ConversationManagerBadge
+            :conversation="currentChat"
+            :inbox="inbox"
+          />
           <span v-if="isSnoozed">•</span>
           <span v-if="isSnoozed" class="font-medium text-n-amber-10">
             {{ snoozedDisplayText }}

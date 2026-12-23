@@ -10,6 +10,9 @@ class Ai::GapFaqEntryIndexJob < ApplicationJob
     source = AiToolsRagSource.find_by(account_id: entry.account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
     return unless source
 
+    AiTools::RagReindexQuota.ensure_available!(
+      entry.account_id, message: 'Not enough AI credits to index this answer. Please top up AI credits and try again.'
+    )
     Ai::RagIndexer.index_entry(entry.account, source, Ai::GapFaqWriter.entry_key(source, entry), entry.indexed_text)
   rescue StandardError => e
     Rails.logger.warn("[Ai::GapFaqEntryIndexJob] entry=#{entry_id} #{e.class}: #{e.message}")

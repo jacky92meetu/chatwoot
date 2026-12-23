@@ -70,4 +70,25 @@ describe('ConversationCard', () => {
       'i-lucide-bot'
     );
   });
+
+  it('shows the current status and ownership badges', () => {
+    const chat = {
+      status: 'pending',
+      meta: { assignee_type: 'User', assignee: { id: 2, name: 'Agent' } },
+    };
+    const wrapper = mountComponent(
+      chat,
+      {},
+      { inbox: { id: 1, ai_available: true } }
+    );
+
+    expect(
+      wrapper.findComponent({ name: 'ConversationStatusBadge' }).props('status')
+    ).toBe('pending');
+    expect(
+      wrapper
+        .findComponent({ name: 'ConversationManagerBadge' })
+        .props('conversation')
+    ).toEqual(expect.objectContaining({ status: 'pending' }));
+  });
 });

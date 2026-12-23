@@ -9,6 +9,9 @@ class Ai::GapFixIndexJob < ApplicationJob
     return unless query && query.fix_status == 'approved'
     return if skip_if_account_suspended(query.account_id)
 
+    AiTools::RagReindexQuota.ensure_available!(
+      query.account_id, message: 'Not enough AI credits to index this fix. Please top up AI credits and try again.'
+    )
     index_faq_source(query) if index_faq
     record_verification(query, verify_with(query, index_faq))
   rescue StandardError => e

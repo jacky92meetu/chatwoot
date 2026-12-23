@@ -1,5 +1,6 @@
 {
   "CONVERSATION": {
+    "404": "Sorry, we cannot find the conversation. Please try again",
     "REFERRAL": {
       "AD_LABEL": "Ad",
       "POST_LABEL": "Post",
@@ -9,7 +10,6 @@
     },
     "SELECT_A_CONVERSATION": "Please select a conversation from left pane",
     "CSAT_REPLY_MESSAGE": "Please rate the conversation",
-    "404": "Sorry, we cannot find the conversation. Please try again",
     "SWITCH_VIEW_LAYOUT": "Switch the layout",
     "DASHBOARD_APP_TAB_MESSAGES": "Messages",
     "UNVERIFIED_SESSION": "The identity of this user is not verified",
@@ -173,6 +173,13 @@
         "RT": "RT {status}",
         "MISSED": "missed",
         "DUE": "due"
+      },
+      "MARK_OPEN": "Mark as open",
+      "CURRENT_STATUS": "Current status",
+      "STATUS_ACTIONS": {
+        "MARK_RESOLVED": "Mark as resolved",
+        "MARK_PENDING": "Mark as pending",
+        "SNOOZE": "Snooze"
       }
     },
     "RESOLVE_DROPDOWN": {
@@ -444,6 +451,19 @@
       "UNMUTE": "Unmute mic",
       "VIEW_CHAT_HISTORY": "View chat history",
       "GO_TO_CONVERSATION": "Go to conversation thread"
+    },
+    "STATUS": {
+      "OPEN": "Open",
+      "PENDING": "Pending",
+      "RESOLVED": "Resolved",
+      "SNOOZED": "Snoozed"
+    },
+    "MANAGER": {
+      "AI": "AI bot",
+      "HUMAN": "Human",
+      "AI_HINT": "Managed by AI bot",
+      "HUMAN_HINT": "Managed by a human agent",
+      "HUMAN_NAMED": "Managed by {name}"
     }
   },
   "EMAIL_TRANSCRIPT": {

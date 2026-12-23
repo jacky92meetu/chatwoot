@@ -302,8 +302,8 @@ export const aiToolsAiHandoffAPI = new AiToolsAiHandoffAPI('ai_handoff');
 export const aiToolsAiCacheAPI = new AiToolsAiCacheAPI('ai_cache');
 
 class AiToolsGapFeatureAPI extends AiToolsSettingsAPI {
-  getSettings() {
-    return axios.get(this.url);
+  getSettings(params) {
+    return axios.get(this.url, params ? { params } : undefined);
   }
 
   updateSettings(settings) {

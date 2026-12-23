@@ -57,4 +57,12 @@ RSpec.describe Ai::UsageCostReport do
   it 'falls back to the current month for an invalid month' do
     expect(described_class.new(month: 'nope').month_start).to eq(Time.current.beginning_of_month)
   end
+
+  it 'includes reply suggestion cost in total cost' do
+    usage(account, 'suggest', 0.006, source: 'reply_suggestion')
+    row = report.rows.find { |r| r.account_id == account.id }
+
+    expect(row.reply_suggestion_cost).to be_within(1e-9).of(0.006)
+    expect(row.total_cost).to be_within(1e-9).of(0.009)
+  end
 end

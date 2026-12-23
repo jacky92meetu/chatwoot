@@ -38,6 +38,8 @@ class Api::V1::Accounts::AiToolsAiUnansweredQueriesController < Api::V1::Account
   def analyze
     return render json: { error: 'This gap type cannot be fixed with more knowledge-base content.' }, status: :unprocessable_entity unless @query.analyzable?
     return render json: { error: 'The daily limit of AI analyses has been reached.' }, status: :unprocessable_entity if @query.daily_analysis_cap_reached?
+
+    Ai::ActionCharges.ensure_credits!(Current.account.id, 'gap_suggest')
     return render json: { error: 'An analysis is already running or approved.' }, status: :unprocessable_entity unless @query.queue_analysis!(data_url: params[:data_url])
 
     render json: serialize([@query.reload]).first

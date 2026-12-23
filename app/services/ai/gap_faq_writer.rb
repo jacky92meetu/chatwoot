@@ -33,11 +33,14 @@ module Ai
 
     def call
       validate!
+      AiTools::RagReindexQuota.ensure_available!(
+        @account_id, message: 'Not enough AI credits to index this fix. Please top up AI credits and try again.'
+      )
       Ai::GapApprovalCharge.charge!(@query) unless @manual
       persist!
       @url.present? ? Ai::GapUrlIndexJob.perform_later(@query.id) : Ai::GapFixIndexJob.perform_later(@query.id)
       @query
-    rescue Ai::GapApprovalCharge::Error => e
+    rescue Ai::GapApprovalCharge::Error, AiTools::Limits::LimitError => e
       raise Error, e.message
     end
 

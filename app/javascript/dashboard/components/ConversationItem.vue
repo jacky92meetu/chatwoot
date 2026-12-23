@@ -78,9 +78,6 @@ const showInboxName = computed(
   () => !activeInbox.value && inboxesList.value.length > 1
 );
 const isInboxView = computed(() => !!activeInbox.value);
-const showAssigneeForExpandedCard = computed(
-  () => props.showExpanded || props.showAssignee
-);
 
 const conversationPath = computed(() =>
   frontendURL(
@@ -209,11 +206,9 @@ const onAssignToAi = async () => {
     v-if="showExpanded"
     :chat="source"
     :current-contact="currentContact"
-    :assignee="assignee"
     :inbox="inbox"
     :selected="isConversationSelected(source.id)"
     :is-active-chat="isActiveChat"
-    :show-assignee="showAssigneeForExpandedCard"
     :show-inbox-name="showInboxName"
     :is-inbox-view="isInboxView"
     @select-conversation="onExpandedSelect"

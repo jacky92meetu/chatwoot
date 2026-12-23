@@ -33,6 +33,8 @@ module Ai
       return nil unless fetched
 
       describe_fetched(fetched, kind, title)
+    rescue AiTools::Limits::LimitError
+      raise
     rescue StandardError => e
       Rails.logger.warn("[Ai::RagMediaReader] media failed for #{url}: #{e.class} #{e.message}")
       nil
@@ -44,6 +46,8 @@ module Ai
 
       describe_fetched({ bytes: bytes.to_s.b, content_type: content_type.to_s, filename: filename.to_s },
                        kind, filename)
+    rescue AiTools::Limits::LimitError
+      raise
     rescue StandardError => e
       Rails.logger.warn("[Ai::RagMediaReader] media bytes failed: #{e.class} #{e.message}")
       nil
@@ -78,6 +82,9 @@ module Ai
       cached = cached_text(key)
       return cached if cached.present?
 
+      AiTools::RagReindexQuota.ensure_available!(
+        @account_id, message: 'Not enough AI credits to read media. Please top up AI credits and try again.'
+      )
       client = Ai::LlmClients.for(@cfg, 'media', debug: @cfg.to_h[:settings].to_h['is_debug'] == true,
                                                   account_id: @account_id)
       data = client.responses(

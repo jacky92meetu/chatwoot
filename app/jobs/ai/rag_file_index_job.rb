@@ -11,6 +11,9 @@ class Ai::RagFileIndexJob < ApplicationJob
     config = AiToolsRagSource.find_by(id: hub_config_id, account_id: account_id)
     return unless account && config
 
+    AiTools::RagReindexQuota.ensure_available!(
+      account_id, message: 'Not enough AI credits to index this file. Please top up AI credits and try again.'
+    )
     Ai::RagIndexer.index_file(account, config, force: true)
   end
 end

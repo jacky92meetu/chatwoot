@@ -20,6 +20,7 @@ module Ai
         cfg ||= Ai::HubConfig.load(account_id)
         model = cfg[:ai_tools_rag].to_h['embeddingModel'].to_s
         return 0 if model.blank?
+        return 0 unless AiTools::AiQuota.available?(account_id)
 
         stale = AiToolsSpokeConfig.where(account_id: account_id).active.to_a.select do |spoke|
           spoke.intent_embedding_digest != digest_for(model, spoke)

@@ -131,6 +131,9 @@ module Ai
     end
 
     def ocr_batch(cfg, pages, expected)
+      AiTools::RagReindexQuota.ensure_available!(
+        @account_id, message: 'Not enough AI credits to OCR this PDF. Please top up AI credits and try again.'
+      )
       settings = Ai::RagImageSettings.settings_for(@account_id)
       images = pages.filter_map { |entry| image_content(entry[:path], settings) }
       raise Error, 'The rendered PDF pages exceed the configured image size limit.' if images.empty?
@@ -148,6 +151,9 @@ module Ai
     def single_page_text(cfg, entry, page_number)
       return '' unless entry
 
+      AiTools::RagReindexQuota.ensure_available!(
+        @account_id, message: 'Not enough AI credits to OCR this PDF. Please top up AI credits and try again.'
+      )
       settings = Ai::RagImageSettings.settings_for(@account_id)
       image = image_content(entry[:path], settings)
       return '' unless image
