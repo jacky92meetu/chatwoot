@@ -71,16 +71,17 @@ module Ai
         result = AiTools::AiQuota.consume!(account_id, reference: reference, amount: amount, reason: reason)
         raise InsufficientCreditsError, "Not enough AI credits for this action (#{amount} required)." unless result[:ok]
 
-        record_charge!(account_id, action, amount, result[:mode], reference)
+        record_charge!(account_id, action, amount, result[:mode], reference, cycle_id: result[:cycle_id] || AiTools::BillingCycle.current_id(account_id))
         amount
       end
 
-      def record_charge!(account_id, action, credits, mode, reference = nil)
+      def record_charge!(account_id, action, credits, mode, reference = nil, cycle_id: nil)
         reference_type, reference_id = reference_values(reference)
         AiToolsAiActionCharge.create!(
           account_id: account_id, action: action.to_s, credits: credits.to_i,
           mode: mode.presence || AiTools::AiQuota.mode_for(account_id),
-          reference_type: reference_type, reference_id: reference_id, created_at: Time.current
+          reference_type: reference_type, reference_id: reference_id,
+          cycle_id: cycle_id || AiTools::BillingCycle.current_id(account_id), created_at: Time.current
         )
       rescue StandardError => e
         Rails.logger.warn("[Ai::ActionCharges] charge not recorded: #{e.class}: #{e.message}")

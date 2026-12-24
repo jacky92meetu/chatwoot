@@ -226,8 +226,16 @@ module AiTools
         }
       end
 
+      def period_range(account_id)
+        config_for(account_id)[:period]
+      end
+      public :period_range
+
       def period_for(raw)
         zone = ActiveSupport::TimeZone[raw['billing_timezone'].to_s] || ActiveSupport::TimeZone['UTC']
+        explicit = explicit_period_for(zone, raw)
+        return explicit if explicit
+
         anchor = parse_anchor_date(raw['billing_cycle_anchor_on'])
         return anchored_period_for(zone, anchor) if anchor
 
@@ -249,10 +257,28 @@ module AiTools
         nil
       end
 
+      def explicit_period_for(zone, raw)
+        start_on = parse_anchor_date(raw['billing_period_start_on'])
+        end_on = parse_anchor_date(raw['billing_period_end_on'])
+        return nil unless start_on && end_on && end_on >= start_on
+
+        start_at = boundary(zone, start_on.year, start_on.month, start_on.day)
+        end_at = boundary(zone, end_on.year, end_on.month, end_on.day) + 1.day
+        now = Time.current
+        return nil unless now >= start_at && now < end_at
+
+        [start_at.utc, end_at.utc]
+      end
+
       def anchored_period_for(zone, anchor)
         finish = boundary(zone, anchor.year, anchor.month, anchor.day)
         previous = Date.new(anchor.year, anchor.month, 1).prev_month
         start = boundary(zone, previous.year, previous.month, anchor.day)
+        while start > Time.current
+          finish = start
+          previous_month = finish.in_time_zone(zone).to_date.prev_month
+          start = boundary(zone, previous_month.year, previous_month.month, anchor.day)
+        end
         while finish <= Time.current
           start = finish
           next_month = finish.in_time_zone(zone).to_date.next_month
@@ -276,12 +302,12 @@ module AiTools
       end
 
       def ensure_period_counter!(account_id, period)
-        return if AiToolsAiUsagePeriod.exists?(account_id: account_id, period_start: period[0])
+        existing = AiToolsAiUsagePeriod.exists?(account_id: account_id, period_start: period[0])
+        cycle = AiTools::BillingCycle.sync!(account_id, period: period)
+        return if existing
 
         count = history_count(account_id, period)
-        execute('INSERT INTO ai_tools_ai_usage_periods (account_id, period_start, period_end, used, created_at, updated_at) ' \
-                'VALUES (:a, :s, :e, :u, now(), now()) ON CONFLICT (account_id, period_start) DO NOTHING',
-                a: account_id, s: period[0], e: period[1], u: count)
+        cycle.update_columns(used: count, updated_at: Time.current) if count.positive?
       end
 
       def history_count(account_id, period)
@@ -295,6 +321,7 @@ module AiTools
         limit = config[:limit]
         amount = positive_integer(amount) || 1
         reference_type, reference_id = reference_values(reference)
+        cycle = AiTools::BillingCycle.current(account_id, period: period)
         ensure_period_counter!(account_id, period)
         if reference_id && AiToolsAiUsageCharge.exists?(account_id: account_id, reference_type: reference_type,
                                                     reference_id: reference_id)
@@ -303,7 +330,7 @@ module AiTools
 
         result = { ok: false, mode: MODE_CYCLE, remaining: 0, limit: limit }
         ActiveRecord::Base.transaction do
-          if reference_id && !record_cycle_charge!(account_id, reason, amount, reference_type, reference_id)
+          if reference_id && !record_cycle_charge!(account_id, reason, amount, reference_type, reference_id, cycle.id)
             result = idempotent_cycle_result(account_id, config)
             next
           end
@@ -320,7 +347,7 @@ module AiTools
             raise ActiveRecord::Rollback
           else
             used = used.to_i
-            result = { ok: true, mode: MODE_CYCLE, used: used, limit: limit,
+            result = { ok: true, mode: MODE_CYCLE, used: used, limit: limit, cycle_id: cycle.id,
                        remaining: limit ? [limit - used, 0].max : nil, unlimited: limit.nil? }
           end
         end
@@ -328,11 +355,11 @@ module AiTools
         result
       end
 
-      def record_cycle_charge!(account_id, reason, amount, reference_type, reference_id)
-        binds = { a: account_id, r: reason, c: amount, t: reference_type, i: reference_id }
+      def record_cycle_charge!(account_id, reason, amount, reference_type, reference_id, cycle_id = nil)
+        binds = { a: account_id, r: reason, c: amount, t: reference_type, i: reference_id, cy: cycle_id }
         inserted = connection.select_value(sanitize(<<~SQL.squish, binds))
-          INSERT INTO ai_tools_ai_usage_charges (account_id, reason, credits, reference_type, reference_id, created_at)
-          VALUES (:a, :r, :c, :t, :i, now())
+          INSERT INTO ai_tools_ai_usage_charges (account_id, reason, credits, reference_type, reference_id, cycle_id, created_at)
+          VALUES (:a, :r, :c, :t, :i, :cy, now())
           ON CONFLICT (account_id, reference_type, reference_id) WHERE reference_id IS NOT NULL
           DO NOTHING
           RETURNING id
@@ -344,6 +371,7 @@ module AiTools
         used = cycle_used_for(account_id)
         limit = config[:limit]
         { ok: true, mode: MODE_CYCLE, used: used, limit: limit, idempotent: true,
+          cycle_id: AiTools::BillingCycle.current_id(account_id, period: config[:period]),
           remaining: limit ? [limit - used, 0].max : nil, unlimited: limit.nil? }
       end
 

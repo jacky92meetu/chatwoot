@@ -19,6 +19,7 @@
 #  updated_at       :datetime         not null
 #  account_id       :bigint           not null
 #  actor_id         :bigint
+#  cycle_id         :bigint
 #  source_id        :bigint
 #
 # Indexes
@@ -26,10 +27,12 @@
 #  index_ai_tools_ai_package_renewals_on_account_id          (account_id)
 #  index_ai_tools_ai_package_renewals_on_account_period      (account_id,period_start)
 #  index_ai_tools_ai_package_renewals_on_account_renewed_at  (account_id,renewed_at)
+#  index_ai_tools_ai_package_renewals_on_cycle_id            (cycle_id)
 #
 # Foreign Keys
 #
 #  fk_rails_...  (account_id => accounts.id) ON DELETE => cascade
+#  fk_rails_...  (cycle_id => ai_tools_ai_usage_periods.id) ON DELETE => nullify
 #
 class AiToolsAiPackageRenewal < ApplicationRecord
   self.table_name = 'ai_tools_ai_package_renewals'

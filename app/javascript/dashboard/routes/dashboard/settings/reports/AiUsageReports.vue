@@ -462,7 +462,9 @@ const onFilterChange = ({
                 class="border-t border-n-weak"
               >
                 <td class="py-2">{{ formatDate(period.period_start) }}</td>
-                <td class="py-2">{{ formatDate(period.period_end) }}</td>
+                <td class="py-2">
+                  {{ formatDate(period.period_end_date || period.period_end) }}
+                </td>
                 <td class="py-2 text-right">{{ formatNumber(period.used) }}</td>
                 <td class="py-2 text-right">
                   {{

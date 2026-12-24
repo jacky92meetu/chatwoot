@@ -84,6 +84,7 @@ module AiTools
             usage.mode = mode
             usage.source_type = 'reindex'
             usage.period_start = period
+            usage.cycle_id = AiTools::BillingCycle.current_id(account_id)
           end
         end
       end
@@ -116,6 +117,7 @@ module AiTools
         AiToolsRagReindexUsage.create!(
           account_id: account_id, hub_config_id: hub_config.id, run_id: nil,
           source_key: source_key, source_type: source_type, mode: mode,
+          cycle_id: AiTools::BillingCycle.current_id(account_id),
           period_start: mode == AiTools::AiQuota::MODE_CYCLE ? current_period_start(account_id) : nil
         )
       end
@@ -177,9 +179,16 @@ module AiTools
 
       def bucket_for(account_id)
         key, period = bucket_key_for(account_id)
-        AiToolsRagEmbeddingBucket.find_or_create_by!(account_id: account_id, bucket_key: key) do |bucket|
+        cycle_id = AiTools::BillingCycle.current_id(account_id)
+        bucket = AiToolsRagEmbeddingBucket.find_or_initialize_by(account_id: account_id, bucket_key: key)
+        if bucket.new_record?
           bucket.period_start = period
+          bucket.cycle_id = cycle_id
+          bucket.save!
+        elsif bucket.cycle_id.nil? && cycle_id
+          bucket.update_column(:cycle_id, cycle_id)
         end
+        bucket
       rescue ActiveRecord::RecordNotUnique
         AiToolsRagEmbeddingBucket.find_by!(account_id: account_id, bucket_key: key)
       end

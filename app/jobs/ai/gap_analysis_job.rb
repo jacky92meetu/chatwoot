@@ -41,6 +41,7 @@ class Ai::GapAnalysisJob < ApplicationJob
     kept = query.ai_analysis.to_h.slice('faq_tests', 'draft_tests', 'spoke_tests', 'faq_answers')
     # Suggestion charges are action charges (`gap_suggest`), not approval credits.
     query.update!(ai_analysis: analysis.merge(kept), fix_status: 'ready', analysed_at: Time.current,
+                  cycle_id: query.cycle_id || AiTools::BillingCycle.current_id(query.account_id),
                   agent_reply_signature: analysis['agent_reply_signature'],
                   analysis_cost_usd: query.analysis_cost_usd.to_f + analysis['cost_usd'].to_f)
     Ai::GapAutoApprove.call(query) if auto

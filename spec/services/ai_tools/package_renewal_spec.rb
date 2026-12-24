@@ -78,25 +78,28 @@ RSpec.describe AiTools::PackageRenewal do
       expect(Time.zone.parse(quota_after[:period_end])).to eq(period_end)
     end
 
-    it 'renews with an exact future cycle end date' do
-      travel_to(Time.utc(2026, 12, 15, 12)) do
-        renewal = described_class.new(account, actor: actor, renewal_date: '2027-01-10').perform
+    it 'renews with a new billing period start date' do
+      travel_to(Time.utc(2026, 12, 23, 12)) do
+        renewal = described_class.new(account, actor: actor, renewal_date: '2026-12-10').perform
         quota_after = AiTools::AiQuota.status(account.id)
 
         expect(renewal).to have_attributes(period_start: Time.utc(2026, 12, 10), period_end: Time.utc(2027, 1, 10))
         expect(quota_after[:period_start]).to eq('2026-12-10T00:00:00Z')
         expect(quota_after[:period_end]).to eq('2027-01-10T00:00:00Z')
-        expect(AiTools::Limits.setting_values(account.id)['billing_cycle_anchor_on']).to eq('2027-01-10')
+        settings = AiTools::Limits.setting_values(account.id)
+        expect(settings['billing_period_start_on']).to eq('2026-12-10')
+        expect(settings['billing_period_end_on']).to eq('2027-01-09')
+        expect(settings['billing_cycle_anchor_on']).to eq('2027-01-10')
       end
     end
 
-    it 'rejects an invalid or past renewal date' do
+    it 'rejects an invalid or future billing period start date' do
       expect do
         described_class.new(account, actor: actor, renewal_date: 'not-a-date').perform
       end.to raise_error(AiTools::PackageRenewal::Error, /valid date/)
 
       expect do
-        described_class.new(account, actor: actor, renewal_date: 1.day.ago.to_date.iso8601).perform
+        described_class.new(account, actor: actor, renewal_date: 1.day.from_now.to_date.iso8601).perform
       end.to raise_error(AiTools::PackageRenewal::Error, /future/)
     end
   end

@@ -54,7 +54,8 @@ class Ai::UnansweredQueryLogger
         account_id: attrs[:account_id],
         question: text,
         question_normalized: AiToolsAiUnansweredQuery.normalize(text).first(NORMALIZED_LIMIT),
-        reason: attrs[:reason].to_s
+        reason: attrs[:reason].to_s,
+        cycle_id: AiTools::BillingCycle.current_id(attrs[:account_id])
       }.merge(context_attributes(attrs))
     end
 

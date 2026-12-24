@@ -270,13 +270,14 @@ class V2::Reports::AiUsageBuilder
 
     AiToolsAiUsagePeriod.where(account_id: account.id)
                     .where('period_end > ? AND period_start < ?', since_time, until_time)
-                    .order(period_start: :desc)
+                    .active_first
                     .limit(24)
                     .map do |period|
       rag_used = rag_by_period[period.period_start].to_i
       {
         period_start: period.period_start.iso8601,
         period_end: period.period_end.iso8601,
+        period_end_date: period.inclusive_period_end_date.iso8601,
         used: period.used,
         limit: current_status[:limit],
         remaining: current_status[:limit] ? [current_status[:limit] - period.used, 0].max : nil,

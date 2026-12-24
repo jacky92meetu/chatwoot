@@ -222,4 +222,20 @@ RSpec.describe AiTools::AiQuota do
 
     expect(described_class.status(account.id)).to include(enabled: false)
   end
+
+  describe 'explicit billing period' do
+    it 'uses explicit dates and rolls a future anchor back to the current monthly cycle' do
+      create_limits('ai_replies_month' => 10, 'billing_timezone' => 'UTC',
+                    'billing_period_start_on' => '2026-12-01', 'billing_period_end_on' => '2027-01-31',
+                    'billing_cycle_anchor_on' => '2027-02-01')
+      travel_to(Time.utc(2026, 12, 23, 12)) do
+        expect(described_class.status(account.id)).to include(period_start: '2026-12-01T00:00:00Z',
+                                                               period_end: '2027-02-01T00:00:00Z')
+      end
+      travel_to(Time.utc(2027, 2, 10, 12)) do
+        expect(described_class.status(account.id)).to include(period_start: '2027-02-01T00:00:00Z',
+                                                               period_end: '2027-03-01T00:00:00Z')
+      end
+    end
+  end
 end

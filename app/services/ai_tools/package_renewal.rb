@@ -19,7 +19,8 @@ module AiTools
     end
 
     def perform
-      raise Error, 'Renewal date must be in the future.' if @renewal_date && @renewal_date <= today_in_billing_zone
+      validate_renewal_date!
+
 
       lock_key = "ai_tools-ai-package-renewal:#{@account.id}"
       idempotency_key = "ai_tools-ai-package-renewal-idempotency:#{@account.id}"
@@ -40,12 +41,24 @@ module AiTools
 
     private
 
+    def validate_renewal_date!
+      return unless @renewal_date
+
+      mode = AiTools::AiQuota.mode_for(@account.id)
+      if mode == AiTools::AiQuota::MODE_CYCLE
+        raise Error, 'Renewal start date cannot be in the future.' if @renewal_date > today_in_billing_zone
+      elsif @renewal_date <= today_in_billing_zone
+        raise Error, 'Renewal date must be in the future.'
+      end
+    end
+
     def renew_cycle
       apply_cycle_anchor! if @renewal_date
       quota = AiTools::AiQuota.status(@account.id)
       period_start = parse_time(quota[:period_start])
       period_end = parse_time(quota[:period_end])
       raise Error, 'The account does not have an active billing cycle.' unless period_start && period_end
+      AiTools::BillingCycle.sync!(@account.id, period: [period_start, period_end])
 
       renewal_time = Time.current
       usage_before = cycle_usage(period_start)
@@ -81,6 +94,7 @@ module AiTools
         ai_used_before: usage_before[:ai],
         rag_used_before: usage_before[:rag],
         package_snapshot: package_snapshot,
+        cycle_id: AiTools::BillingCycle.current_id(@account.id),
         renewed_at: renewal_time
       )
     end
@@ -126,6 +140,7 @@ module AiTools
         source_type: source.class.name,
         source_id: source.id,
         package_snapshot: package_snapshot,
+        cycle_id: AiTools::BillingCycle.current_id(@account.id),
         renewed_at: renewal_time
       )
     end
@@ -159,9 +174,16 @@ module AiTools
     end
 
     def apply_cycle_anchor!
-      values = AiTools::Limits.setting_values(@account.id).merge('billing_cycle_anchor_on' => @renewal_date.iso8601)
+      next_reset = @renewal_date >> 1
+      period_end_on = next_reset - 1.day
+      values = AiTools::Limits.setting_values(@account.id).merge(
+        'billing_period_start_on' => @renewal_date.iso8601,
+        'billing_period_end_on' => period_end_on.iso8601,
+        'billing_cycle_anchor_on' => next_reset.iso8601
+      )
       Ai::HubSettingStore.write_value!(@account.id, AiTools::Limits::SETTING_NAME, values,
                                        description: 'Per-account package limits. 0 or blank means unlimited.')
+      AiTools::BillingCycle.sync!(@account.id)
     end
 
     def renewal_expires_at

@@ -1,0 +1,173 @@
+<% content_for(:title) do %>
+  Billing & Invoices
+<% end %>
+
+<header class="main-content__header" role="banner">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="main-content__page-title"><%= content_for(:title) %></h1>
+      <p class="mt-1 mb-0 text-sm text-slate-600">
+        Manage account AI packages, billing cycles, renewals, credit top-ups, payments and e-invoices.
+      </p>
+    </div>
+  </div>
+</header>
+
+<section class="main-content__body">
+  <%= form_with url: super_admin_billing_path, method: :get, local: true, class: 'mb-4 flex flex-wrap items-end gap-3' do %>
+    <div>
+      <%= label_tag :q, 'Account / invoice', class: 'block text-xs uppercase text-slate-500' %>
+      <%= text_field_tag :q, @filters[:q], placeholder: 'Search account or invoice', class: 'mt-1 rounded border border-slate-300 px-2 py-1' %>
+    </div>
+    <div>
+      <%= label_tag :cycle_id, 'Billing cycle', class: 'block text-xs uppercase text-slate-500' %>
+      <%= select_tag :cycle_id, options_for_select([['All cycles', '']] + @cycles.map { |c| ["##{c.id} · #{c.period_label}", c.id] }, @filters[:cycle_id].positive? ? @filters[:cycle_id] : ''),
+                     class: 'mt-1 rounded border border-slate-300 px-2 py-1' %>
+    </div>
+    <%= submit_tag 'Filter', class: 'button' %>
+    <%= link_to 'Clear', super_admin_billing_path, class: 'button' %>
+  <% end %>
+
+  <h2 class="mb-3 text-lg font-semibold">Accounts & billing controls</h2>
+  <div class="overflow-x-auto mb-8">
+    <table class="collection-data w-full text-left text-sm">
+      <thead>
+        <tr>
+          <th>Account</th>
+          <th>Package</th>
+          <th>Mode</th>
+          <th>Cycle ID / period</th>
+          <th>Usage / balance</th>
+          <th>Renew</th>
+          <th>Top up credits</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @account_rows.each do |row| %>
+          <% account = row[:account] %>
+          <% quota = row[:quota] %>
+          <% cycle = row[:cycle] %>
+          <% pkg = row[:package] %>
+          <tr>
+            <td>
+              <%= link_to account.name, super_admin_account_path(account), class: 'font-medium' %>
+              <div class="text-xs text-slate-500">ID <%= account.id %></div>
+            </td>
+            <td>
+              <%= row[:package_label] %>
+              <div class="text-xs text-slate-500"><%= pkg ? "#{number_to_currency(pkg.price)}" : '—' %></div>
+            </td>
+            <td><%= quota[:mode] == 'credit' ? 'Credit' : 'Cycle' %></td>
+            <td>
+              <% if cycle %>
+                <div>Cycle #<%= cycle.id %></div>
+                <div class="text-xs text-slate-500"><%= cycle.period_label %></div>
+              <% else %>
+                <span class="text-xs text-slate-500">No active cycle row</span>
+              <% end %>
+            </td>
+            <td>
+              <% if quota[:mode] == 'credit' %>
+                Balance: <strong><%= quota[:remaining].to_i %></strong> credits
+              <% else %>
+                <strong><%= quota[:used].to_i %></strong> / <%= quota[:limit] || '∞' %> credits used
+                <div class="text-xs text-slate-500">Remaining: <%= quota[:remaining].nil? ? '∞' : quota[:remaining] %></div>
+              <% end %>
+            </td>
+            <td>
+              <%= form_with url: super_admin_renew_billing_account_path(account_id: account.id), method: :post, local: true, class: 'flex flex-col gap-1' do |f| %>
+                <%= f.date_field :renewal_date, class: 'rounded border border-slate-300 px-2 py-1 text-xs',
+                                 aria: { label: "New billing period start date for #{account.name}" } %>
+                <%= f.submit 'Renew now', class: 'button button--small' %>
+              <% end %>
+            </td>
+            <td>
+              <% if quota[:mode] == 'credit' %>
+                <%= form_with url: super_admin_topup_billing_account_path(account_id: account.id), method: :post, local: true, class: 'flex flex-wrap items-end gap-1' do |f| %>
+                  <%= f.number_field :credits, value: 100, min: 1, class: 'w-20 rounded border border-slate-300 px-2 py-1 text-xs', aria: { label: "Credits to add for #{account.name}" } %>
+                  <%= f.number_field :amount, value: 0, min: 0, step: '0.01', class: 'w-20 rounded border border-slate-300 px-2 py-1 text-xs', aria: { label: "Invoice amount for #{account.name}" } %>
+                  <%= f.submit 'Top up', class: 'button button--small' %>
+                <% end %>
+              <% else %>
+                <span class="text-xs text-slate-500">Credit-mode accounts only</span>
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 class="mb-3 text-lg font-semibold">Invoices</h2>
+  <% if @invoices.empty? %>
+    <p class="text-sm text-slate-500">No invoices found.</p>
+  <% else %>
+    <div class="overflow-x-auto mb-8">
+      <table class="collection-data w-full text-left text-sm">
+        <thead>
+          <tr><th>Invoice</th><th>Account</th><th>Cycle</th><th>Period</th><th>Package</th><th class="text-right">Total</th><th class="text-right">Paid</th><th>Status</th><th>Issued</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          <% @invoices.each do |invoice| %>
+            <tr>
+              <td><%= link_to invoice.invoice_number, super_admin_billing_invoice_path(invoice), class: 'font-medium' %></td>
+              <td><%= invoice.account_name || invoice.account&.name %></td>
+              <td><%= invoice.cycle_id ? "##{invoice.cycle_id}" : '—' %></td>
+              <td><%= invoice.period_label %></td>
+              <td><%= invoice.package_name || '—' %></td>
+              <td class="text-right"><%= number_to_currency(invoice.total, unit: invoice.currency) %></td>
+              <td class="text-right"><%= number_to_currency(invoice.amount_paid, unit: invoice.currency) %></td>
+              <td><%= invoice.status %></td>
+              <td><%= invoice.issued_on || invoice.created_at.to_date %></td>
+              <td><%= link_to 'View', super_admin_billing_invoice_path(invoice), class: 'button button--small' %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+
+  <h2 class="mb-3 text-lg font-semibold">Payment history</h2>
+  <% if @payments.empty? %>
+    <p class="text-sm text-slate-500">No payments recorded.</p>
+  <% else %>
+    <div class="overflow-x-auto mb-8">
+      <table class="collection-data w-full text-left text-sm">
+        <thead><tr><th>Date</th><th>Account</th><th>Type</th><th>Invoice</th><th class="text-right">Amount</th><th>Method</th><th>Reference</th><th>Status</th></tr></thead>
+        <tbody>
+          <% @payments.each do |payment| %>
+            <tr>
+              <td><%= (payment.paid_at || payment.created_at).strftime('%Y-%m-%d %H:%M') %></td>
+              <td><%= payment.account&.name %></td>
+              <td><%= payment.payment_type %></td>
+              <td><%= payment.invoice ? link_to(payment.invoice.invoice_number, super_admin_billing_invoice_path(payment.invoice)) : '—' %></td>
+              <td class="text-right"><%= number_to_currency(payment.amount, unit: payment.currency) %></td>
+              <td><%= payment.method %></td>
+              <td><%= payment.reference || '—' %></td>
+              <td><%= payment.status %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+
+  <h2 class="mb-3 text-lg font-semibold">Credit top-up / added credits history</h2>
+  <div class="overflow-x-auto">
+    <table class="collection-data w-full text-left text-sm">
+      <thead><tr><th>Date</th><th>Account ID</th><th>Reason</th><th class="text-right">Delta</th><th class="text-right">Balance after</th><th>Note</th></tr></thead>
+      <tbody>
+        <% @credit_history.each do |tx| %>
+          <tr>
+            <td><%= tx.created_at.strftime('%Y-%m-%d %H:%M') %></td>
+            <td><%= tx.account_id %></td>
+            <td><%= tx.reason %></td>
+            <td class="text-right"><%= tx.delta.to_i.positive? ? "+#{tx.delta.to_i}" : tx.delta.to_i %></td>
+            <td class="text-right"><%= tx.balance_after %></td>
+            <td><%= tx.note %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+</section>

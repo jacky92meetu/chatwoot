@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Invoice <%= @invoice.invoice_number %></title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #0f172a; margin: 40px; }
+    h1 { margin: 0 0 4px; font-size: 28px; }
+    .muted { color: #64748b; font-size: 13px; }
+    .row { display: flex; justify-content: space-between; gap: 32px; margin: 28px 0; }
+    table { width: 100%; border-collapse: collapse; margin: 20px 0; }
+    th, td { padding: 10px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; font-size: 14px; }
+    th:last-child, td:last-child, th:nth-child(2), td:nth-child(2), th:nth-child(3), td:nth-child(3) { text-align: right; }
+    .totals { margin-left: auto; width: 280px; }
+    .totals div { display: flex; justify-content: space-between; padding: 5px 0; font-size: 14px; }
+    .total { font-weight: 700; border-top: 1px solid #cbd5e1; margin-top: 4px; padding-top: 8px !important; }
+    @media print { body { margin: 20px; } .no-print { display: none; } }
+  </style>
+</head>
+<body>
+  <div class="no-print" style="margin-bottom: 20px;">
+    <button onclick="window.print()">Print / Save PDF</button>
+  </div>
+  <h1>INVOICE</h1>
+  <div class="muted"><%= @invoice.invoice_number %> · <%= @invoice.status.upcase %></div>
+  <div class="row">
+    <div>
+      <div class="muted">BILLED TO</div>
+      <strong><%= @invoice.account_name %></strong><br>
+      <%= @invoice.billing_email %>
+    </div>
+    <div style="text-align:right;">
+      <div><strong>Issued:</strong> <%= @invoice.issued_on || @invoice.created_at.to_date %></div>
+      <div><strong>Due:</strong> <%= @invoice.due_on || '—' %></div>
+      <div><strong>Billing period:</strong> <%= @invoice.period_label %></div>
+      <% if @invoice.cycle_id %><div><strong>Cycle:</strong> #<%= @invoice.cycle_id %></div><% end %>
+    </div>
+  </div>
+  <table>
+    <thead><tr><th>Description</th><th>Qty</th><th>Unit price</th><th>Amount</th></tr></thead>
+    <tbody>
+      <% Array(@invoice.line_items).each do |item| %>
+        <tr>
+          <td><%= item['description'] %></td>
+          <td><%= item['quantity'] %></td>
+          <td><%= number_to_currency(item['unit_price'], unit: @invoice.currency) %></td>
+          <td><%= number_to_currency(item['amount'], unit: @invoice.currency) %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+  <div class="totals">
+    <div><span>Subtotal</span><span><%= number_to_currency(@invoice.subtotal, unit: @invoice.currency) %></span></div>
+    <div><span>Tax</span><span><%= number_to_currency(@invoice.tax_amount, unit: @invoice.currency) %></span></div>
+    <div class="total"><span>Total</span><span><%= number_to_currency(@invoice.total, unit: @invoice.currency) %></span></div>
+    <div><span>Paid</span><span><%= number_to_currency(@invoice.amount_paid, unit: @invoice.currency) %></span></div>
+    <div><span>Balance due</span><span><%= number_to_currency(@invoice.balance_due, unit: @invoice.currency) %></span></div>
+  </div>
+  <% if @invoice.notes.present? %><p class="muted" style="margin-top:28px;"><%= @invoice.notes %></p><% end %>
+</body>
+</html>

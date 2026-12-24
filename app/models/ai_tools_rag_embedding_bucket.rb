@@ -12,14 +12,17 @@
 #  created_at      :datetime         not null
 #  updated_at      :datetime         not null
 #  account_id      :bigint           not null
+#  cycle_id        :bigint
 #
 # Indexes
 #
 #  index_ai_tools_rag_embedding_buckets_on_account_key  (account_id,bucket_key) UNIQUE
+#  index_ai_tools_rag_embedding_buckets_on_cycle_id     (cycle_id)
 #
 # Foreign Keys
 #
 #  fk_rails_...  (account_id => accounts.id) ON DELETE => cascade
+#  fk_rails_...  (cycle_id => ai_tools_ai_usage_periods.id) ON DELETE => nullify
 #
 class AiToolsRagEmbeddingBucket < ApplicationRecord
   self.table_name = 'ai_tools_rag_embedding_buckets'

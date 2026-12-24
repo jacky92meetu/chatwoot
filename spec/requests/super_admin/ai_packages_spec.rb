@@ -246,15 +246,19 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(flash[:notice]).to include('usage reset')
   end
 
-  it 'renews an account with an exact new cycle date' do
+  it 'renews an account with a new billing period start date' do
     sign_in(super_admin, scope: :super_admin)
-    renewal_date = 30.days.from_now.to_date.iso8601
+    start_date = Date.yesterday.iso8601
+    next_reset = (Date.yesterday >> 1).iso8601
 
-    post "/super_admin/ai_packages/#{account.id}/renew", params: { renewal_date: renewal_date }
+    post "/super_admin/ai_packages/#{account.id}/renew", params: { renewal_date: start_date }
 
     expect(response).to redirect_to(super_admin_ai_packages_path)
-    expect(flash[:notice]).to include("New cycle resets #{renewal_date}")
-    expect(AiTools::Limits.setting_values(account.id)['billing_cycle_anchor_on']).to eq(renewal_date)
+    expect(flash[:notice]).to include('New period starts')
+    expect(AiTools::Limits.setting_values(account.id)).to include(
+      'billing_period_start_on' => start_date,
+      'billing_cycle_anchor_on' => next_reset
+    )
   end
 
   it 'renders the account-specific AI Hub settings page' do

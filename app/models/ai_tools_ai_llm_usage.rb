@@ -15,10 +15,16 @@
 #  source           :string
 #  created_at       :datetime         not null
 #  account_id       :bigint
+#  cycle_id         :bigint
 #
 # Indexes
 #
 #  index_ai_tools_ai_llm_usages_on_account_created  (account_id,created_at)
+#  index_ai_tools_ai_llm_usages_on_cycle_id         (cycle_id)
+#
+# Foreign Keys
+#
+#  fk_rails_...  (cycle_id => ai_tools_ai_usage_periods.id) ON DELETE => nullify
 #
 class AiToolsAiLlmUsage < ApplicationRecord
   self.table_name = 'ai_tools_ai_llm_usages'

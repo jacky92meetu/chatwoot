@@ -17,6 +17,7 @@
 #  created_at        :datetime         not null
 #  updated_at        :datetime         not null
 #  account_id        :bigint           not null
+#  cycle_id          :bigint
 #  hub_config_id     :uuid             not null
 #  run_id            :bigint
 #
@@ -24,11 +25,13 @@
 #
 #  index_ai_tools_rag_reindex_usages_on_account_created  (account_id,created_at)
 #  index_ai_tools_rag_reindex_usages_on_account_period   (account_id,period_start)
+#  index_ai_tools_rag_reindex_usages_on_cycle_id         (cycle_id)
 #  index_ai_tools_rag_reindex_usages_on_run_source       (account_id,hub_config_id,run_id) UNIQUE
 #
 # Foreign Keys
 #
 #  fk_rails_...  (account_id => accounts.id) ON DELETE => cascade
+#  fk_rails_...  (cycle_id => ai_tools_ai_usage_periods.id) ON DELETE => nullify
 #  fk_rails_...  (hub_config_id => ai_tools_rag_sources.id) ON DELETE => cascade
 #  fk_rails_...  (run_id => ai_tools_rag_index_runs.id) ON DELETE => cascade
 #

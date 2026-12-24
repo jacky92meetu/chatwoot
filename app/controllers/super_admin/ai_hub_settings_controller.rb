@@ -65,7 +65,7 @@ class SuperAdmin::AiHubSettingsController < SuperAdmin::ApplicationController
   end
 
   def update_package_limit
-    render json: Ai::PackageLimitSettings.update!(@account.id, params[:values] || {})
+    render json: Ai::PackageLimitSettings.update!(@account.id, params[:values] || {}, current_super_admin)
   end
 
   def pii

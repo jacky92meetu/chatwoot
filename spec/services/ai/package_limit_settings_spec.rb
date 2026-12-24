@@ -50,4 +50,49 @@ RSpec.describe Ai::PackageLimitSettings do
     expect { described_class.update!(account.id, 'billing_timezone' => 'Not/AZone') }
       .to raise_error(described_class::InvalidError, /valid timezone/)
   end
+
+  it 'stores an explicit inclusive billing period and derives the next cycle anchor' do
+    travel_to(Time.utc(2026, 12, 23, 12)) do
+      cycle = AiToolsAiUsagePeriod.create!(account_id: account.id, period_start: Time.utc(2026, 12, 1),
+                                           period_end: Time.utc(2027, 1, 1), status: 'active')
+      result = described_class.update!(account.id, 'billing_period_start_on' => '2026-12-01',
+                                                  'billing_period_end_on' => '2027-01-31')
+      expect(result[:values]).to include('billing_period_start_on' => '2026-12-01',
+                                         'billing_period_end_on' => '2027-01-31',
+                                         'billing_cycle_anchor_on' => '2027-02-01')
+      expect(AiTools::AiQuota.period_range(account.id).map { |t| t.utc.iso8601 }).to eq(%w[2026-12-01T00:00:00Z 2027-02-01T00:00:00Z])
+      expect(cycle.reload).to have_attributes(period_start: Time.utc(2026, 12, 1),
+                                              period_end: Time.utc(2027, 2, 1), status: 'active')
+      expect { described_class.update!(account.id, 'billing_period_start_on' => '2026-12-01',
+                                                   'billing_period_end_on' => '2027-01-31') }.not_to raise_error
+      renewals = AiToolsAiPackageRenewal.where(account_id: account.id, reason: 'period_changed')
+      expect(renewals.count).to eq(1)
+      expect(renewals.first.cycle_id).to eq(cycle.id)
+    end
+  end
+
+  it 'rolls to the next anchored period after the explicit period ends' do
+    travel_to(Time.utc(2026, 12, 23, 12)) do
+      described_class.update!(account.id, 'billing_period_start_on' => '2026-12-01',
+                                          'billing_period_end_on' => '2027-01-31')
+    end
+
+    travel_to(Time.utc(2027, 2, 1, 12)) do
+      period = AiTools::AiQuota.period_range(account.id)
+      expect(period.map { |t| t.utc.iso8601 }).to eq(%w[2027-02-01T00:00:00Z 2027-03-01T00:00:00Z])
+      cycle = described_class.update!(account.id, 'billing_timezone' => 'UTC')
+      expect(cycle[:values]).to include('billing_period_end_on' => '2027-01-31')
+      expect(AiToolsAiUsagePeriod.find_by(account_id: account.id, period_start: Time.utc(2027, 2, 1))&.period_label)
+        .to be_present
+    end
+  end
+
+  it 'rejects an explicit billing period that does not include today' do
+    travel_to(Time.utc(2026, 12, 23, 12)) do
+      expect do
+        described_class.update!(account.id, 'billing_period_start_on' => '2027-01-01',
+                                            'billing_period_end_on' => '2027-01-31')
+      end.to raise_error(described_class::InvalidError, /include today/)
+    end
+  end
 end

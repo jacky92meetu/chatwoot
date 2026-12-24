@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_31_001600) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -188,8 +188,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
     t.string "reference_type"
     t.bigint "reference_id"
     t.datetime "created_at", null: false
+    t.bigint "cycle_id"
     t.index ["account_id", "action", "created_at"], name: "index_ai_tools_ai_action_charges_on_account_action_created"
     t.index ["account_id", "created_at"], name: "index_ai_tools_ai_action_charges_on_account_created"
+    t.index ["cycle_id"], name: "index_ai_tools_ai_action_charges_on_cycle_id"
   end
 
   create_table "ai_tools_ai_cost_scenarios", force: :cascade do |t|
@@ -273,6 +275,37 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
     t.index ["account_id"], name: "index_ai_tools_ai_intent_rules_on_account_id"
   end
 
+  create_table "ai_tools_ai_invoices", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "cycle_id"
+    t.string "invoice_number", null: false
+    t.string "status", default: "issued", null: false
+    t.string "currency", default: "USD", null: false
+    t.string "account_name"
+    t.string "billing_email"
+    t.string "package_name"
+    t.jsonb "package_snapshot", default: {}, null: false
+    t.jsonb "line_items", default: [], null: false
+    t.decimal "subtotal", precision: 12, scale: 2, default: "0.0", null: false
+    t.decimal "tax_amount", precision: 12, scale: 2, default: "0.0", null: false
+    t.decimal "total", precision: 12, scale: 2, default: "0.0", null: false
+    t.decimal "amount_paid", precision: 12, scale: 2, default: "0.0", null: false
+    t.datetime "period_start"
+    t.datetime "period_end"
+    t.date "issued_on"
+    t.date "due_on"
+    t.datetime "paid_at"
+    t.datetime "emailed_at"
+    t.text "notes"
+    t.bigint "created_by_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_ai_tools_ai_invoices_on_account_id"
+    t.index ["cycle_id"], name: "index_ai_tools_ai_invoices_on_cycle_id"
+    t.index ["invoice_number"], name: "index_ai_tools_ai_invoices_on_invoice_number", unique: true
+    t.index ["status"], name: "index_ai_tools_ai_invoices_on_status"
+  end
+
   create_table "ai_tools_ai_llm_usages", force: :cascade do |t|
     t.bigint "account_id"
     t.string "role"
@@ -285,7 +318,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
     t.decimal "cost_usd", precision: 12, scale: 8
     t.datetime "created_at", null: false
     t.string "source"
+    t.bigint "cycle_id"
     t.index ["account_id", "created_at"], name: "index_ai_tools_ai_llm_usages_on_account_created"
+    t.index ["cycle_id"], name: "index_ai_tools_ai_llm_usages_on_cycle_id"
   end
 
   create_table "ai_tools_ai_package_renewals", force: :cascade do |t|
@@ -306,9 +341,11 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "reason", default: "renewal", null: false
+    t.bigint "cycle_id"
     t.index ["account_id", "period_start"], name: "index_ai_tools_ai_package_renewals_on_account_period"
     t.index ["account_id", "renewed_at"], name: "index_ai_tools_ai_package_renewals_on_account_renewed_at"
     t.index ["account_id"], name: "index_ai_tools_ai_package_renewals_on_account_id"
+    t.index ["cycle_id"], name: "index_ai_tools_ai_package_renewals_on_cycle_id"
   end
 
   create_table "ai_tools_ai_packages", force: :cascade do |t|
@@ -322,12 +359,36 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
     t.index ["slug"], name: "index_ai_tools_ai_packages_on_slug", unique: true
   end
 
+  create_table "ai_tools_ai_payments", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "invoice_id"
+    t.bigint "cycle_id"
+    t.string "payment_type", default: "manual", null: false
+    t.decimal "amount", precision: 12, scale: 2, default: "0.0", null: false
+    t.string "currency", default: "USD", null: false
+    t.string "method", default: "manual", null: false
+    t.string "reference"
+    t.string "status", default: "completed", null: false
+    t.datetime "paid_at"
+    t.bigint "recorded_by_id"
+    t.text "notes"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_ai_tools_ai_payments_on_account_id"
+    t.index ["cycle_id"], name: "index_ai_tools_ai_payments_on_cycle_id"
+    t.index ["invoice_id"], name: "index_ai_tools_ai_payments_on_invoice_id"
+    t.index ["payment_type"], name: "index_ai_tools_ai_payments_on_payment_type"
+    t.index ["status"], name: "index_ai_tools_ai_payments_on_status"
+  end
+
   create_table "ai_tools_ai_playground_runs", force: :cascade do |t|
     t.bigint "account_id", null: false
     t.decimal "cost_usd", precision: 12, scale: 8, default: "0.0", null: false
     t.integer "llm_calls", default: 0, null: false
     t.datetime "created_at", null: false
+    t.bigint "cycle_id"
     t.index ["account_id", "created_at"], name: "index_ai_tools_ai_playground_runs_on_account_created"
+    t.index ["cycle_id"], name: "index_ai_tools_ai_playground_runs_on_cycle_id"
   end
 
   create_table "ai_tools_ai_unanswered_queries", force: :cascade do |t|
@@ -365,6 +426,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
     t.integer "fix_analysis_count", default: 0, null: false
     t.boolean "fix_auto_approved", default: false, null: false
     t.string "agent_reply_signature"
+    t.bigint "cycle_id"
     t.index ["account_id", "created_at"], name: "index_ai_tools_ai_unanswered_on_account_created"
     t.index ["account_id", "fix_status"], name: "index_ai_tools_ai_unanswered_on_account_fix_status"
     t.index ["account_id", "origin"], name: "index_ai_tools_ai_unanswered_on_account_origin"
@@ -372,6 +434,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
     t.index ["account_id", "reason"], name: "index_ai_tools_ai_unanswered_on_account_reason"
     t.index ["account_id", "source_message_id"], name: "index_ai_tools_ai_unanswered_on_source_message", unique: true, where: "(source_message_id IS NOT NULL)"
     t.index ["account_id", "status", "created_at"], name: "index_ai_tools_ai_unanswered_on_account_status"
+    t.index ["cycle_id"], name: "index_ai_tools_ai_unanswered_queries_on_cycle_id"
   end
 
   create_table "ai_tools_ai_usage_charges", force: :cascade do |t|
@@ -381,8 +444,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
     t.string "reference_type"
     t.bigint "reference_id"
     t.datetime "created_at", null: false
+    t.bigint "cycle_id"
     t.index ["account_id", "created_at"], name: "index_ai_tools_ai_usage_charges_on_account_created"
     t.index ["account_id", "reference_type", "reference_id"], name: "index_ai_tools_ai_usage_charges_on_reference", unique: true, where: "(reference_id IS NOT NULL)"
+    t.index ["cycle_id"], name: "index_ai_tools_ai_usage_charges_on_cycle_id"
   end
 
   create_table "ai_tools_ai_usage_periods", force: :cascade do |t|
@@ -392,7 +457,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
     t.integer "used", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "status", default: "closed", null: false
     t.index ["account_id", "period_start"], name: "index_ai_tools_ai_usage_periods_on_account_period", unique: true
+    t.index ["account_id"], name: "index_ai_tools_ai_usage_periods_one_active", unique: true, where: "((status)::text = 'active'::text)"
   end
 
   create_table "ai_tools_chat_history", force: :cascade do |t|
@@ -401,8 +468,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
     t.text "content", null: false
     t.timestamptz "created_at", default: -> { "now()" }, null: false
     t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this conversation history"
+    t.bigint "cycle_id"
     t.index ["account_id", "conversation_id", "id"], name: "ai_tools_chat_history_account_conv_idx", order: { id: :desc }
     t.index ["account_id", "created_at"], name: "index_ai_tools_chat_history_on_assistant_created_at", where: "(role = 'assistant'::text)"
+    t.index ["cycle_id"], name: "index_ai_tools_chat_history_on_cycle_id"
     t.check_constraint "role = ANY (ARRAY['user'::text, 'assistant'::text])", name: "ai_tools_chat_history_role_check"
   end
 
@@ -467,7 +536,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
     t.integer "credits_charged", default: 0, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "cycle_id"
     t.index ["account_id", "bucket_key"], name: "index_ai_tools_rag_embedding_buckets_on_account_key", unique: true
+    t.index ["cycle_id"], name: "index_ai_tools_rag_embedding_buckets_on_cycle_id"
   end
 
   create_table "ai_tools_rag_embedding_charges", force: :cascade do |t|
@@ -574,9 +645,11 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
     t.bigint "input_tokens", default: 0, null: false
     t.integer "embedding_calls", default: 0, null: false
     t.decimal "provider_cost_usd", precision: 12, scale: 8, default: "0.0", null: false
+    t.bigint "cycle_id"
     t.index ["account_id", "created_at"], name: "index_ai_tools_rag_reindex_usages_on_account_created"
     t.index ["account_id", "hub_config_id", "run_id"], name: "index_ai_tools_rag_reindex_usages_on_run_source", unique: true
     t.index ["account_id", "period_start"], name: "index_ai_tools_rag_reindex_usages_on_account_period"
+    t.index ["cycle_id"], name: "index_ai_tools_rag_reindex_usages_on_cycle_id"
   end
 
   create_table "ai_tools_rag_sources", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -2138,20 +2211,33 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
 
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
+  add_foreign_key "ai_tools_ai_action_charges", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify
   add_foreign_key "ai_tools_ai_credit_accounts", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_ai_credit_lots", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_ai_credit_transactions", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_ai_gap_faq_entries", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_ai_intent_rules", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_invoices", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_invoices", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify
+  add_foreign_key "ai_tools_ai_llm_usages", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify
   add_foreign_key "ai_tools_ai_package_renewals", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_package_renewals", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify
+  add_foreign_key "ai_tools_ai_payments", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_payments", "ai_tools_ai_invoices", column: "invoice_id", on_delete: :nullify
+  add_foreign_key "ai_tools_ai_payments", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify
+  add_foreign_key "ai_tools_ai_playground_runs", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify
   add_foreign_key "ai_tools_ai_unanswered_queries", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_unanswered_queries", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify
+  add_foreign_key "ai_tools_ai_usage_charges", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify
   add_foreign_key "ai_tools_ai_usage_periods", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_chat_history", "accounts", name: "ai_tools_chat_history_account_fk", on_delete: :cascade
+  add_foreign_key "ai_tools_chat_history", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify
   add_foreign_key "ai_tools_docs", "accounts", name: "ai_tools_docs_account_fk", on_delete: :cascade
   add_foreign_key "ai_tools_hub_configs", "accounts", name: "ai_tools_hub_configs_account_fk", on_delete: :cascade
   add_foreign_key "ai_tools_hub_global_vars", "accounts", name: "ai_tools_hub_global_vars_account_fk", on_delete: :cascade
   add_foreign_key "ai_tools_qa_cache", "accounts", name: "ai_tools_qa_cache_account_fk", on_delete: :cascade
   add_foreign_key "ai_tools_rag_embedding_buckets", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_embedding_buckets", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify
   add_foreign_key "ai_tools_rag_embedding_charges", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_rag_embedding_charges", "ai_tools_rag_embedding_buckets", column: "bucket_id", on_delete: :cascade
   add_foreign_key "ai_tools_rag_files", "accounts", on_delete: :cascade
@@ -2162,6 +2248,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001500) do
   add_foreign_key "ai_tools_rag_reindex_pages", "ai_tools_rag_index_runs", column: "run_id", on_delete: :cascade
   add_foreign_key "ai_tools_rag_reindex_pages", "ai_tools_rag_sources", column: "hub_config_id", on_delete: :cascade
   add_foreign_key "ai_tools_rag_reindex_usages", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_reindex_usages", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify
   add_foreign_key "ai_tools_rag_reindex_usages", "ai_tools_rag_index_runs", column: "run_id", on_delete: :cascade
   add_foreign_key "ai_tools_rag_reindex_usages", "ai_tools_rag_sources", column: "hub_config_id", on_delete: :cascade
   add_foreign_key "ai_tools_rag_sources", "accounts", on_delete: :cascade

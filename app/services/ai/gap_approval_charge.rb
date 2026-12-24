@@ -12,7 +12,8 @@ module Ai
 
       query.update!(fix_credits_charged: query.fix_credits_charged + amount)
       ActionCharges.record_charge!(query.account_id, 'gap_approve', amount, result[:mode],
-                                   { type: 'AiToolsAiUnansweredQuery', id: query.id })
+                                   { type: 'AiToolsAiUnansweredQuery', id: query.id },
+                                   cycle_id: result[:cycle_id] || AiTools::BillingCycle.current_id(query.account_id))
       amount
     end
   end

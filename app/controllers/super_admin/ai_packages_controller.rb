@@ -323,8 +323,10 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
                date_note = renewal_date ? " Expires #{renewal_date}." : ''
                "Renewed #{account.name}: #{action} #{renewal.top_up_amount} credits (balance #{renewal.credits_after}).#{date_note}"
              else
-               date_note = renewal_date ? " New cycle resets #{renewal_date}." : ''
-               "Renewed #{account.name}: AI and RAG usage reset for the current cycle.#{date_note}"
+               date_note = if renewal.period_start && renewal.period_end
+                             " New period starts #{renewal.period_start.to_date}; next cycle starts #{(renewal.period_end + 1.day).to_date}."
+                           end
+               "Renewed #{account.name}: AI and RAG usage reset for the new cycle.#{date_note}"
              end
     redirect_to super_admin_ai_packages_path, notice: notice
   rescue AiTools::PackageRenewal::Error => e

@@ -1,0 +1,95 @@
+<% content_for(:title) do %>
+  Invoice <%= @invoice.invoice_number %>
+<% end %>
+<header class="main-content__header" role="banner">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h1 class="main-content__page-title">Invoice <%= @invoice.invoice_number %></h1>
+      <p class="mt-1 mb-0 text-sm text-slate-600">
+        <%= @invoice.account_name %> · <%= @invoice.status %> · Cycle <%= @invoice.cycle_id ? "##{@invoice.cycle_id}" : '—' %>
+      </p>
+    </div>
+    <div class="flex gap-2">
+      <%= link_to 'Print / Save PDF', super_admin_print_billing_invoice_path(@invoice), class: 'button', target: '_blank', rel: 'noopener' %>
+      <%= link_to 'Back to billing', super_admin_billing_path, class: 'button' %>
+    </div>
+  </div>
+</header>
+<section class="main-content__body grid grid-cols-1 gap-6 lg:grid-cols-3">
+  <div class="lg:col-span-2 p-6 border border-slate-200 rounded">
+    <div class="flex items-start justify-between mb-5">
+      <div>
+        <div class="text-xs uppercase text-slate-500">Billed to</div>
+        <div class="font-semibold"><%= @invoice.account_name %></div>
+        <div class="text-sm text-slate-500"><%= @invoice.billing_email %></div>
+      </div>
+      <div class="text-right text-sm">
+        <div><strong>Issued:</strong> <%= @invoice.issued_on || @invoice.created_at.to_date %></div>
+        <div><strong>Due:</strong> <%= @invoice.due_on || '—' %></div>
+        <div><strong>Billing period:</strong> <%= @invoice.period_label %></div>
+      </div>
+    </div>
+    <table class="w-full text-sm text-left mb-5">
+      <thead><tr class="border-b border-slate-200"><th class="py-2">Description</th><th class="py-2 text-right">Qty</th><th class="py-2 text-right">Unit price</th><th class="py-2 text-right">Amount</th></tr></thead>
+      <tbody>
+        <% Array(@invoice.line_items).each do |item| %>
+          <tr class="border-b border-slate-100">
+            <td class="py-2"><%= item['description'] %></td>
+            <td class="py-2 text-right"><%= item['quantity'] %></td>
+            <td class="py-2 text-right"><%= number_to_currency(item['unit_price'], unit: @invoice.currency) %></td>
+            <td class="py-2 text-right"><%= number_to_currency(item['amount'], unit: @invoice.currency) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <div class="ml-auto w-64 text-sm">
+      <div class="flex justify-between py-1"><span>Subtotal</span><span><%= number_to_currency(@invoice.subtotal, unit: @invoice.currency) %></span></div>
+      <div class="flex justify-between py-1"><span>Tax</span><span><%= number_to_currency(@invoice.tax_amount, unit: @invoice.currency) %></span></div>
+      <div class="flex justify-between py-2 font-semibold border-t border-slate-200"><span>Total</span><span><%= number_to_currency(@invoice.total, unit: @invoice.currency) %></span></div>
+      <div class="flex justify-between py-1"><span>Paid</span><span><%= number_to_currency(@invoice.amount_paid, unit: @invoice.currency) %></span></div>
+      <div class="flex justify-between py-1"><span>Balance due</span><span><%= number_to_currency(@invoice.balance_due, unit: @invoice.currency) %></span></div>
+    </div>
+    <% if @invoice.notes.present? %><p class="mt-5 text-sm text-slate-600"><%= @invoice.notes %></p><% end %>
+  </div>
+  <div class="flex flex-col gap-4">
+    <div class="p-4 border border-slate-200 rounded">
+      <h3 class="mb-3 font-semibold">Email e-invoice</h3>
+      <%= form_with url: super_admin_email_billing_invoice_path(@invoice), method: :post, local: true, class: 'flex flex-col gap-2' do |f| %>
+        <%= f.email_field :email, value: @invoice.billing_email, placeholder: 'Recipient email', class: 'rounded border border-slate-300 px-2 py-1 text-sm', required: true %>
+        <%= f.submit 'Email invoice', class: 'button' %>
+      <% end %>
+      <% if @invoice.emailed_at %><p class="mt-2 mb-0 text-xs text-slate-500">Last emailed <%= @invoice.emailed_at.strftime('%Y-%m-%d %H:%M') %></p><% end %>
+    </div>
+    <% unless @invoice.status == 'void' || @invoice.status == 'paid' %>
+      <div class="p-4 border border-slate-200 rounded">
+        <h3 class="mb-3 font-semibold">Record payment</h3>
+        <%= form_with url: super_admin_mark_paid_billing_invoice_path(@invoice), method: :post, local: true, class: 'flex flex-col gap-2' do |f| %>
+          <%= f.number_field :amount, value: @invoice.balance_due.to_f, step: '0.01', min: 0, class: 'rounded border border-slate-300 px-2 py-1 text-sm', aria: { label: 'Payment amount' } %>
+          <%= f.text_field :method, value: 'bank_transfer', placeholder: 'Payment method', class: 'rounded border border-slate-300 px-2 py-1 text-sm' %>
+          <%= f.text_field :reference, placeholder: 'Reference / transaction ID', class: 'rounded border border-slate-300 px-2 py-1 text-sm' %>
+          <%= f.submit 'Mark paid / record payment', class: 'button' %>
+        <% end %>
+      </div>
+    <% end %>
+    <% unless @invoice.status == 'void' %>
+      <div class="p-4 border border-slate-200 rounded">
+        <%= form_with url: super_admin_void_billing_invoice_path(@invoice), method: :post, local: true, data: { confirm: "Void invoice #{@invoice.invoice_number}?" } do |f| %>
+          <%= f.submit 'Void invoice', class: 'button button--danger' %>
+        <% end %>
+      </div>
+    <% end %>
+    <div class="p-4 border border-slate-200 rounded">
+      <h3 class="mb-2 font-semibold">Payments</h3>
+      <% if @payments.empty? %>
+        <p class="text-sm text-slate-500">No payments recorded.</p>
+      <% else %>
+        <% @payments.each do |payment| %>
+          <div class="py-1 text-sm border-b border-slate-100">
+            <%= number_to_currency(payment.amount, unit: payment.currency) %> · <%= payment.method %> · <%= payment.status %>
+            <div class="text-xs text-slate-500"><%= (payment.paid_at || payment.created_at).strftime('%Y-%m-%d %H:%M') %> <%= payment.reference %></div>
+          </div>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
+</section>

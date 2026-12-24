@@ -623,6 +623,8 @@ Rails.application.routes.draw do
               get :summary
               get :bot_summary
               get :ai_usage
+              get :billing_cycles, to: 'billing_reports#index'
+              get 'billing_cycles/:id', to: 'billing_reports#show', as: :billing_cycle
               get :agents
               get :inboxes
               get :labels
@@ -808,6 +810,14 @@ Rails.application.routes.draw do
     namespace :super_admin do
       root to: 'dashboard#index'
 
+      get 'billing', to: 'billing#index', as: :billing
+      get 'billing/invoices/:id', to: 'billing#show', as: :billing_invoice
+      get 'billing/invoices/:id/print', to: 'billing#print', as: :print_billing_invoice
+      post 'billing/invoices/:id/email', to: 'billing#email', as: :email_billing_invoice
+      post 'billing/invoices/:id/mark_paid', to: 'billing#mark_paid', as: :mark_paid_billing_invoice
+      post 'billing/invoices/:id/void', to: 'billing#void', as: :void_billing_invoice
+      post 'billing/accounts/:account_id/renew', to: 'billing#renew', as: :renew_billing_account
+      post 'billing/accounts/:account_id/topup', to: 'billing#topup', as: :topup_billing_account
       resource :app_config, only: [:show, :create]
       resource :push_diagnostics, only: [:show, :create] do
         post :destroy_subscriptions, on: :collection

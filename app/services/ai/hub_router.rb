@@ -159,10 +159,11 @@ module Ai
     def save_history(reply)
       return if reply.nil? || @dry_run
 
-      connection.execute(sanitize('INSERT INTO ai_tools_chat_history (account_id, conversation_id, role, content) VALUES (:a, :c, :r, :t)',
-                                  a: @account_id, c: @conversation_id, r: 'user', t: @question))
-      connection.execute(sanitize('INSERT INTO ai_tools_chat_history (account_id, conversation_id, role, content) VALUES (:a, :c, :r, :t)',
-                                  a: @account_id, c: @conversation_id, r: 'assistant', t: reply))
+      cycle_id = AiTools::BillingCycle.current_id(@account_id)
+      connection.execute(sanitize('INSERT INTO ai_tools_chat_history (account_id, conversation_id, role, content, cycle_id) VALUES (:a, :c, :r, :t, :cy)',
+                                  a: @account_id, c: @conversation_id, r: 'user', t: @question, cy: cycle_id))
+      connection.execute(sanitize('INSERT INTO ai_tools_chat_history (account_id, conversation_id, role, content, cycle_id) VALUES (:a, :c, :r, :t, :cy)',
+                                  a: @account_id, c: @conversation_id, r: 'assistant', t: reply, cy: cycle_id))
     end
 
     # ---- Intent & route -----------------------------------------------------

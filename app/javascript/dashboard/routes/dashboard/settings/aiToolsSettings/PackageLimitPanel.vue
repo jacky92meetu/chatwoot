@@ -28,6 +28,8 @@ const form = reactive({
   billing_cycle_day: 1,
   billing_timezone: 'UTC',
   billing_cycle_anchor_on: '',
+  billing_period_start_on: '',
+  billing_period_end_on: '',
   credit_expires_on: '',
 });
 let initialCreditExpiresOn = '';
@@ -92,6 +94,8 @@ const load = async () => {
     form.billing_cycle_day = current.billing_cycle_day || 1;
     form.billing_timezone = current.billing_timezone || 'UTC';
     form.billing_cycle_anchor_on = current.billing_cycle_anchor_on || '';
+    form.billing_period_start_on = current.billing_period_start_on || '';
+    form.billing_period_end_on = current.billing_period_end_on || '';
     form.credit_expires_on = data?.credit_expires_on || '';
     initialCreditExpiresOn = form.credit_expires_on;
     await loadQuota();
@@ -132,7 +136,12 @@ const buildValues = () => {
       : '';
   payload.billing_timezone = form.billing_timezone || '';
   payload.billing_cycle_anchor_on = form.billing_cycle_anchor_on || '';
-  if (form.credit_expires_on && form.credit_expires_on !== initialCreditExpiresOn)
+  payload.billing_period_start_on = form.billing_period_start_on || '';
+  payload.billing_period_end_on = form.billing_period_end_on || '';
+  if (
+    form.credit_expires_on &&
+    form.credit_expires_on !== initialCreditExpiresOn
+  )
     payload.credit_expires_on = form.credit_expires_on;
   return payload;
 };
@@ -335,6 +344,22 @@ onMounted(() => {
         </select>
       </label>
       <label class="flex flex-col gap-1 text-xs text-n-slate-11">
+        {{ t('AI_TOOLS_SETTINGS.LIMITS.BILLING_PERIOD_START') }}
+        <input
+          v-model="form.billing_period_start_on"
+          type="date"
+          class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+        />
+      </label>
+      <label class="flex flex-col gap-1 text-xs text-n-slate-11">
+        {{ t('AI_TOOLS_SETTINGS.LIMITS.BILLING_PERIOD_END') }}
+        <input
+          v-model="form.billing_period_end_on"
+          type="date"
+          class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+        />
+      </label>
+      <label class="flex flex-col gap-1 text-xs text-n-slate-11">
         {{ t('AI_TOOLS_SETTINGS.LIMITS.BILLING_CYCLE_ANCHOR') }}
         <input
           v-model="form.billing_cycle_anchor_on"
@@ -342,6 +367,9 @@ onMounted(() => {
           class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
         />
       </label>
+      <p class="mt-2 mb-0 text-xs text-n-slate-11">
+        {{ t('AI_TOOLS_SETTINGS.LIMITS.BILLING_PERIOD_HINT') }}
+      </p>
       <p class="mt-2 mb-0 text-xs text-n-slate-11">
         {{ t('AI_TOOLS_SETTINGS.LIMITS.BILLING_CYCLE_ANCHOR_HINT') }}
       </p>
@@ -385,7 +413,9 @@ onMounted(() => {
             type="number"
             min="1"
             class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-            :placeholder="t('AI_TOOLS_SETTINGS.LIMITS.TOPUP_AMOUNT_PLACEHOLDER')"
+            :placeholder="
+              t('AI_TOOLS_SETTINGS.LIMITS.TOPUP_AMOUNT_PLACEHOLDER')
+            "
           />
         </label>
         <label class="flex flex-col gap-1 text-xs text-n-slate-11">
@@ -395,7 +425,9 @@ onMounted(() => {
             type="number"
             min="0"
             class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-            :placeholder="t('AI_TOOLS_SETTINGS.LIMITS.TOPUP_EXPIRY_PLACEHOLDER')"
+            :placeholder="
+              t('AI_TOOLS_SETTINGS.LIMITS.TOPUP_EXPIRY_PLACEHOLDER')
+            "
           />
         </label>
         <div class="flex items-end">
@@ -423,7 +455,9 @@ onMounted(() => {
               type="number"
               step="1"
               class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-              :placeholder="t('AI_TOOLS_SETTINGS.LIMITS.SET_CREDITS_PLACEHOLDER')"
+              :placeholder="
+                t('AI_TOOLS_SETTINGS.LIMITS.SET_CREDITS_PLACEHOLDER')
+              "
             />
           </label>
           <div class="flex items-end">

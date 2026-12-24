@@ -22,6 +22,7 @@ import TeamReports from './TeamReports.vue';
 import CsatResponses from './CsatResponses.vue';
 import BotReports from './BotReports.vue';
 import AiUsageReports from './AiUsageReports.vue';
+import BillingReports from './BillingReports.vue';
 import LiveReports from './LiveReports.vue';
 import SLAReports from './SLAReports.vue';
 
@@ -158,6 +159,12 @@ export default {
           name: 'ai_usage_reports',
           meta,
           component: AiUsageReports,
+        },
+        {
+          path: 'billing-cycles',
+          name: 'billing_reports',
+          meta,
+          component: BillingReports,
         },
       ],
     },

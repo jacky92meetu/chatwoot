@@ -247,7 +247,7 @@ module Ai
         input_tokens: (usage['prompt_tokens'] || usage['total_tokens']).to_i, output_tokens: usage['completion_tokens'].to_i,
         cached_tokens: usage.dig('prompt_tokens_details', 'cached_tokens').to_i,
         reasoning_tokens: usage.dig('completion_tokens_details', 'reasoning_tokens').to_i,
-        cost_usd: usage['cost'], created_at: Time.current
+        cost_usd: usage['cost'], cycle_id: AiTools::BillingCycle.current_id(@account_id), created_at: Time.current
       )
     rescue StandardError => e
       Rails.logger.warn("[Ai::LLM] usage not recorded: #{e.message}")

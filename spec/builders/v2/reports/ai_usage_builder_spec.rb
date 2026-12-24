@@ -117,7 +117,25 @@ RSpec.describe V2::Reports::AiUsageBuilder do
       hash_including(date: '2026-12-03', replies: 1, credits_used: 1),
       hash_including(date: '2026-12-04', replies: 1, credits_expired: 2)
     )
-    expect(result[:periods].first).to include(used: 1)
+    expect(result[:periods].first).to include(used: 1, period_end_date: '2026-12-31')
     expect(result[:transactions].length).to eq(3)
+  end
+
+  it 'returns periods active first with inclusive end dates' do
+    config = AiToolsHubConfig.find_by!(account_id: account.id, name: 'package_limit')
+    values = config.default_value.deep_dup
+    values['value'].merge!('billing_period_start_on' => '2026-12-01', 'billing_period_end_on' => '2027-01-31')
+    config.update!(value: values)
+    active = AiToolsAiUsagePeriod.create!(account_id: account.id, period_start: Time.utc(2026, 12, 1),
+                                          period_end: Time.utc(2027, 2, 1), used: 2, status: 'active')
+    closed = AiToolsAiUsagePeriod.create!(account_id: account.id, period_start: Time.utc(2027, 2, 1),
+                                          period_end: Time.utc(2027, 3, 1), used: 1, status: 'closed')
+    params = { since: Time.utc(2026, 12, 1).to_i.to_s, until: Time.utc(2027, 3, 1).to_i.to_s,
+               group_by: 'day', timezone_offset: '0' }
+
+    periods = described_class.new(account, params).build[:periods]
+
+    expect(periods.map { |period| period[:period_start] }).to eq([active.period_start.iso8601, closed.period_start.iso8601])
+    expect(periods.first[:period_end_date]).to eq('2027-01-31')
   end
 end

@@ -7,6 +7,8 @@ module Ai
     ZERO_ALLOWED_KEYS = %w[rag_reindex_tokens_per_credit keyword_rules].freeze
     CYCLE_KEYS = %w[billing_cycle_day billing_timezone].freeze
     ANCHOR_KEY = 'billing_cycle_anchor_on'.freeze
+    PERIOD_START_KEY = 'billing_period_start_on'.freeze
+    PERIOD_END_KEY = 'billing_period_end_on'.freeze
 
     class InvalidError < StandardError; end
 
@@ -20,10 +22,10 @@ module Ai
         (["UTC"] + ActiveSupport::TimeZone.all.map { |zone| zone.tzinfo.name }.compact).uniq.sort
       end
 
-      def update!(account_id, values)
+      def update!(account_id, values, actor = nil)
         input = (values.respond_to?(:to_unsafe_h) ? values.to_unsafe_h : values.to_h).stringify_keys
         previous = AiTools::Limits.setting_values(account_id)
-        merged = previous.merge(input.slice('ai_quota_mode', *CYCLE_KEYS, *NUMERIC_KEYS))
+        merged = previous.merge(input.slice('ai_quota_mode', *CYCLE_KEYS, *NUMERIC_KEYS, PERIOD_START_KEY, PERIOD_END_KEY))
         merged.delete('rag_reindex_attempts')
         merged.delete('spoke_imports')
         merged['ai_quota_mode'] = merged['ai_quota_mode'].to_s == 'credit' ? 'credit' : 'cycle'
@@ -44,15 +46,79 @@ module Ai
         normalise_cycle_settings!(merged)
         cycle_changed = effective_cycle_day(merged) != effective_cycle_day(previous) ||
                         effective_billing_timezone(merged) != effective_billing_timezone(previous)
-        apply_cycle_anchor!(merged, previous, input, cycle_changed)
+        explicit_period = apply_billing_period!(merged, input)
+        unless explicit_period || merged[PERIOD_START_KEY].present?
+          apply_cycle_anchor!(merged, previous, input, cycle_changed)
+        end
         credit_expiry = parse_credit_expiry(input['credit_expires_on'], merged)
         HubSettingStore.write_value!(account_id, NAME, merged,
                                      description: 'Per-account package limits. 0 or blank means unlimited.')
         update_credit_expiry!(account_id, credit_expiry, merged) if credit_expiry
+        sync_billing_cycle!(account_id, merged, explicit_period)
+        record_period_change!(account_id, previous, merged, actor) if explicit_period
         payload(account_id)
       end
 
       private
+
+      def apply_billing_period!(merged, input)
+        return false unless input.key?(PERIOD_START_KEY) || input.key?(PERIOD_END_KEY)
+
+        start_raw = input[PERIOD_START_KEY].to_s.strip
+        end_raw = input[PERIOD_END_KEY].to_s.strip
+        if start_raw.blank? && end_raw.blank?
+          merged.delete(PERIOD_START_KEY)
+          merged.delete(PERIOD_END_KEY)
+          return false
+        end
+        if start_raw.blank? || end_raw.blank?
+          raise InvalidError, 'Both billing period start and end dates are required.'
+        end
+
+        start_on = parse_date(start_raw) || raise(InvalidError, 'billing_period_start_on must be a valid date (YYYY-MM-DD).')
+        end_on = parse_date(end_raw) || raise(InvalidError, 'billing_period_end_on must be a valid date (YYYY-MM-DD).')
+        raise InvalidError, 'Billing period end date must be on or after the start date.' if end_on < start_on
+
+        today = today_in_zone(merged)
+        if today < start_on || today > end_on
+          raise InvalidError, 'Billing period must include today.'
+        end
+        merged[PERIOD_START_KEY] = start_on.iso8601
+        merged[PERIOD_END_KEY] = end_on.iso8601
+        merged[ANCHOR_KEY] = (end_on + 1.day).iso8601
+        true
+      end
+
+      def sync_billing_cycle!(account_id, values, explicit_period)
+        return if values['ai_quota_mode'].to_s == 'credit'
+        return unless explicit_period || values[PERIOD_START_KEY].present? ||
+                      AiToolsAiUsagePeriod.exists?(account_id: account_id, status: 'active')
+
+        AiTools::BillingCycle.sync!(account_id)
+      rescue StandardError => e
+        Rails.logger.warn("[Ai::PackageLimitSettings] cycle sync failed account=#{account_id}: #{e.class}: #{e.message}")
+      end
+
+      def record_period_change!(account_id, previous, merged, actor)
+        changed = previous[PERIOD_START_KEY].to_s != merged[PERIOD_START_KEY].to_s ||
+                  previous[PERIOD_END_KEY].to_s != merged[PERIOD_END_KEY].to_s
+        return unless changed
+
+        zone = billing_zone(merged)
+        start_on = parse_date(merged[PERIOD_START_KEY])
+        end_on = parse_date(merged[PERIOD_END_KEY])
+        AiToolsAiPackageRenewal.create!(
+          account_id: account_id,
+          actor_id: actor&.id,
+          mode: merged['ai_quota_mode'].to_s == 'credit' ? AiTools::AiQuota::MODE_CREDIT : AiTools::AiQuota::MODE_CYCLE,
+          reason: 'period_changed',
+          period_start: zone.local(start_on.year, start_on.month, start_on.day),
+          period_end: zone.local(end_on.year, end_on.month, end_on.day) + 1.day,
+          package_snapshot: merged,
+          cycle_id: AiTools::BillingCycle.current_id(account_id),
+          renewed_at: Time.current
+        )
+      end
 
       def apply_cycle_anchor!(merged, previous, input, cycle_changed)
         if input.key?(ANCHOR_KEY)

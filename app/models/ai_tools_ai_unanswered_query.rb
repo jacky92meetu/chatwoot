@@ -35,6 +35,7 @@
 #  updated_at            :datetime         not null
 #  account_id            :bigint           not null
 #  conversation_id       :bigint
+#  cycle_id              :bigint
 #  fix_approved_by_id    :bigint
 #  inbox_id              :bigint
 #  resolved_by_id        :bigint
@@ -49,10 +50,12 @@
 #  index_ai_tools_ai_unanswered_on_account_reason      (account_id,reason)
 #  index_ai_tools_ai_unanswered_on_account_status      (account_id,status,created_at)
 #  index_ai_tools_ai_unanswered_on_source_message      (account_id,source_message_id) UNIQUE WHERE (source_message_id IS NOT NULL)
+#  index_ai_tools_ai_unanswered_queries_on_cycle_id    (cycle_id)
 #
 # Foreign Keys
 #
 #  fk_rails_...  (account_id => accounts.id) ON DELETE => cascade
+#  fk_rails_...  (cycle_id => ai_tools_ai_usage_periods.id) ON DELETE => nullify
 #
 class AiToolsAiUnansweredQuery < ApplicationRecord
   self.table_name = 'ai_tools_ai_unanswered_queries'

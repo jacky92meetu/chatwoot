@@ -449,7 +449,8 @@
     "DOCS": "Read docs",
     "SECURITY": "Security",
     "CAPTAIN_AI": "Captain",
-    "CONVERSATION_WORKFLOW": "Conversation Workflow"
+    "CONVERSATION_WORKFLOW": "Conversation Workflow",
+    "BILLING_REPORTS": "Billing Reports"
   },
   "AI_TOOLS_SETTINGS": {
     "TABS": {
@@ -1319,7 +1320,10 @@
         "rag_reindex_tokens_per_credit": "Indexing tokens per AI credit",
         "ai_replies_month": "AI credits / month"
       },
-      "REINDEX_HINT": "Every complete {per} cumulative knowledge base indexing tokens uses 1 AI credit. Website re-indexing and uploaded files share the same bucket. The counter resets at the next billing cycle; a partial block is not charged."
+      "REINDEX_HINT": "Every complete {per} cumulative knowledge base indexing tokens uses 1 AI credit. Website re-indexing and uploaded files share the same bucket. The counter resets at the next billing cycle; a partial block is not charged.",
+      "BILLING_PERIOD_START": "Billing period start date",
+      "BILLING_PERIOD_END": "Billing period end date (inclusive)",
+      "BILLING_PERIOD_HINT": "Optional explicit current period. Both dates are inclusive; the next cycle starts the day after the end date and continues monthly. Leave blank to use the billing cycle day or next reset date."
     },
     "RAG": {
       "TITLE": "AI Knowledge Base",

@@ -1,0 +1,20 @@
+<!doctype html>
+<html>
+<body style="font-family:Arial,sans-serif;color:#0f172a;line-height:1.5;">
+  <h2 style="margin:0 0 8px;">Invoice <%= @invoice.invoice_number %></h2>
+  <p style="color:#64748b;margin:0 0 16px;">Account: <%= @invoice.account_name %> · Billing period: <%= @invoice.period_label %></p>
+  <table style="width:100%;border-collapse:collapse;margin:16px 0;">
+    <thead><tr style="background:#f8fafc;"><th style="text-align:left;padding:8px;border-bottom:1px solid #e2e8f0;">Description</th><th style="text-align:right;padding:8px;border-bottom:1px solid #e2e8f0;">Qty</th><th style="text-align:right;padding:8px;border-bottom:1px solid #e2e8f0;">Amount</th></tr></thead>
+    <tbody>
+      <% Array(@invoice.line_items).each do |item| %>
+        <tr><td style="padding:8px;border-bottom:1px solid #f1f5f9;"><%= item['description'] %></td><td style="text-align:right;padding:8px;border-bottom:1px solid #f1f5f9;"><%= item['quantity'] %></td><td style="text-align:right;padding:8px;border-bottom:1px solid #f1f5f9;"><%= number_to_currency(item['amount'], unit: @invoice.currency) %></td></tr>
+      <% end %>
+    </tbody>
+  </table>
+  <p><strong>Total:</strong> <%= number_to_currency(@invoice.total, unit: @invoice.currency) %><br>
+     <strong>Paid:</strong> <%= number_to_currency(@invoice.amount_paid, unit: @invoice.currency) %><br>
+     <strong>Balance due:</strong> <%= number_to_currency(@invoice.balance_due, unit: @invoice.currency) %></p>
+  <p style="color:#64748b;font-size:13px;">Status: <%= @invoice.status %><% if @invoice.issued_on %> · Issued: <%= @invoice.issued_on %><% end %><% if @invoice.due_on %> · Due: <%= @invoice.due_on %><% end %></p>
+  <% if @invoice.notes.present? %><p style="color:#64748b;font-size:13px;"><%= @invoice.notes %></p><% end %>
+</body>
+</html>

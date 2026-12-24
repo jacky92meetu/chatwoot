@@ -138,6 +138,14 @@ class ReportsAPI extends ApiClient {
     });
   }
 
+  getBillingCycles() {
+    return axios.get(`${this.url}/billing_cycles`);
+  }
+
+  getBillingCycle(id) {
+    return axios.get(`${this.url}/billing_cycles/${id}`);
+  }
+
   getBotMetrics({ from, to } = {}) {
     return axios.get(`${this.url}/bot_metrics`, {
       params: { since: from, until: to },

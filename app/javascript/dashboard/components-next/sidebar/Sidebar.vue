@@ -714,6 +714,11 @@ const menuItems = computed(() => {
           label: t('SIDEBAR.REPORTS_AI_USAGE'),
           to: accountScopedRoute('ai_usage_reports'),
         },
+        {
+          name: 'Billing Reports',
+          label: t('SIDEBAR.BILLING_REPORTS'),
+          to: accountScopedRoute('billing_reports'),
+        },
       ],
     },
     {
