@@ -65,12 +65,18 @@ aiToolsPlaygroundLimitAPI.setSuperAdminAccount(props.componentData.accountId);
 aiToolsAssistantSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 aiToolsMessageSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 aiToolsBehaviorSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-aiToolsBuiltinIntentSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
-aiToolsOpenRouterSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsBuiltinIntentSettingsAPI.setSuperAdminAccount(
+  props.componentData.accountId
+);
+aiToolsOpenRouterSettingsAPI.setSuperAdminAccount(
+  props.componentData.accountId
+);
 aiToolsSpokeAllowedHostsSettingsAPI.setSuperAdminAccount(
   props.componentData.accountId
 );
-aiToolsPackageLimitSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsPackageLimitSettingsAPI.setSuperAdminAccount(
+  props.componentData.accountId
+);
 aiToolsPiiSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 aiToolsRateLimitSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
 aiToolsDebugSettingsAPI.setSuperAdminAccount(props.componentData.accountId);
@@ -111,7 +117,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="w-full">
-    <AiToolsSettingsIndex resource="hubConfigs" />
+    <AiToolsSettingsIndex resource="hubConfigs" show-usage-date-filter />
     <SnackbarContainer />
   </div>
 </template>

@@ -69,15 +69,25 @@ RSpec.describe 'AI intent rules and privacy APIs', type: :request do
   end
 
   describe 'PII Guard setting' do
-    it 'is disabled by default and can be toggled by an administrator' do
+    it 'is off by default and exposes both the superadmin feature gate and account switch' do
       get privacy_url, headers: admin.create_new_auth_token
-      expect(response.parsed_body['pii_guard_enabled']).to be(false)
+      expect(response.parsed_body).to include('pii_guard_enabled' => false, 'pii_guard_feature_enabled' => false,
+                                             'pii_guard_active' => false)
+    end
 
+    it 'lets an administrator toggle the account switch only when the feature gate is enabled' do
       patch privacy_url, params: { pii_guard_enabled: true }, headers: admin.create_new_auth_token, as: :json
       expect(response.parsed_body['pii_guard_enabled']).to be(true)
+      expect(response.parsed_body['pii_guard_feature_enabled']).to be(false)
+      expect(response.parsed_body['pii_guard_active']).to be(false)
+      expect(Ai::PiiSettings.enabled?(account.id)).to be(false)
+
+      Ai::PiiSettings.update_feature!(account.id, enabled: true)
       expect(Ai::PiiSettings.enabled?(account.id)).to be(true)
 
       patch privacy_url, params: { pii_guard_enabled: false }, headers: admin.create_new_auth_token, as: :json
+      expect(response.parsed_body['pii_guard_enabled']).to be(false)
+      expect(response.parsed_body['pii_guard_feature_enabled']).to be(true)
       expect(Ai::PiiSettings.enabled?(account.id)).to be(false)
     end
 

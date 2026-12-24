@@ -653,10 +653,11 @@ RSpec.describe 'Super Admin AI packages', type: :request do
       expect(response).to have_http_status(:ok)
       expect(response.parsed_body['hosts']).to eq(%w[example.com api.example.com])
 
-      patch "/super_admin/ai_packages/#{account.id}/pii_settings", as: :json, params: { pii_guard_enabled: true }
+      patch "/super_admin/ai_packages/#{account.id}/pii_settings", as: :json, params: { pii_guard_feature_enabled: true }
       expect(response).to have_http_status(:ok)
-      expect(response.parsed_body['pii_guard_enabled']).to be(true)
-      expect(Ai::PiiSettings.enabled?(account.id)).to be(true)
+      expect(response.parsed_body['pii_guard_feature_enabled']).to be(true)
+      expect(Ai::PiiSettings.feature_enabled?(account.id)).to be(true)
+      expect(Ai::PiiSettings.enabled?(account.id)).to be(false)
 
       patch "/super_admin/ai_packages/#{account.id}/rate_limit_settings", as: :json,
                                                                           params: { rate_limit: { enabled: true, requests_per_minute: 60,

@@ -8,10 +8,11 @@ import { aiToolsAiUsageAPI } from 'dashboard/api/aiToolsSettings';
 import { AI_USAGE_CHANGED } from './usageEvents';
 import AiUsageSummary from './AiUsageSummary.vue';
 
-defineProps({
+const props = defineProps({
   feature: { type: String, default: '' },
   showWhenEmpty: { type: Boolean, default: false },
   showTable: { type: Boolean, default: true },
+  showDateFilter: { type: Boolean, default: false },
 });
 
 const { t } = useI18n();
@@ -61,10 +62,10 @@ const usage = ref(null);
 
 const load = async () => {
   try {
-    const { data } = await aiToolsAiUsageAPI.getSettings({
-      start_date: startDate.value,
-      end_date: endDate.value,
-    });
+    const params = props.showDateFilter
+      ? { start_date: startDate.value, end_date: endDate.value }
+      : undefined;
+    const { data } = await aiToolsAiUsageAPI.getSettings(params);
     usage.value = data || null;
   } catch (error) {
     useAlert(error?.response?.data?.error || t('AI_TOOLS_SETTINGS.API.ERROR'));
@@ -101,7 +102,7 @@ onMounted(() => {
 
 <template>
   <div>
-    <div class="mb-3">
+    <div v-if="showDateFilter" class="mb-3">
       <div class="flex flex-wrap items-end gap-3">
         <label class="flex flex-col gap-1 text-xs text-n-slate-11">
           {{ t('AI_TOOLS_SETTINGS.AI_USAGE.PRESET') }}

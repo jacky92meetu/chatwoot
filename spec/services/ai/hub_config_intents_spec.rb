@@ -24,7 +24,22 @@ RSpec.describe Ai::HubConfig, 'intent rules' do
 end
 
 RSpec.describe Ai::PiiSettings do
+  let(:account) { create(:account) }
+
   it 'is disabled when no setting row exists' do
-    expect(described_class.enabled?(create(:account).id)).to be(false)
+    expect(described_class.feature_enabled?(account.id)).to be(false)
+    expect(described_class.account_enabled?(account.id)).to be(false)
+    expect(described_class.enabled?(account.id)).to be(false)
+  end
+
+  it 'is active only when both the superadmin feature gate and account switch are enabled' do
+    described_class.update!(account.id, enabled: true)
+    expect(described_class.enabled?(account.id)).to be(false)
+
+    described_class.update_feature!(account.id, enabled: true)
+    expect(described_class.enabled?(account.id)).to be(true)
+
+    described_class.update!(account.id, enabled: false)
+    expect(described_class.enabled?(account.id)).to be(false)
   end
 end

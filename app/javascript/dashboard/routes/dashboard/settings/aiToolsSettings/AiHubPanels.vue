@@ -26,6 +26,10 @@ import SpokeDescribePanel from './SpokeDescribePanel.vue';
 import SpokeLimitsPanel from './SpokeLimitsPanel.vue';
 import SpokeRoutingPanel from './SpokeRoutingPanel.vue';
 
+defineProps({
+  showDateFilter: { type: Boolean, default: false },
+});
+
 const { t } = useI18n();
 const activeTab = ref(0);
 
@@ -58,7 +62,7 @@ const onTabChange = tab => {
     </div>
 
     <section v-show="activeKey === 'usage'">
-      <AiUsagePanel />
+      <AiUsagePanel :show-date-filter="showDateFilter" />
     </section>
     <section v-show="activeKey === 'assistant'">
       <MessageSettingsPanel />

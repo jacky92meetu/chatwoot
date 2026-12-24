@@ -113,7 +113,7 @@ module Ai
 
     def scrub_pii(raw)
       return '' if raw.empty?
-      return raw unless settings['piiGuardEnabled'] == true
+      return raw unless settings['piiGuardFeatureEnabled'] == true && settings['piiGuardEnabled'] == true
 
       redacted = PiiGuard.new.redact(raw)
       safe = redacted['safe_text'].to_s

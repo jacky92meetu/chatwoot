@@ -6,6 +6,7 @@ import { aiToolsAiPrivacyAPI } from 'dashboard/api/aiToolsSettings';
 
 const { t } = useI18n();
 
+const featureEnabled = ref(false);
 const enabled = ref(false);
 const isLoading = ref(false);
 const isSaving = ref(false);
@@ -17,6 +18,7 @@ const load = async () => {
   isLoading.value = true;
   try {
     const { data } = await aiToolsAiPrivacyAPI.getSettings();
+    featureEnabled.value = !!data.pii_guard_feature_enabled;
     enabled.value = !!data.pii_guard_enabled;
   } catch (error) {
     useAlert(apiError(error));
@@ -45,6 +47,7 @@ onMounted(load);
 
 <template>
   <div
+    v-if="featureEnabled"
     class="p-4 mb-4 border rounded-lg bg-n-alpha-1 border-n-slate-3"
     :class="{ 'opacity-60': isLoading }"
   >

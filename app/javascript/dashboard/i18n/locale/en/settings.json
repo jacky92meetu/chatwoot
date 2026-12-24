@@ -723,7 +723,10 @@
       "TITLE": "Enable PII Guard",
       "OFF_HINT": "Disabled. Customer messages are sent to the AI model as written, including any personal data they contain. Enable to redact personal data before it reaches the model.",
       "ON_HINT": "Enabled. Personal data is redacted from customer messages before they are sent to the AI model. If the redaction service fails, the AI reply is not sent.",
-      "SAVED": "PII Guard setting saved."
+      "SAVED": "PII Guard setting saved.",
+      "FEATURE_TITLE": "Enable PII Guard feature",
+      "FEATURE_OFF_HINT": "Off. PII Guard is hidden from Chatwoot account settings, so account admins cannot enable it.",
+      "FEATURE_ON_HINT": "On. PII Guard appears in Chatwoot account settings so the account admin can turn it on or off."
     },
     "AI_ONLY": {
       "TITLE": "AI-only replies (never hand off to a human)",

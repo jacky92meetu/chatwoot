@@ -73,7 +73,8 @@ class SuperAdmin::AiHubSettingsController < SuperAdmin::ApplicationController
   end
 
   def update_pii
-    render json: Ai::PiiSettings.update!(@account.id, enabled: params[:pii_guard_enabled])
+    enabled = params.key?(:pii_guard_feature_enabled) ? params[:pii_guard_feature_enabled] : params[:pii_guard_enabled]
+    render json: Ai::PiiSettings.update_feature!(@account.id, enabled: enabled)
   end
 
   def rate_limit

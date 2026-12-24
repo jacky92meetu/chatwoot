@@ -16,7 +16,7 @@ const load = async () => {
   isLoading.value = true;
   try {
     const { data } = await aiToolsPiiSettingsAPI.getSettings();
-    enabled.value = !!data.pii_guard_enabled;
+    enabled.value = !!data.pii_guard_feature_enabled;
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -29,9 +29,9 @@ const toggle = async event => {
   isSaving.value = true;
   try {
     const { data } = await aiToolsPiiSettingsAPI.updateSettings({
-      pii_guard_enabled: next,
+      pii_guard_feature_enabled: next,
     });
-    enabled.value = !!data.pii_guard_enabled;
+    enabled.value = !!data.pii_guard_feature_enabled;
     useAlert(t('AI_TOOLS_SETTINGS.PII_GUARD.SAVED'));
   } catch (error) {
     enabled.value = !next;
@@ -59,13 +59,13 @@ onMounted(load);
       />
       <span>
         <span class="block mb-1 text-sm font-medium text-n-slate-12">
-          {{ t('AI_TOOLS_SETTINGS.PII_GUARD.TITLE') }}
+          {{ t('AI_TOOLS_SETTINGS.PII_GUARD.FEATURE_TITLE') }}
         </span>
         <span class="block text-xs text-n-slate-11">
           {{
             enabled
-              ? t('AI_TOOLS_SETTINGS.PII_GUARD.ON_HINT')
-              : t('AI_TOOLS_SETTINGS.PII_GUARD.OFF_HINT')
+              ? t('AI_TOOLS_SETTINGS.PII_GUARD.FEATURE_ON_HINT')
+              : t('AI_TOOLS_SETTINGS.PII_GUARD.FEATURE_OFF_HINT')
           }}
         </span>
       </span>

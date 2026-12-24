@@ -60,6 +60,10 @@ const props = defineProps({
     type: String,
     default: null,
   },
+  showUsageDateFilter: {
+    type: Boolean,
+    default: false,
+  },
 });
 
 const route = props.resource ? null : useRoute();
@@ -263,7 +267,11 @@ const allVisibleSelected = computed(
 );
 const bulkActions = computed(() => {
   const actions = [
-    { key: 'activate', label: 'AI_TOOLS_SETTINGS.ACTIVE', icon: 'i-lucide-check' },
+    {
+      key: 'activate',
+      label: 'AI_TOOLS_SETTINGS.ACTIVE',
+      icon: 'i-lucide-check',
+    },
     {
       key: 'deactivate',
       label: 'AI_TOOLS_SETTINGS.INACTIVE',
@@ -337,7 +345,9 @@ const testSpoke = async record => {
     const { data } = await aiToolsSpokeConfigsAPI.verify(record.id);
     if (data.ok) {
       useAlert(
-        t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.LIST_PASSED', { name: record.name })
+        t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.LIST_PASSED', {
+          name: record.name,
+        })
       );
     } else if (data.missing?.length) {
       useAlert(
@@ -515,10 +525,14 @@ const displayValue = (record, column) => {
 
 const booleanLabel = (record, column) => {
   if (column.key === 'is_secret') {
-    return record[column.key] ? 'AI_TOOLS_SETTINGS.YES' : 'AI_TOOLS_SETTINGS.NO';
+    return record[column.key]
+      ? 'AI_TOOLS_SETTINGS.YES'
+      : 'AI_TOOLS_SETTINGS.NO';
   }
 
-  return record[column.key] ? 'AI_TOOLS_SETTINGS.ACTIVE' : 'AI_TOOLS_SETTINGS.INACTIVE';
+  return record[column.key]
+    ? 'AI_TOOLS_SETTINGS.ACTIVE'
+    : 'AI_TOOLS_SETTINGS.INACTIVE';
 };
 
 watch(resourceKey, () => {
@@ -533,7 +547,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <AiHubPanels v-if="isHubConfigs" />
+  <AiHubPanels v-if="isHubConfigs" :show-date-filter="showUsageDateFilter" />
   <SettingsLayout
     v-else
     :is-loading="isLoading"
@@ -564,7 +578,9 @@ onMounted(() => {
         :title="t(resourceConfig.title)"
         :description="t(resourceConfig.description)"
         :search-placeholder="
-          isSpokeConfigs || !showGlobalVarsList ? '' : t('AI_TOOLS_SETTINGS.SEARCH')
+          isSpokeConfigs || !showGlobalVarsList
+            ? ''
+            : t('AI_TOOLS_SETTINGS.SEARCH')
         "
       >
         <template v-if="showGlobalVarsList" #count>
@@ -782,137 +798,143 @@ onMounted(() => {
       <template v-if="showGlobalVarsList">
         <BulkActionBar
           :count="selectedCount"
-        :actions="bulkActions"
-        :busy="bulkBusy"
-        @action="runBulk"
-        @clear="clear"
-      />
-      <BaseTable
-        :headers="tableHeaders"
-        :items="pagedItems"
-        :no-data-message="t('AI_TOOLS_SETTINGS.NO_RESULTS')"
-      >
-        <template #header-0>
-          <input
-            type="checkbox"
-            :checked="allVisibleSelected"
-            @change="toggleVisible"
-          />
-        </template>
-        <template #row="{ items }">
-          <BaseTableRow v-for="record in items" :key="record.id" :item="record">
-            <BaseTableCell class="align-top">
-              <input
-                type="checkbox"
-                :checked="isSelected(record.id)"
-                @change="toggle(record.id)"
-              />
-            </BaseTableCell>
-            <BaseTableCell
-              v-for="column in resourceConfig.columns"
-              :key="column.key"
-              class="align-top"
+          :actions="bulkActions"
+          :busy="bulkBusy"
+          @action="runBulk"
+          @clear="clear"
+        />
+        <BaseTable
+          :headers="tableHeaders"
+          :items="pagedItems"
+          :no-data-message="t('AI_TOOLS_SETTINGS.NO_RESULTS')"
+        >
+          <template #header-0>
+            <input
+              type="checkbox"
+              :checked="allVisibleSelected"
+              @change="toggleVisible"
+            />
+          </template>
+          <template #row="{ items }">
+            <BaseTableRow
+              v-for="record in items"
+              :key="record.id"
+              :item="record"
             >
-              <button
-                v-if="isToggleColumn(column, record)"
-                v-tooltip.top="t('AI_TOOLS_SETTINGS.TOGGLE_HINT')"
-                type="button"
-                class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium cursor-pointer hover:opacity-80 disabled:opacity-50 disabled:cursor-wait"
-                :class="
-                  column.type === 'spokeStatus'
-                    ? spokeStatusClass(record.status)
-                    : record[column.key]
+              <BaseTableCell class="align-top">
+                <input
+                  type="checkbox"
+                  :checked="isSelected(record.id)"
+                  @change="toggle(record.id)"
+                />
+              </BaseTableCell>
+              <BaseTableCell
+                v-for="column in resourceConfig.columns"
+                :key="column.key"
+                class="align-top"
+              >
+                <button
+                  v-if="isToggleColumn(column, record)"
+                  v-tooltip.top="t('AI_TOOLS_SETTINGS.TOGGLE_HINT')"
+                  type="button"
+                  class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium cursor-pointer hover:opacity-80 disabled:opacity-50 disabled:cursor-wait"
+                  :class="
+                    column.type === 'spokeStatus'
+                      ? spokeStatusClass(record.status)
+                      : record[column.key]
+                        ? 'bg-n-teal-3 text-n-teal-11'
+                        : 'bg-n-slate-3 text-n-slate-11'
+                  "
+                  :disabled="togglingId === record.id"
+                  @click="toggleRecord(record, column)"
+                >
+                  {{
+                    column.type === 'spokeStatus'
+                      ? t(spokeStatusLabel(record.status))
+                      : t(booleanLabel(record, column))
+                  }}
+                </button>
+                <span
+                  v-else-if="
+                    column.key === 'reindex_enabled' &&
+                    record.source_type === 'file'
+                  "
+                  class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium bg-n-slate-3 text-n-slate-11"
+                >
+                  —
+                </span>
+                <span
+                  v-else-if="column.type === 'boolean'"
+                  class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium"
+                  :class="
+                    record[column.key]
                       ? 'bg-n-teal-3 text-n-teal-11'
                       : 'bg-n-slate-3 text-n-slate-11'
-                "
-                :disabled="togglingId === record.id"
-                @click="toggleRecord(record, column)"
-              >
-                {{
-                  column.type === 'spokeStatus'
-                    ? t(spokeStatusLabel(record.status))
-                    : t(booleanLabel(record, column))
-                }}
-              </button>
-              <span
-                v-else-if="
-                  column.key === 'reindex_enabled' &&
-                  record.source_type === 'file'
-                "
-                class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium bg-n-slate-3 text-n-slate-11"
-              >
-                —
-              </span>
-              <span
-                v-else-if="column.type === 'boolean'"
-                class="inline-flex px-2 py-0.5 rounded-md text-xs font-medium"
-                :class="
-                  record[column.key]
-                    ? 'bg-n-teal-3 text-n-teal-11'
-                    : 'bg-n-slate-3 text-n-slate-11'
-                "
-              >
-                {{ t(booleanLabel(record, column)) }}
-              </span>
-              <code
-                v-else-if="
-                  column.type === 'json' ||
-                  column.type === 'effectiveJson' ||
-                  column.type === 'secretJson'
-                "
-                class="block text-xs whitespace-pre-wrap [overflow-wrap:anywhere] text-n-slate-11"
-              >
-                {{ displayValue(record, column) }}
-              </code>
-              <span
-                v-else
-                class="block text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-n-slate-12"
-              >
-                {{ displayValue(record, column) }}
-              </span>
-            </BaseTableCell>
-
-            <BaseTableCell align="end" class="align-top">
-              <div class="flex justify-end gap-2">
-                <Button
-                  v-if="isSpokeConfigs && record.status !== 'disabled'"
-                  :label="t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.LIST_BUTTON')"
-                  :is-loading="testingId === record.id"
-                  faded
-                  slate
-                  sm
-                  @click="testSpoke(record)"
-                />
-                <Button
-                  v-if="record.virtual_source"
-                  v-tooltip.top="t('AI_TOOLS_SETTINGS.GAP_FAQ_ENTRIES.TITLE')"
-                  icon="i-lucide-list"
-                  slate
-                  sm
-                  @click="showGapEntries = true"
-                />
-                <Button
+                  "
+                >
+                  {{ t(booleanLabel(record, column)) }}
+                </span>
+                <code
+                  v-else-if="
+                    column.type === 'json' ||
+                    column.type === 'effectiveJson' ||
+                    column.type === 'secretJson'
+                  "
+                  class="block text-xs whitespace-pre-wrap [overflow-wrap:anywhere] text-n-slate-11"
+                >
+                  {{ displayValue(record, column) }}
+                </code>
+                <span
                   v-else
-                  v-tooltip.top="t('AI_TOOLS_SETTINGS.EDIT')"
-                  icon="i-woot-edit-pen"
-                  slate
-                  sm
-                  @click="openEditForm(record)"
-                />
-                <Button
-                  v-if="canDelete && !record.virtual_source"
-                  v-tooltip.top="t('AI_TOOLS_SETTINGS.DELETE')"
-                  icon="i-woot-bin"
-                  ruby
-                  faded
-                  sm
-                  @click="requestDelete(record)"
-                />
-              </div>
-            </BaseTableCell>
-          </BaseTableRow>
-        </template>
-      </BaseTable>
+                  class="block text-sm whitespace-pre-wrap [overflow-wrap:anywhere] text-n-slate-12"
+                >
+                  {{ displayValue(record, column) }}
+                </span>
+              </BaseTableCell>
+
+              <BaseTableCell align="end" class="align-top">
+                <div class="flex justify-end gap-2">
+                  <Button
+                    v-if="isSpokeConfigs && record.status !== 'disabled'"
+                    :label="
+                      t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.LIST_BUTTON')
+                    "
+                    :is-loading="testingId === record.id"
+                    faded
+                    slate
+                    sm
+                    @click="testSpoke(record)"
+                  />
+                  <Button
+                    v-if="record.virtual_source"
+                    v-tooltip.top="t('AI_TOOLS_SETTINGS.GAP_FAQ_ENTRIES.TITLE')"
+                    icon="i-lucide-list"
+                    slate
+                    sm
+                    @click="showGapEntries = true"
+                  />
+                  <Button
+                    v-else
+                    v-tooltip.top="t('AI_TOOLS_SETTINGS.EDIT')"
+                    icon="i-woot-edit-pen"
+                    slate
+                    sm
+                    @click="openEditForm(record)"
+                  />
+                  <Button
+                    v-if="canDelete && !record.virtual_source"
+                    v-tooltip.top="t('AI_TOOLS_SETTINGS.DELETE')"
+                    icon="i-woot-bin"
+                    ruby
+                    faded
+                    sm
+                    @click="requestDelete(record)"
+                  />
+                </div>
+              </BaseTableCell>
+            </BaseTableRow>
+          </template>
+        </BaseTable>
         <ListPaginationFooter
           v-model:page="page"
           v-model:per-page="perPage"

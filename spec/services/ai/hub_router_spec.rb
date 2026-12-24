@@ -89,8 +89,19 @@ RSpec.describe Ai::HubRouter do
       expect(guard).not_to have_received(:redact)
     end
 
-    it 'redacts through PII Guard when the account enabled it' do
+    it 'does not redact when only one of the feature gate and account switch is enabled' do
+      router.instance_variable_set(:@cfg, router.instance_variable_get(:@cfg).merge(settings: { 'piiGuardFeatureEnabled' => true }))
+      expect(router.send(:scrub_pii, 'My email is a@b.com')).to eq('My email is a@b.com')
+
       router.instance_variable_set(:@cfg, router.instance_variable_get(:@cfg).merge(settings: { 'piiGuardEnabled' => true }))
+      expect(router.send(:scrub_pii, 'My email is a@b.com')).to eq('My email is a@b.com')
+      expect(guard).not_to have_received(:redact)
+    end
+
+    it 'redacts through PII Guard when both the feature gate and account switch are enabled' do
+      router.instance_variable_set(:@cfg, router.instance_variable_get(:@cfg).merge(
+        settings: { 'piiGuardFeatureEnabled' => true, 'piiGuardEnabled' => true }
+      ))
 
       expect(router.send(:scrub_pii, 'My email is a@b.com')).to eq('My email is [EMAIL]')
     end

@@ -397,7 +397,7 @@ module Ai
           hub_toggle('gap_auto_approve_enabled', group, 'Knowledge gap auto approve enabled', false, Ai::GapFeature::AUTO_APPROVE),
           hub_toggle('gap_fix_enabled', group, 'Knowledge gap fix enabled', true, Ai::GapFeature::FIX),
           hub_toggle('gap_auto_fix_enabled', group, 'Knowledge gap auto fix enabled', true, Ai::GapFeature::AUTO_FIX),
-          hub_toggle('pii_guard_enabled', group, 'PII guard enabled', false, Ai::PiiSettings::NAME),
+          hub_toggle('pii_guard_enabled', group, 'PII guard enabled', false, Ai::PiiSettings::FEATURE_NAME),
           hub_toggle('cache_enabled', group, 'Answer cache enabled', true, 'cacheEnabled'),
           field('cache_expiry_hours', group, 'Answer cache expiry (hours)', :int, Ai::CacheSettings::DEFAULT_EXPIRY_HOURS,
                 reader: ->(id) { hub_value(id, 'cacheExpiryHours', Ai::CacheSettings::DEFAULT_EXPIRY_HOURS) },
