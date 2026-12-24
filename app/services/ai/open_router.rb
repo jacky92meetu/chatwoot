@@ -61,8 +61,10 @@ module Ai
       post('/chat/completions', body)
     end
 
-    def embeddings(model, input)
-      post('/embeddings', { model: model, input: input })
+    def embeddings(model, input, dimensions: nil)
+      body = { model: model, input: input }
+      body[:dimensions] = dimensions if dimensions.present?
+      post('/embeddings', body)
     end
 
     # OpenRouter Responses API, used for video/audio input content.

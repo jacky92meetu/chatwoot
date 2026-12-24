@@ -7,7 +7,7 @@ module Ai
     ENDPOINTS = %w[https://openrouter.ai/api/v1/models https://openrouter.ai/api/v1/embeddings/models
                    https://openrouter.ai/api/v1/rerank/models].freeze
     ROUTING_SUFFIXES = %w[flex nitro floor].freeze
-    ROLES = %w[chat embedding intent gap deep rerank vision media suggest].freeze
+    ROLES = %w[chat embedding intent gap deep rerank vision media suggest contextual].freeze
 
     class << self
       # { 'vendor/model' => { 'input' => per 1M, 'output' => per 1M } }; {} when the catalog is unreachable.
@@ -44,6 +44,7 @@ module Ai
         case role.to_s
         when 'chat', 'gap', 'deep', 'suggest' then engine_default['chatModel'].to_s
         when 'embedding' then engine_default['embeddingModel'].to_s
+        when 'contextual' then Ai::ModelProviders::DEFAULT_CONTEXTUAL_MODEL
         when 'rerank' then Ai::SpokeRouting::DEFAULT_RERANK_MODEL
         when 'vision' then Ai::RagImageSettings::DEFAULT_MODEL
         when 'media' then Ai::RagMediaSettings::DEFAULT_MODEL

@@ -2,7 +2,10 @@ module AiTools
   # Applies AI packages to accounts and reports whether an account still matches its package.
   class PackageCatalog
     CUSTOMIZE = 'Customize'.freeze
-    EMBEDDING_KEYS = %w[model.embedding.model model.embedding.provider model.embedding.base_url model.embedding.api_key].freeze
+    REINDEX_KEYS = %w[
+      model.embedding.model model.embedding.dimensions model.embedding.provider model.embedding.base_url model.embedding.api_key
+      model.contextual.model rag_contextual_retrieval_enabled rag_chunk_strategy rag_chunk_size rag_chunk_overlap
+    ].freeze
 
     Result = Struct.new(:changed, :errors, :reindex_required, keyword_init: true)
 
@@ -58,7 +61,7 @@ module AiTools
           errors << "#{field.label}: #{e.message}"
         end
         assign!(package, account_id)
-        Result.new(changed: changed, errors: errors, reindex_required: changed.intersect?(EMBEDDING_KEYS))
+        Result.new(changed: changed, errors: errors, reindex_required: changed.intersect?(REINDEX_KEYS))
       end
 
       def sync!(package)

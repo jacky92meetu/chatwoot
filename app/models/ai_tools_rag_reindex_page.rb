@@ -49,6 +49,10 @@ class AiToolsRagReindexPage < ApplicationRecord
     Array(payload['chunks'])
   end
 
+  def chunk_metadata
+    Array(payload['chunk_metadata'])
+  end
+
   def chunks_total
     chunk_count
   end

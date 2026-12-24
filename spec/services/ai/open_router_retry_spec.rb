@@ -63,4 +63,19 @@ RSpec.describe Ai::OpenRouter do
     end
     expect(calls).to eq(1)
   end
+
+  it 'sends an explicit embedding dimension when requested' do
+    request_body = nil
+    response = build_response(Net::HTTPOK, '200', 'OK',
+                              { data: [{ embedding: Array.new(1024, 0.1) }], usage: { prompt_tokens: 1 } }.to_json)
+    allow_any_instance_of(Net::HTTP).to receive(:request) do |_http, request|
+      request_body = JSON.parse(request.body)
+      response
+    end
+    client = described_class.new(api_key: 'k', account_id: 9, role: 'embedding')
+
+    client.embeddings('qwen/qwen3-embedding-8b', ['document'], dimensions: 1024)
+
+    expect(request_body).to include('dimensions' => 1024, 'model' => 'qwen/qwen3-embedding-8b')
+  end
 end

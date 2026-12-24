@@ -8,6 +8,9 @@ module Ai
       'input_tokens' => 3000, 'output_tokens' => 300, 'input_price' => 0.15, 'output_price' => 0.6,
       'cache_hit_pct' => 0.0, 'embedding_cost' => 0.00001,
       'rag_tokens' => 200_000, 'rag_reindexes' => 2, 'rag_tokens_per_credit' => 50_000, 'rag_price' => 0.02,
+      'rag_contextual_enabled' => 0, 'contextual_pages_per_reindex' => 100,
+      'contextual_input_tokens_per_page' => 1000, 'contextual_output_tokens_per_page' => 35,
+      'contextual_input_price' => 0.1, 'contextual_output_price' => 0.5,
       'gap_fixes' => 1, 'gap_credits' => 1, 'gap_suggest_credits' => 0,
       'gap_faq_test_credits' => 0, 'gap_faq_tests' => 1, 'gap_draft_test_credits' => 0, 'gap_draft_tests' => 1, 'gap_cost' => 0.002, 'gap_deep_pct' => 0,
       'gap_llm_similarity' => 0, 'gap_similarity_input_tokens' => 600, 'gap_similarity_output_tokens' => 30,
@@ -24,7 +27,7 @@ module Ai
       'vision_images' => 10, 'vision_input_tokens' => 800, 'vision_output_tokens' => 150
     }.freeze
 
-    MODEL_ROLES = %w[chat embedding intent gap deep rerank vision media suggest].freeze
+    MODEL_ROLES = %w[chat embedding intent gap deep rerank vision media suggest contextual].freeze
     RUN_COSTS = %w[gap_cost playground_cost spoke_cost suggest_cost].freeze
     EMBEDDING_QUERY_TOKENS = 500
 
@@ -121,6 +124,7 @@ module Ai
       playground_runs = playground_runs_month
       spoke_runs = spoke_runs_month
       suggest_runs = suggest_runs_month
+      contextual_index_cost = contextual_indexing_cost_each
       vision_images = i('vision_images') * rag_runs
       gap_base = tokens_cost('gap_input_tokens', 'gap_output_tokens', 'gap_input_price', 'gap_output_price')
       gap_similarity = i('gap_llm_similarity').positive? ? tokens_cost('gap_similarity_input_tokens', 'gap_similarity_output_tokens', 'gap_input_price', 'gap_output_price') : 0.0
@@ -135,6 +139,9 @@ module Ai
                      "reply token cost × (1 − cache_hit_pct ÷ 100) = #{n(per_reply_llm)} × (1 − #{n(i('cache_hit_pct'))} ÷ 100)",
                      cache_adjusted),
         money_detail('reply_embedding', 'Embedding cost / reply', "embedding_cost = #{n(i('embedding_cost'))}", i('embedding_cost')),
+        money_detail('contextual_indexing', 'Contextual indexing cost / re-index',
+                     "enabled × (pages × input/output tokens × contextual model prices) = #{n(contextual_index_cost)}",
+                     contextual_index_cost),
         money_detail('reply_intent', 'Intent classification cost / reply',
                      "(intent_input_tokens × intent_input_price + intent_output_tokens × intent_output_price) ÷ 1,000,000 = (#{n(i('intent_input_tokens'))} × #{n(i('intent_input_price'))} + #{n(i('intent_output_tokens'))} × #{n(i('intent_output_price'))}) ÷ 1,000,000",
                      intent_cost),
@@ -160,7 +167,7 @@ module Ai
                "replies × total reply cost / reply = #{n(cycle_result['replies'])} × #{n(reply_per_each)} (cycle); #{n(credit_result['replies'])} × #{n(reply_per_each)} (credit)",
                reply_c, reply_cr, :money),
         detail('rag_cost', 'RAG re-index cost',
-               "rag_tokens × rag_runs × rag_price ÷ 1,000,000 = #{n(i('rag_tokens'))} × #{n(rag_runs)} × #{n(i('rag_price'))} ÷ 1,000,000",
+               "(embedding token cost + contextual indexing cost) × rag_runs = (#{n(i('rag_tokens'))} × #{n(i('rag_price'))} ÷ 1,000,000 + #{n(contextual_index_cost)}) × #{n(rag_runs)}",
                cycle_result['rag_cost'], credit_result['rag_cost'], :money),
         detail('gap_cost', 'Knowledge gap fix cost',
                "gap_runs × (gap token cost + similarity cost + deep research share) = #{n(gap_runs)} × (#{n(gap_base)} + #{n(gap_similarity)} + #{n(gap_deep)})",
@@ -190,7 +197,7 @@ module Ai
                "price per unit − cost per unit = #{n(cycle_result['price_per_unit'] || 0)} − #{n(cycle_result['cost_per_unit'] || 0)} (cycle)",
                cycle_result['margin_per_unit'], credit_result['margin_per_unit'], :money),
         detail('rag_credits', 'Credits charged: RAG re-index',
-               "ceil(rag_tokens × rag_runs ÷ rag_tokens_per_credit) = ceil(#{n(i('rag_tokens'))} × #{n(rag_runs)} ÷ #{n(i('rag_tokens_per_credit'))})",
+               rag_credits_formula(rag_runs),
                cycle_result['rag_credits'], credit_result['rag_credits'], :count),
         detail('gap_credits', 'Credits charged: gap fixes',
                "ceil(gap_runs × credits per fix) = ceil(#{n(gap_runs)} × #{n(gap_credits_per_fix)})",
@@ -220,7 +227,7 @@ module Ai
     def credits_per_run(cap_key)
       case cap_key
       when 'gap_fixes' then gap_credits_per_fix
-      when 'rag_reindexes' then i('rag_tokens') / [i('rag_tokens_per_credit'), 1].max
+      when 'rag_reindexes' then rag_tokens_per_reindex.to_f / [i('rag_tokens_per_credit'), 1].max
       when 'playground_daily' then i('playground_credits')
       when 'spoke_daily' then i('spoke_credits')
       when 'suggest_daily' then i('suggest_credits')
@@ -243,6 +250,7 @@ module Ai
       price_from('rerank', 'rerank_price' => 'input', 'rerank_request_price' => 'request')
       price_from('suggest', 'suggest_input_price' => 'input', 'suggest_output_price' => 'output')
       price_from('vision', 'vision_input_price' => 'input', 'vision_output_price' => 'output')
+      price_from('contextual', 'contextual_input_price' => 'input', 'contextual_output_price' => 'output')
       emb = model_price('embedding')
       return unless emb
 
@@ -381,11 +389,36 @@ module Ai
     end
 
     def rag_credits
-      (i('rag_tokens') * rag_runs_month / [i('rag_tokens_per_credit'), 1].max).ceil
+      (rag_tokens_per_reindex * rag_runs_month / [i('rag_tokens_per_credit'), 1].max).ceil
     end
 
     def rag_cost
-      i('rag_tokens') * rag_runs_month * i('rag_price') / 1_000_000.0
+      (i('rag_tokens') * i('rag_price') / 1_000_000.0 + contextual_indexing_cost_each) * rag_runs_month
+    end
+
+    def contextual_indexing_cost_each
+      return 0.0 unless i('rag_contextual_enabled').positive?
+
+      pages = i('contextual_pages_per_reindex')
+      input_tokens = pages * i('contextual_input_tokens_per_page')
+      output_tokens = pages * i('contextual_output_tokens_per_page')
+      ((input_tokens * i('contextual_input_price')) + (output_tokens * i('contextual_output_price'))) / 1_000_000.0
+    end
+
+    def contextual_indexing_tokens_each
+      return 0 unless i('rag_contextual_enabled').positive?
+
+      i('contextual_pages_per_reindex') *
+        (i('contextual_input_tokens_per_page') + i('contextual_output_tokens_per_page'))
+    end
+
+    def rag_tokens_per_reindex
+      i('rag_tokens') + contextual_indexing_tokens_each
+    end
+
+    def rag_credits_formula(rag_runs)
+      "ceil((rag_tokens + contextual_tokens) × rag_runs ÷ rag_tokens_per_credit) = " \
+        "ceil((#{n(i('rag_tokens'))} + #{n(contextual_indexing_tokens_each)}) × #{n(rag_runs)} ÷ #{n(i('rag_tokens_per_credit'))})"
     end
 
     # Vision image understanding runs while re-indexing: images per re-index, per day, per month.

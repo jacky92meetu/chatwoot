@@ -91,13 +91,20 @@ class Ai::ReplySuggester
   end
 
   def vector_matches(cfg, rag, table, sites, text)
+    return [] unless Ai::RagEmbeddingIndex.vector_search_compatible?(
+      @account_id, rag_settings: rag, model_providers: cfg[:model_providers]
+    )
+
     vector = embed(cfg, rag, text)
     return [] if vector.blank?
 
     connection = ActiveRecord::Base.connection
     site_sql = sites.any? ? " AND metadata->>'site' = ANY(string_to_array(:sites, ','))" : ''
+    embedding_column = Ai::RagEmbeddingIndex.column_for(
+      @account_id, rag_settings: rag, model_providers: cfg[:model_providers]
+    )
     sql = "SELECT \"pageContent\" AS content, metadata->>'source' AS source FROM #{connection.quote_table_name(table)} " \
-          "WHERE account_id = :a#{site_sql} ORDER BY embedding <=> :vector::vector LIMIT :k"
+          "WHERE account_id = :a#{site_sql} ORDER BY #{embedding_column} <=> :vector::vector LIMIT :k"
     binds = { a: @account_id, vector: "[#{vector.map { |x| x.is_a?(Numeric) ? x : 0 }.join(',')}]", k: VECTOR_LIMIT }
     binds[:sites] = sites.join(',') if sites.any?
     connection.select_all(ActiveRecord::Base.sanitize_sql_array([sql, binds])).to_a
@@ -106,8 +113,16 @@ class Ai::ReplySuggester
   def embed(cfg, rag, text)
     return if rag['embeddingModel'].blank?
 
-    data = Ai::LlmClients.for(cfg, 'embedding', account_id: @account_id).embeddings(rag['embeddingModel'], text)
-    vector = Ai::EmbeddingNormalizer.normalize(data.dig('data', 0, 'embedding'))
+    dimensions = Ai::RagEmbeddingIndex.request_dimensions(rag)
+    client = Ai::LlmClients.for(cfg, 'embedding', account_id: @account_id)
+    data = if dimensions
+             client.embeddings(rag['embeddingModel'], text, dimensions: dimensions)
+           else
+             client.embeddings(rag['embeddingModel'], text)
+           end
+    vector = Ai::RagEmbeddingIndex.query_vector(
+      @account_id, data.dig('data', 0, 'embedding'), rag_settings: rag, model_providers: cfg[:model_providers]
+    )
     vector if vector.is_a?(Array)
   end
 

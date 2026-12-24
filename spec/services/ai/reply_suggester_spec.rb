@@ -57,4 +57,21 @@ RSpec.describe Ai::ReplySuggester do
     expect { described_class.new(conversation: conversation).call }.to raise_error(Ai::ReplySuggestionFeature::DisabledError)
     expect(client).not_to have_received(:chat)
   end
+
+  it 'requests 1024 dimensions for Accuracy Plus RAG embeddings' do
+    vector = Array.new(1024, 0.1)
+    cfg = { ai_tools_rag: { 'embeddingModel' => 'qwen/embed', 'embeddingDimensions' => 1024 }, sites: [] }
+    allow(Ai::HubConfig).to receive(:load).with(account.id).and_return(cfg)
+    allow(Ai::LlmClients).to receive(:for).with(cfg, 'embedding', account_id: account.id).and_return(client)
+    allow(client).to receive(:embeddings).with('qwen/embed', 'refund question', dimensions: 1024)
+                                             .and_return('data' => [{ 'embedding' => vector }])
+    allow(Ai::RagEmbeddingIndex).to receive(:query_vector).with(
+      account.id, vector, rag_settings: cfg[:ai_tools_rag], model_providers: cfg[:model_providers]
+    )
+      .and_return(vector)
+
+    result = described_class.new(conversation: conversation).send(:embed, cfg, cfg[:ai_tools_rag], 'refund question')
+
+    expect(result).to eq(vector)
+  end
 end

@@ -70,4 +70,19 @@ RSpec.describe Ai::GapAnalyzer do
 
     expect(messages.last[:content]).to include('SEARCH_ALIASES (never mention them): sugar glider joey')
   end
+
+  it 'requests and preserves 1024-dimensional embeddings for migrated RAG settings' do
+    vector = Array.new(1024, 0.1)
+    response = { 'data' => [{ 'embedding' => vector }], 'usage' => {} }
+    client = instance_double(Ai::OpenRouter, embeddings: response)
+    analyzer.instance_variable_set(:@rag, { 'topK' => 4, 'embeddingModel' => 'qwen/embed', 'embeddingDimensions' => 1024 })
+    allow(analyzer).to receive(:embed_question).and_call_original
+    allow(analyzer).to receive(:llm).with('embedding').and_return(client)
+    allow(Ai::RagEmbeddingIndex).to receive(:query_vector)
+      .with(account.id, vector, rag_settings: analyzer.instance_variable_get(:@rag), model_providers: nil)
+      .and_return(vector)
+
+    expect(analyzer.send(:embed_question)).to eq(vector)
+    expect(client).to have_received(:embeddings).with('qwen/embed', query.question, dimensions: 1024)
+  end
 end

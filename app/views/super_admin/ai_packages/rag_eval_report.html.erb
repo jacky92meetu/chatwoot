@@ -1,0 +1,73 @@
+<% content_for(:title) do %>
+  RAG Evaluation Report
+<% end %>
+
+<header class="main-content__header" role="banner">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="main-content__page-title"><%= content_for(:title) %></h1>
+    <%= link_to 'Back to AI Management', super_admin_ai_packages_path, class: 'button' %>
+  </div>
+</header>
+
+<section class="main-content__body">
+  <p class="pb-4">Latest 100 account evaluation runs. Answer pass rate checks whether the answer contains the expected phrase; it is a deterministic regression signal, not a semantic faithfulness judge.</p>
+
+  <% if @runs.empty? %>
+    <p>No RAG evaluation runs have been recorded.</p>
+  <% else %>
+    <div class="overflow-x-auto">
+      <table class="collection-data">
+        <thead>
+          <tr>
+            <th>Started</th>
+            <th>Account</th>
+            <th>Package</th>
+            <th>Status</th>
+            <th>Cases</th>
+            <th>Hit@K</th>
+            <th>MRR</th>
+            <th>Answer pass</th>
+            <th>Cost (USD)</th>
+            <th>Case results</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% @runs.each do |run| %>
+            <% metrics = run.metrics || {} %>
+            <tr>
+              <td><%= run.started_at&.strftime('%Y-%m-%d %H:%M UTC') %></td>
+              <td><%= link_to run.account.name, super_admin_account_path(run.account) %></td>
+              <td><%= @package_names[run.package_slug] || run.package_slug.presence || 'custom' %></td>
+              <td><%= run.status %></td>
+              <td><%= metrics['case_count'] || '—' %></td>
+              <td><%= metrics['hit_at_k'] ? number_to_percentage(metrics['hit_at_k'].to_f * 100, precision: 1) : '—' %></td>
+              <td><%= metrics['mrr'] ? number_with_precision(metrics['mrr'], precision: 3) : '—' %></td>
+              <td><%= metrics['answer_pass_rate'] ? number_to_percentage(metrics['answer_pass_rate'].to_f * 100, precision: 1) : '—' %></td>
+              <td><%= metrics['total_cost_usd'] ? format('$%.4f', metrics['total_cost_usd'].to_f) : '—' %></td>
+              <td>
+                <% if run.results.present? %>
+                  <details>
+                    <summary>View</summary>
+                    <ul class="mt-2">
+                      <% run.results.each do |result| %>
+                        <li class="mb-2">
+                          <strong><%= result['name'] %></strong>:
+                          source rank <%= result['source_rank'] || 'miss' %>,
+                          answer <%= result['answer_pass'] ? 'pass' : 'fail' %>
+                        </li>
+                      <% end %>
+                    </ul>
+                  </details>
+                <% elsif metrics['error'].present? %>
+                  <%= metrics['error'] %>
+                <% else %>
+                  —
+                <% end %>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+</section>

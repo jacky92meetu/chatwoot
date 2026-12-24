@@ -3,10 +3,11 @@
 # can read or change it; API keys are write-only and never returned.
 class Ai::ModelProviders
   NAME = 'modelProviders'.freeze
-  ROLES = %w[intent chat embedding gap deep rerank vision media suggest].freeze
+  ROLES = %w[intent chat embedding contextual gap deep rerank vision media suggest].freeze
   PROVIDERS = %w[openrouter openai custom].freeze
   ROUTING = %w[default floor flex nitro].freeze
-  MODEL_OVERRIDE_ROLES = %w[intent rerank vision deep media suggest].freeze
+  MODEL_OVERRIDE_ROLES = %w[intent contextual rerank vision deep media suggest].freeze
+  DEFAULT_CONTEXTUAL_MODEL = 'openai/gpt-6-luna'.freeze
   MAX_TOP_K = 50
 
   class InvalidError < StandardError; end
@@ -22,19 +23,23 @@ class Ai::ModelProviders
       rag = engine(account_id)
       {
         roles: ROLES.index_with { |role| public_entry(account_id, role, current[role].to_h, rag) },
-        engine: rag.slice('embeddingModel', 'chatModel', 'topK').merge(Ai::RagRetrievalSettings.resolve(rag)),
+        engine: rag.slice('embeddingModel', 'chatModel', 'topK', 'embeddingDimensions').merge(Ai::RagRetrievalSettings.resolve(rag)),
         providers: PROVIDERS, routing: ROUTING
       }
     end
 
-    # Returns the saved payload plus whether the embedding setup changed (vectors must be rebuilt).
+    # Returns the saved payload plus whether changed embedding/indexing settings require a rebuild.
     def update!(account_id, roles: nil, engine: nil)
-      before = embedding_signature(account_id)
+      before_embedding = embedding_signature(account_id)
+      before_reindex = reindex_signature(account_id)
       save_roles!(account_id, roles.to_h) if roles.present?
       save_engine!(account_id, engine.to_h) if engine.present?
       save_gap_model!(account_id, roles.to_h['gap']) if roles.to_h['gap'].to_h.key?('model')
       clear_legacy_deep_model!(account_id) if roles.to_h['deep'].to_h.key?('model')
-      payload(account_id).merge(embedding_changed: before != embedding_signature(account_id))
+      payload(account_id).merge(
+        embedding_changed: before_embedding != embedding_signature(account_id),
+        reindex_required: before_reindex != reindex_signature(account_id)
+      )
     end
 
     private
@@ -62,6 +67,7 @@ class Ai::ModelProviders
       when 'intent' then intent_default_model(account_id)
       when 'gap', 'suggest' then rag['chatModel'].to_s
       when 'deep' then Ai::GapSettings.for(account_id)['model'].presence || rag['chatModel'].to_s
+      when 'contextual' then DEFAULT_CONTEXTUAL_MODEL
       when 'rerank' then Ai::SpokeRouting::DEFAULT_RERANK_MODEL
       when 'vision' then Ai::RagImageSettings::DEFAULT_MODEL
       when 'media' then Ai::RagMediaSettings::DEFAULT_MODEL
@@ -76,7 +82,15 @@ class Ai::ModelProviders
     end
 
     def embedding_signature(account_id)
-      [roles(account_id)['embedding'].to_h.slice('provider', 'base_url'), engine(account_id)['embeddingModel']]
+      [roles(account_id)['embedding'].to_h.slice('provider', 'base_url'), engine(account_id).slice('embeddingModel', 'embeddingDimensions')]
+    end
+
+    def reindex_signature(account_id)
+      retrieval = Ai::RagRetrievalSettings.for(account_id)
+      contextual_model = roles(account_id).to_h.dig('contextual', 'model').presence || DEFAULT_CONTEXTUAL_MODEL
+      contextual_model = nil unless retrieval['contextualRetrievalEnabled']
+      [embedding_signature(account_id), contextual_model,
+       retrieval.slice('contextualRetrievalEnabled', 'chunkStrategy', 'chunkSize', 'chunkOverlap')]
     end
 
     def save_roles!(account_id, input)
@@ -140,6 +154,12 @@ class Ai::ModelProviders
         raise InvalidError, "#{key} cannot be blank" if model.blank?
 
         value[key] = model
+      end
+      if input.key?('embeddingDimensions')
+        dimensions = input['embeddingDimensions'].to_s
+        raise InvalidError, 'embeddingDimensions must be 0 or 1024' unless %w[0 1024].include?(dimensions)
+
+        value['embeddingDimensions'] = dimensions.to_i
       end
       value['topK'] = top_k(input['topK']) if input.key?('topK')
       value = Ai::RagRetrievalSettings.apply(value, input) if input.keys.any? { |key| Ai::RagRetrievalSettings::KEYS.include?(key.to_s) }

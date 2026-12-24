@@ -2,7 +2,8 @@
 # confidence gating, optional reranking, query expansion and chunking controls.
 module Ai
   class RagRetrievalSettings
-    KEYS = %w[rerankEnabled rerankCandidates minScore minMargin queryExpansionEnabled chunkSize chunkOverlap].freeze
+    KEYS = %w[rerankEnabled rerankCandidates minScore minMargin queryExpansionEnabled chunkSize chunkOverlap
+              contextualRetrievalEnabled fusionMode rrfK chunkStrategy answerStrictness].freeze
     DEFAULTS = {
       'rerankEnabled' => false,
       'rerankCandidates' => 10,
@@ -10,7 +11,12 @@ module Ai
       'minMargin' => 0.02,
       'queryExpansionEnabled' => false,
       'chunkSize' => 1200,
-      'chunkOverlap' => 200
+      'chunkOverlap' => 200,
+      'contextualRetrievalEnabled' => false,
+      'fusionMode' => 'legacy',
+      'rrfK' => 60,
+      'chunkStrategy' => 'fixed',
+      'answerStrictness' => 'default'
     }.freeze
 
     class InvalidError < StandardError; end
@@ -35,7 +41,12 @@ module Ai
           'minMargin' => float(raw['minMargin'], DEFAULTS['minMargin']).clamp(0.0, 1.0),
           'queryExpansionEnabled' => bool(raw['queryExpansionEnabled'], DEFAULTS['queryExpansionEnabled']),
           'chunkSize' => chunk_size,
-          'chunkOverlap' => overlap
+          'chunkOverlap' => overlap,
+          'contextualRetrievalEnabled' => bool(raw['contextualRetrievalEnabled'], DEFAULTS['contextualRetrievalEnabled']),
+          'fusionMode' => enum(raw['fusionMode'], %w[legacy rrf], DEFAULTS['fusionMode']),
+          'rrfK' => int(raw['rrfK'], DEFAULTS['rrfK']).clamp(1, 200),
+          'chunkStrategy' => enum(raw['chunkStrategy'], %w[fixed structured], DEFAULTS['chunkStrategy']),
+          'answerStrictness' => enum(raw['answerStrictness'], %w[default cited], DEFAULTS['answerStrictness'])
         }
       end
 
@@ -80,6 +91,13 @@ module Ai
            (!changes['rerankCandidates'].to_s.match?(/\A\d+\z/) || !changes['rerankCandidates'].to_i.between?(2, 30))
           raise InvalidError, 'rerankCandidates must be a whole number from 2 to 30'
         end
+        if changes.key?('rrfK') &&
+           (!changes['rrfK'].to_s.match?(/\A\d+\z/) || !changes['rrfK'].to_i.between?(1, 200))
+          raise InvalidError, 'rrfK must be a whole number from 1 to 200'
+        end
+        validate_option!(changes, 'fusionMode', %w[legacy rrf])
+        validate_option!(changes, 'chunkStrategy', %w[fixed structured])
+        validate_option!(changes, 'answerStrictness', %w[default cited])
         return unless changes.key?('minScore') || changes.key?('minMargin')
 
         %w[minScore minMargin].each do |key|
@@ -106,6 +124,16 @@ module Ai
         return default.to_f if value.nil? || value.to_s.strip.empty?
 
         value.to_f
+      end
+
+      def enum(value, options, default)
+        options.include?(value.to_s) ? value.to_s : default
+      end
+
+      def validate_option!(changes, key, options)
+        return unless changes.key?(key) && options.exclude?(changes[key].to_s)
+
+        raise InvalidError, "#{key} must be one of: #{options.join(', ')}"
       end
     end
   end

@@ -16,10 +16,30 @@ RSpec.describe Ai::PackageSettings do
       'reindex_cooldown_minutes', 'reindex_schedule', 'reindex_max_runs_per_day',
       'rag_upload.max_file_bytes', 'rag_upload.max_text_bytes',
       'media_video_enabled', 'media_audio_enabled', 'media_max_media_per_page',
-      'media_max_media_bytes', 'media_prompt'
+      'media_max_media_bytes', 'media_prompt', 'rag_contextual_retrieval_enabled',
+      'rag_fusion_mode', 'rag_rrf_k', 'rag_chunk_strategy', 'rag_answer_strictness',
+      'model.contextual.model', 'model.embedding.dimensions'
     )
     expect(described_class.groups.keys).to include('RAG settings')
     expect(described_class.groups.keys).not_to include('RAG image understanding', 'RAG re-index')
+  end
+
+  it 'writes Accuracy Plus controls through the RAG and contextual-model settings' do
+    described_class.write(account.id, 'rag_contextual_retrieval_enabled', true)
+    described_class.write(account.id, 'rag_fusion_mode', 'rrf')
+    described_class.write(account.id, 'rag_chunk_strategy', 'structured')
+    described_class.write(account.id, 'rag_answer_strictness', 'cited')
+    described_class.write(account.id, 'model.contextual.model', 'openai/gpt-6-luna')
+    described_class.write(account.id, 'model.embedding.dimensions', 1024)
+
+    expect(Ai::RagRetrievalSettings.for(account.id)).to include(
+      'contextualRetrievalEnabled' => true,
+      'fusionMode' => 'rrf',
+      'chunkStrategy' => 'structured',
+      'answerStrictness' => 'cited'
+    )
+    expect(Ai::ModelProviders.roles(account.id).dig('contextual', 'model')).to eq('openai/gpt-6-luna')
+    expect(Ai::ModelProviders.payload(account.id)[:engine]['embeddingDimensions']).to eq(1024)
   end
 
   it 'groups the deep research model under its own Models section' do

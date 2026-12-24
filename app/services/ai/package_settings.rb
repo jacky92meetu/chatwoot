@@ -47,7 +47,8 @@ module Ai
         cast(field, package_value) == cast(field, account_value)
       end
 
-      SECTION_TITLES = { 'intent' => 'Intent (routing)', 'rerank' => 'API reranker', 'chat' => 'Chat (answers)', 'embedding' => 'Embedding & RAG search',
+      SECTION_TITLES = { 'intent' => 'Intent (routing)', 'rerank' => 'API reranker', 'chat' => 'Chat (answers)',
+                         'embedding' => 'Embedding & RAG search', 'contextual' => 'Contextual retrieval',
                          'gap' => 'Knowledge gap models', 'deep' => 'Deep research (knowledge gap)',
                          'vision' => 'Vision (image understanding)', 'media' => 'Media (video & audio understanding)',
                          'suggest' => 'AI reply suggestion (conversation)' }.freeze
@@ -105,7 +106,7 @@ module Ai
 
       def build_fields
         limit_fields + account_limit_fields + daily_fields + image_fields + media_fields + rag_upload_fields + reindex_fields +
-          spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + action_charge_fields + toggle_fields
+          accuracy_fields + spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + action_charge_fields + toggle_fields
       end
 
       def field(key, group, label, type, default, reader:, writer:, **extra)
@@ -212,6 +213,26 @@ module Ai
         ]
       end
 
+      def accuracy_fields
+        [
+          field('rag_contextual_retrieval_enabled', RAG_GROUP, 'Add contextual retrieval during indexing', :bool, false,
+                reader: ->(id) { Ai::RagRetrievalSettings.for(id)['contextualRetrievalEnabled'] },
+                writer: ->(id, v) { Ai::RagRetrievalSettings.update!(id, 'contextualRetrievalEnabled' => v) }),
+          field('rag_fusion_mode', RAG_GROUP, 'RAG retrieval fusion mode', :select, 'legacy', options: %w[legacy rrf],
+                reader: ->(id) { Ai::RagRetrievalSettings.for(id)['fusionMode'] },
+                writer: ->(id, v) { Ai::RagRetrievalSettings.update!(id, 'fusionMode' => v) }),
+          field('rag_rrf_k', RAG_GROUP, 'RRF rank constant (1-200)', :int, 60,
+                reader: ->(id) { Ai::RagRetrievalSettings.for(id)['rrfK'] },
+                writer: ->(id, v) { Ai::RagRetrievalSettings.update!(id, 'rrfK' => v) }),
+          field('rag_chunk_strategy', RAG_GROUP, 'RAG chunking strategy', :select, 'fixed', options: %w[fixed structured],
+                reader: ->(id) { Ai::RagRetrievalSettings.for(id)['chunkStrategy'] },
+                writer: ->(id, v) { Ai::RagRetrievalSettings.update!(id, 'chunkStrategy' => v) }),
+          field('rag_answer_strictness', RAG_GROUP, 'RAG answer evidence mode', :select, 'default', options: %w[default cited],
+                reader: ->(id) { Ai::RagRetrievalSettings.for(id)['answerStrictness'] },
+                writer: ->(id, v) { Ai::RagRetrievalSettings.update!(id, 'answerStrictness' => v) })
+        ]
+      end
+
       # Superadmin-managed RAG image understanding, applied to the account through the same
       # Ai::RagImageSettings service the AI Hub uses.
       def image_fields
@@ -291,8 +312,15 @@ module Ai
                       ->(id) { role_entry(id, 'rerank')[:model] }, ->(id, v) { write_role(id, 'rerank', 'model' => v) }),
           model_field('model.chat.model', 'Chat (answer) model (blank = leave as is)', true,
                       ->(id) { rag_engine(id)['chatModel'].to_s }, ->(id, v) { write_engine(id, 'chatModel' => v) }),
+          model_field('model.contextual.model', 'Contextual retrieval model (blank = default)', false,
+                      ->(id) { role_entry(id, 'contextual')[:model] },
+                      ->(id, v) { write_role(id, 'contextual', 'model' => v) }),
           model_field('model.embedding.model', 'Embedding model (blank = leave as is)', true,
                       ->(id) { rag_engine(id)['embeddingModel'].to_s }, ->(id, v) { write_engine(id, 'embeddingModel' => v) }),
+          field('model.embedding.dimensions', 'Models', 'Embedding dimensions (0 = provider default)', :int, 0,
+                unmanaged_blank: true,
+                reader: ->(id) { rag_engine(id)['embeddingDimensions'].to_i },
+                writer: ->(id, v) { write_engine(id, 'embeddingDimensions' => v) }),
           model_field('model.gap.model', 'Knowledge gap model (blank = default)', false,
                       ->(id) { Ai::GapSettings.for(id)['model'].to_s }, ->(id, v) { Ai::GapSettings.update!(id, 'model' => v) }),
           model_field('model.deep.model', 'Deep research model (blank = gap analysis model)', false,

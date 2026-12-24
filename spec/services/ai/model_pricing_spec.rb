@@ -31,6 +31,10 @@ RSpec.describe Ai::ModelPricing do
     expect(described_class.default_model('rerank')).to eq('cohere/rerank-5-fast')
   end
 
+  it 'defaults contextual retrieval pricing to the Accuracy Plus model' do
+    expect(described_class.default_model('contextual')).to eq('openai/gpt-6-luna')
+  end
+
   describe Ai::CostCalculator do
     let(:pricing) do
       { 'chat' => { model: 'vendor/chat', source: :set, price: catalog['vendor/chat'] },

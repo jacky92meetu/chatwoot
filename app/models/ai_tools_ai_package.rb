@@ -23,7 +23,23 @@ class AiToolsAiPackage < ApplicationRecord
     'starter' => { 'spokes' => 3, 'rag_sources' => 5, 'rag_pages' => 200, 'keyword_rules' => 100,
                    'ai_replies_month' => 1000 },
     'pro' => { 'spokes' => 10, 'rag_sources' => 20, 'rag_pages' => 1000, 'keyword_rules' => 100,
-               'ai_replies_month' => 5000 }
+               'ai_replies_month' => 5000 },
+    'accuracy_plus' => { 'spokes' => 10, 'rag_sources' => 20, 'rag_pages' => 1000, 'keyword_rules' => 100,
+                         'ai_replies_month' => 5000 }
+  }.freeze
+
+  ACCURACY_PLUS_MODELS = {
+    'model.intent.model' => 'deepseek/deepseek-v4.1-flash-1017:flex',
+    'model.rerank.model' => Ai::SpokeRouting::DEFAULT_RERANK_MODEL,
+    'model.chat.model' => 'anthropic/claude-haiku-5.5',
+    'model.contextual.model' => Ai::ModelProviders::DEFAULT_CONTEXTUAL_MODEL,
+    'model.embedding.model' => 'qwen/qwen3-embedding-8b',
+    'model.embedding.dimensions' => 1024,
+    'model.gap.model' => 'anthropic/claude-haiku-5.5',
+    'model.deep.model' => 'openai/gpt-6-luna',
+    'model.suggest.model' => 'anthropic/claude-haiku-5.5',
+    'model.vision.model' => Ai::RagImageSettings::DEFAULT_MODEL,
+    'model.media.model' => Ai::RagMediaSettings::DEFAULT_MODEL
   }.freeze
 
   validates :name, presence: true, length: { maximum: 80 }
@@ -35,7 +51,19 @@ class AiToolsAiPackage < ApplicationRecord
     DEFAULT_LIMITS.each_with_index do |(slug, limits), index|
       next if exists?(slug: slug)
 
-      create!(slug: slug, name: slug.capitalize, position: index, settings: Ai::PackageSettings.defaults.merge(limits))
+      settings = Ai::PackageSettings.defaults.merge(limits)
+      if slug == 'accuracy_plus'
+        settings.merge!(
+          ACCURACY_PLUS_MODELS,
+          'rag_rerank_enabled' => true,
+          'rag_query_expansion_enabled' => true,
+          'rag_contextual_retrieval_enabled' => true,
+          'rag_fusion_mode' => 'rrf',
+          'rag_chunk_strategy' => 'structured',
+          'rag_answer_strictness' => 'cited'
+        )
+      end
+      create!(slug: slug, name: slug == 'accuracy_plus' ? 'Accuracy Plus' : slug.capitalize, position: index, settings: settings)
     end
   end
 

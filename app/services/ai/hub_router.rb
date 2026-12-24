@@ -77,6 +77,19 @@ module Ai
       raise
     end
 
+    def evaluate_rag(question)
+      @cfg = HubConfig.load(@account_id)
+      @dry_run = true
+      @question_raw = question.to_s
+      @question = scrub_pii(@question_raw)
+      @extra_context = nil
+      @last_rag_rows = []
+      return { rows: [], answer: '', trace: @trace.dup } unless rag_docs_exist?
+
+      result = rag_answer_with_retry(embedding_vector(embed_question(@question)))
+      { rows: @last_rag_rows || [], answer: result[:reply].to_s, trace: @trace.dup }
+    end
+
     private
 
     def settings
@@ -1173,7 +1186,7 @@ module Ai
       cache_enabled = settings['cacheEnabled'] != false && !@dry_run && !spoke_related?
       vector = nil
 
-      if cache_enabled
+      if cache_enabled && vector_search_compatible?
         cache_question = strip_leading_mentions(@question)
         embedding = embed_question(cache_question)
         return empty_rag_fallback('empty_question') if embedding.nil?
@@ -1188,7 +1201,7 @@ module Ai
 
       query = rag_search_query
       vector = nil if query != @question
-      vector ||= embedding_vector(embed_question(query))
+      vector ||= embedding_vector(embed_question(query)) if vector_search_compatible?
       rag_answer_with_retry(vector)
     end
 
@@ -1231,9 +1244,8 @@ module Ai
         if !result[:retry] && raw.to_s.include?('NO_ANSWER')
           if !expanded && !widen && rag_retrieval_settings['queryExpansionEnabled']
             expanded_query = Ai::RagQueryExpander.new(cfg: @cfg, account_id: @account_id).call(question: rag_search_query)
-            expanded_embedding = embed_question(expanded_query) if expanded_query.present?
-            if expanded_embedding
-              vector = embedding_vector(expanded_embedding)
+            if expanded_query.present?
+              vector = embedding_vector(embed_question(expanded_query)) if vector_search_compatible?
               search_query = expanded_query
               expanded = true
               attempt += 1
@@ -1268,10 +1280,24 @@ module Ai
       settings['ragLexicalSearch'] != false
     end
 
+    def vector_search_compatible?
+      Ai::RagEmbeddingIndex.vector_search_compatible?(
+        @account_id, rag_settings: @cfg[:ai_tools_rag], model_providers: @cfg[:model_providers]
+      )
+    end
+
     def ask_rag_llm(vector, widen: false, search_query: nil)
       rows = retrieve_context(vector, widen: widen, search_query: search_query)
+      @last_rag_rows = rows
       @trace[:rag_context_count] = rows.length
-      context = ([@extra_context] + rows.map { |r| r['content'] }).reject(&:blank?).join("\n\n---\n\n")
+      row_context = rows.map do |row|
+        if rag_retrieval_settings['answerStrictness'] == 'cited' && row['source'].present?
+          "[Source: #{row['source']}]\n#{row['content']}"
+        else
+          row['content']
+        end
+      end
+      context = ([@extra_context] + row_context).reject(&:blank?).join("\n\n---\n\n")
       text = llm('chat').chat(build_rag_prompt(context)).dig('choices', 0, 'message', 'content').to_s
       Rails.logger.warn("[Ai::HubRouter] empty RAG answer conv=#{@conversation_id} rows=#{rows.length}") if text.strip.empty?
       text
@@ -1285,20 +1311,37 @@ module Ai
       rerank_enabled = retrieval['rerankEnabled']
       candidate_limit = rerank_enabled ? [top_k, retrieval['rerankCandidates']].max : top_k
       sites = @cfg[:sites].map { |s| s['source_key'].presence || s['url'].to_s }.reject(&:blank?)
-      sql = "SELECT \"pageContent\" AS content, metadata->>'source' AS source, " \
-            '(embedding <=> :vector::vector) AS distance FROM ' \
-            "#{connection.quote_table_name(table)} WHERE account_id = :a"
-      binds = { a: @account_id, vector: vector_literal(vector), k: candidate_limit }
-      if sites.any?
-        sql += " AND metadata->>'site' = ANY(string_to_array(:sites, ','))"
-        binds[:sites] = sites.join(',')
+      rows = []
+      if vector_search_compatible?
+        embedding_column = Ai::RagEmbeddingIndex.column_for(
+          @account_id, rag_settings: @cfg[:ai_tools_rag], model_providers: @cfg[:model_providers]
+        )
+        sql = "SELECT \"pageContent\" AS content, metadata->>'source' AS source, " \
+              "(#{embedding_column} <=> :vector::vector) AS distance FROM " \
+              "#{connection.quote_table_name(table)} WHERE account_id = :a"
+        binds = { a: @account_id, vector: vector_literal(vector), k: candidate_limit }
+        if sites.any?
+          sql += " AND metadata->>'site' = ANY(string_to_array(:sites, ','))"
+          binds[:sites] = sites.join(',')
+        end
+        sql += " ORDER BY #{embedding_column} <=> :vector::vector LIMIT :k"
+        rows = connection.select_all(sanitize(sql, binds)).to_a
       end
-      sql += ' ORDER BY embedding <=> :vector::vector LIMIT :k'
-      rows = connection.select_all(sanitize(sql, binds)).to_a
       vector_rows = rows.dup
 
       if lexical_search_enabled?
-        rows = merge_keyword_rows(rows, table, sites, search_query: search_query)
+        if retrieval['fusionMode'] == 'rrf'
+          query = search_query.presence || rag_search_query
+          keyword_rows = Ai::KeywordSearch.search(account_id: @account_id, question: query, table: table, sites: sites, limit: 6)
+          full_text_rows = Ai::RagFullTextSearch.search(account_id: @account_id, question: query, table: table, sites: sites,
+                                                       limit: candidate_limit)
+          @trace[:rag_lexical_count] = keyword_rows.length
+          @trace[:rag_full_text_count] = full_text_rows.length
+          rows = Ai::RagReciprocalRankFusion.combine(vector_rows: vector_rows, full_text_rows: full_text_rows,
+                                                     keyword_rows: keyword_rows, rank_constant: retrieval['rrfK'])
+        else
+          rows = merge_keyword_rows(rows, table, sites, search_query: search_query)
+        end
       end
 
       best_similarity = vector_rows.first && vector_rows.first['distance'] ? 1 - vector_rows.first['distance'].to_f : 0.0
@@ -1325,6 +1368,8 @@ module Ai
           @trace[:rag_rerank_model] = reranked[:model] if reranked[:model]
           @trace[:rag_rerank_failed] = true if reranked[:failed]
         end
+      elsif retrieval['fusionMode'] == 'rrf'
+        rows = rows.first(top_k)
       end
       @trace[:rag_sources] = rows.map { |r| r['source'] }.compact.uniq
       rows
@@ -1347,7 +1392,12 @@ module Ai
                   'Do NOT use general knowledge, do NOT guess. If the CONTEXT does not contain the answer, reply with exactly: NO_ANSWER.'
       hint = keyword_intent_description
       intent_line = hint ? "\n\nTOPIC OF THE QUESTION (#{@keyword_intent}): #{hint}" : ''
-      system_prompt = "#{global_instr}\n\nSTRICT RULES:\n#{rag_rules}\n#{ACRONYM_GROUNDING_RULE}#{intent_line}\n\n" \
+      cited_rules = if rag_retrieval_settings['answerStrictness'] == 'cited'
+                      'Cite the URL or source name next to every factual claim. If the retrieved sources do not support an answer, reply with exactly: NO_ANSWER.'
+                    else
+                      ''
+                    end
+      system_prompt = "#{global_instr}\n\nSTRICT RULES:\n#{rag_rules}\n#{cited_rules}\n#{ACRONYM_GROUNDING_RULE}#{intent_line}\n\n" \
                       "CONTEXT:\n------------\n#{context}\n------------"
       {
         model: @cfg[:ai_tools_rag]['chatModel'],
@@ -1443,14 +1493,21 @@ module Ai
       input = text.to_s.gsub(/<[A-Z_]+_\d+>/, '').strip
       return nil if input.empty?
 
-      llm('embedding').embeddings(@cfg[:ai_tools_rag]['embeddingModel'], input)
+      dimensions = Ai::RagEmbeddingIndex.request_dimensions(@cfg[:ai_tools_rag])
+      if dimensions
+        llm('embedding').embeddings(@cfg[:ai_tools_rag]['embeddingModel'], input, dimensions: dimensions)
+      else
+        llm('embedding').embeddings(@cfg[:ai_tools_rag]['embeddingModel'], input)
+      end
     end
 
     def embedding_vector(embedding)
       emb = embedding&.dig('data', 0, 'embedding')
       raise 'no embedding returned' unless emb.is_a?(Array) && emb.any?
 
-      Ai::EmbeddingNormalizer.normalize(emb)
+      Ai::RagEmbeddingIndex.query_vector(
+        @account_id, emb, rag_settings: @cfg[:ai_tools_rag], model_providers: @cfg[:model_providers]
+      )
     end
 
     def vector_literal(vector)
@@ -1466,9 +1523,14 @@ module Ai
     # Matches the JS FNV-1a-style 32-bit hash used by the old ai_tools cache key.
     def cache_key(question, embedding)
       normalized = question.to_s.strip.downcase.gsub(/\s+/, ' ')
+      raw_vector = embedding&.dig('data', 0, 'embedding')
+      vector_1024 = if Ai::RagEmbeddingIndex.request_dimensions(@cfg[:ai_tools_rag])
+                      Ai::EmbeddingNormalizer.normalize(raw_vector, dimensions: 1024)
+                    end
       {
         hash: fnv_hash(normalized),
         vector: embedding_vector(embedding),
+        vector_1024: vector_1024,
         question: question
       }
     end
@@ -1491,20 +1553,35 @@ module Ai
 
     def check_cache(hash, vector)
       expiry = settings['cacheExpiryHours'] || 168
-      sql = <<~SQL.squish
-        SELECT c.answer, c.question_hash
-        FROM (SELECT 1) AS dummy
-        LEFT JOIN LATERAL (
-          SELECT answer, question_hash,
-            CASE WHEN question_hash = :hash THEN 0 ELSE (embedding <=> :vector::vector) END AS distance
-          FROM ai_tools_qa_cache
-          WHERE account_id = :account_id
-            AND (question_hash = :hash OR (embedding <=> :vector::vector) < 0.05)
-            AND created_at > now() - (:expiry * interval '1 hour')
-          ORDER BY distance ASC LIMIT 1
-        ) c ON true
-      SQL
-      row = connection.select_one(sanitize(sql, hash: hash, vector: vector_literal(vector), account_id: @account_id, expiry: expiry))
+      row = if vector_search_compatible?
+              column = Ai::RagEmbeddingIndex.column_for(
+                @account_id, rag_settings: @cfg[:ai_tools_rag], model_providers: @cfg[:model_providers]
+              )
+              sql = <<~SQL.squish
+                SELECT c.answer, c.question_hash
+                FROM (SELECT 1) AS dummy
+                LEFT JOIN LATERAL (
+                  SELECT answer, question_hash,
+                    CASE WHEN question_hash = :hash THEN 0 ELSE (#{column} <=> :vector::vector) END AS distance
+                  FROM ai_tools_qa_cache
+                  WHERE account_id = :account_id
+                    AND (question_hash = :hash OR (#{column} <=> :vector::vector) < 0.05)
+                    AND created_at > now() - (:expiry * interval '1 hour')
+                  ORDER BY distance ASC LIMIT 1
+                ) c ON true
+              SQL
+              connection.select_one(
+                sanitize(sql, hash: hash, vector: vector_literal(vector), account_id: @account_id, expiry: expiry)
+              )
+            else
+              connection.select_one(
+                sanitize(
+                  'SELECT answer, question_hash FROM ai_tools_qa_cache WHERE account_id = :account_id ' \
+                  'AND question_hash = :hash AND created_at > now() - (:expiry * interval \'1 hour\') LIMIT 1',
+                  hash: hash, account_id: @account_id, expiry: expiry
+                )
+              )
+            end
       return nil if row.blank? || row['answer'].blank?
 
       bump_cache_hit(row['question_hash'])
@@ -1517,14 +1594,27 @@ module Ai
     end
 
     def upsert_cache(key, answer)
-      sql = <<~SQL.squish
-        INSERT INTO ai_tools_qa_cache (account_id, question_hash, question_text, embedding, answer)
-        VALUES (:a, :hash, :qtext, :vector::vector, :answer)
-        ON CONFLICT (account_id, question_hash) DO UPDATE
-          SET answer = EXCLUDED.answer, question_text = EXCLUDED.question_text, created_at = now(), last_used_at = now()
-      SQL
-      connection.execute(sanitize(sql, a: @account_id, hash: key[:hash], qtext: key[:question],
-                                       vector: vector_literal(key[:vector]), answer: answer))
+      if Ai::RagEmbeddingIndex.request_dimensions(@cfg[:ai_tools_rag])
+        sql = <<~SQL.squish
+          INSERT INTO ai_tools_qa_cache (account_id, question_hash, question_text, embedding, embedding_1024, answer)
+          VALUES (:a, :hash, :qtext, :legacy_vector::vector, :vector_1024::vector, :answer)
+          ON CONFLICT (account_id, question_hash) DO UPDATE
+            SET answer = EXCLUDED.answer, question_text = EXCLUDED.question_text, created_at = now(), last_used_at = now()
+        SQL
+        binds = { a: @account_id, hash: key[:hash], qtext: key[:question],
+                  legacy_vector: vector_literal(Ai::EmbeddingNormalizer.normalize(key[:vector])),
+                  vector_1024: vector_literal(key[:vector_1024]),
+                  answer: answer }
+      else
+        sql = <<~SQL.squish
+          INSERT INTO ai_tools_qa_cache (account_id, question_hash, question_text, embedding, answer)
+          VALUES (:a, :hash, :qtext, :vector::vector, :answer)
+          ON CONFLICT (account_id, question_hash) DO UPDATE
+            SET answer = EXCLUDED.answer, question_text = EXCLUDED.question_text, created_at = now(), last_used_at = now()
+        SQL
+        binds = { a: @account_id, hash: key[:hash], qtext: key[:question], vector: vector_literal(key[:vector]), answer: answer }
+      end
+      connection.execute(sanitize(sql, binds))
     end
 
     # Answers that involve an API spoke depend on live data, so they are never read from or written to the cache.

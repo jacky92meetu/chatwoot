@@ -3,7 +3,10 @@
 <% end %>
 
 <header class="main-content__header" role="banner">
-  <h1 class="main-content__page-title"><%= content_for(:title) %></h1>
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <h1 class="main-content__page-title"><%= content_for(:title) %></h1>
+    <%= link_to 'RAG evaluation report', rag_eval_report_super_admin_ai_packages_path, class: 'button' %>
+  </div>
 </header>
 
 <section class="main-content__body">

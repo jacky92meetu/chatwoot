@@ -13,4 +13,30 @@ RSpec.describe Ai::RagRetrievalSettings do
     expect(described_class.apply({}, 'rerankEnabled' => true, 'chunkSize' => 800))
       .to include('rerankEnabled' => true, 'chunkSize' => 800)
   end
+
+  it 'keeps accuracy features disabled unless explicitly configured' do
+    expect(described_class.resolve({})).to include(
+      'contextualRetrievalEnabled' => false,
+      'fusionMode' => 'legacy',
+      'rrfK' => 60,
+      'chunkStrategy' => 'fixed',
+      'answerStrictness' => 'default'
+    )
+  end
+
+  it 'validates accuracy feature options and resolves safe values' do
+    expect(described_class.apply({}, 'contextualRetrievalEnabled' => true, 'fusionMode' => 'rrf',
+                                  'rrfK' => 30, 'chunkStrategy' => 'structured', 'answerStrictness' => 'cited'))
+      .to include('contextualRetrievalEnabled' => true, 'fusionMode' => 'rrf',
+                  'rrfK' => 30, 'chunkStrategy' => 'structured', 'answerStrictness' => 'cited')
+
+    expect { described_class.apply({}, 'fusionMode' => 'invalid') }
+      .to raise_error(described_class::InvalidError, /fusionMode/)
+    expect { described_class.apply({}, 'chunkStrategy' => 'invalid') }
+      .to raise_error(described_class::InvalidError, /chunkStrategy/)
+    expect { described_class.apply({}, 'answerStrictness' => 'invalid') }
+      .to raise_error(described_class::InvalidError, /answerStrictness/)
+    expect { described_class.apply({}, 'rrfK' => 0) }
+      .to raise_error(described_class::InvalidError, /rrfK/)
+  end
 end

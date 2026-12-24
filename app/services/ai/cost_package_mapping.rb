@@ -18,11 +18,13 @@ module Ai
       'gap_credits' => 'gap.approveChargeCredits',
       'gap_llm_similarity' => 'gap.llmKeywordRuleSimilarity',
       'rag_rerank_enabled' => 'rag_rerank_enabled',
-      'rag_rerank_candidates' => 'rag_rerank_candidates'
+      'rag_rerank_candidates' => 'rag_rerank_candidates',
+      'rag_contextual_enabled' => 'rag_contextual_retrieval_enabled'
     }.freeze
     MODELS = {
       'chat_model' => 'model.chat.model',
       'embedding_model' => 'model.embedding.model',
+      'contextual_model' => 'model.contextual.model',
       'intent_model' => 'model.intent.model',
       'rerank_model' => 'model.rerank.model',
       'gap_model' => 'model.gap.model',

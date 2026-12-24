@@ -10,6 +10,7 @@
 #  current_page                                              :text
 #  current_site                                              :text
 #  embedding_credits_charged                                 :integer          default(0), not null
+#  embedding_migration_digest                                :string
 #  embedding_tokens                                          :bigint           default(0), not null
 #  error                                                     :text
 #  finished_at                                               :timestamptz

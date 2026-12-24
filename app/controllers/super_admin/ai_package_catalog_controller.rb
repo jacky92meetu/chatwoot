@@ -119,6 +119,6 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
     count = results.values.count(&:reindex_required)
     return if count.zero?
 
-    "Manual RAG Re-index required for #{count} account(s) (embedding changed)."
+    "Manual RAG Re-index required for #{count} account(s) (RAG indexing settings changed)."
   end
 end

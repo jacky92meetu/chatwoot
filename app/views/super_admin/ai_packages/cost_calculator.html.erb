@@ -34,6 +34,13 @@
        ['rag_tokens', 'Tokens per re-index'], ['rag_reindexes', 'RAG re-index runs / day (cap; × days in month; 0 = max credits ÷ credits / run)'],
        ['rag_tokens_per_credit', 'Tokens per 1 credit'], ['rag_price', 'Embedding price (USD / 1M tokens)']
      ]],
+     ['Contextual indexing', [
+       ['rag_contextual_enabled', 'Enable contextual indexing cost estimate'],
+       ['contextual_pages_per_reindex', 'Changed pages per re-index'], ['contextual_input_tokens_per_page', 'Context model input tokens / page'],
+       ['contextual_output_tokens_per_page', 'Context model output tokens / page'],
+       ['contextual_input_price', 'Context model input price (USD / 1M tokens)'],
+       ['contextual_output_price', 'Context model output price (USD / 1M tokens)']
+     ]],
      ['RAG vision image understanding', [
        ['vision_images', 'Images per re-index'], ['vision_input_tokens', 'Vision input tokens / image'],
        ['vision_output_tokens', 'Vision output tokens / image']
@@ -57,7 +64,7 @@
        ['suggest_input_tokens', 'Suggestion input tokens / run'], ['suggest_output_tokens', 'Suggestion output tokens / run']
      ]]
    ] %>
-<% model_roles = [['chat', 'Chat model'], ['embedding', 'Embedding model'], ['intent', 'Intent model'], ['gap', 'Knowledge gap model'], ['deep', 'Deep research model (empty = knowledge gap model)'], ['rerank', 'Spoke rerank model'], ['vision', 'Vision (image understanding) model'], ['media', 'Media (video/audio understanding) model'], ['suggest', 'AI reply suggestion model (empty = chat model)']] %>
+<% model_roles = [['chat', 'Chat model'], ['embedding', 'Embedding model'], ['contextual', 'Contextual retrieval model'], ['intent', 'Intent model'], ['gap', 'Knowledge gap model'], ['deep', 'Deep research model (empty = knowledge gap model)'], ['rerank', 'Spoke rerank model'], ['vision', 'Vision (image understanding) model'], ['media', 'Media (video/audio understanding) model'], ['suggest', 'AI reply suggestion model (empty = chat model)']] %>
 <% share_keys = %w[reply_cost rag_cost gap_cost vision_cost playground_cost spoke_cost suggest_cost total] %>
 <% margin_bases = { 'margin' => 'revenue', 'margin_per_unit' => 'price_per_unit' } %>
 <% days = inputs['days'].to_i %>

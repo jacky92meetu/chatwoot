@@ -30,4 +30,34 @@ RSpec.describe Ai::GapFixIndexJob do
 
     expect(record.reload.status).to eq('resolved')
   end
+
+  it 'requests a 1024-dimensional embedding when verifying a migrated FAQ source' do
+    source = AiToolsRagSource.create!(
+      account: account, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME,
+      default_value: { 'source_type' => 'url', 'url' => 'https://example.com/approved-faq',
+                       'source_key' => 'https://example.com/approved-faq' },
+      is_active: true
+    )
+    cfg = { ai_tools_rag: { 'embeddingModel' => 'qwen/embed', 'embeddingDimensions' => 1024, 'topK' => 4 } }
+    vector = Array.new(1024, 0.1)
+    client = instance_double(Ai::OpenRouter, embeddings: { 'data' => [{ 'embedding' => vector }] })
+    AiToolsRagEmbeddingState.create!(
+      account: account, status: 'migrated', embedding_model: 'qwen/embed', dimensions: 1024,
+      embedding_provider_digest: Ai::RagEmbeddingIndex.provider_digest(cfg[:model_providers]),
+      migrated_at: Time.current
+    )
+    allow(Ai::HubConfig).to receive(:load).with(account.id).and_return(cfg)
+    allow(Ai::LlmClients).to receive(:for).with(cfg, 'embedding', account_id: account.id).and_return(client)
+    allow(Ai::RagEmbeddingIndex).to receive(:query_vector).with(
+      account.id, vector, rag_settings: cfg[:ai_tools_rag], model_providers: cfg[:model_providers]
+    )
+      .and_return(vector)
+    job = described_class.new
+    allow(job).to receive(:top_sites).and_return([source.default_value['source_key']])
+
+    result = job.send(:verify_retrieval, record)
+
+    expect(result['passed']).to be(true)
+    expect(client).to have_received(:embeddings).with('qwen/embed', record.question, dimensions: 1024)
+  end
 end

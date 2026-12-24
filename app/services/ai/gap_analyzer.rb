@@ -150,7 +150,7 @@ module Ai
     end
 
     def retrieved_rows
-      vector_rows = vector_matches(embed_question)
+      vector_rows = vector_search_compatible? ? vector_matches(embed_question) : []
       keyword_rows = KeywordSearch.search(account_id: @account_id, question: @query.question, table: table, sites: sites,
                                           limit: KEYWORD_LIMIT)
       expansions = query_expansion_terms
@@ -162,7 +162,7 @@ module Ai
 
     def expanded_rows(expansions)
       combined = ([@query.question] + expansions).join(' ')
-      extra_vector = vector_matches(embed_question(combined))
+      extra_vector = vector_search_compatible? ? vector_matches(embed_question(combined)) : []
       extra_keyword = expansions.flat_map do |question|
         KeywordSearch.search(account_id: @account_id, question: question, table: table, sites: sites, limit: KEYWORD_LIMIT)
       end
@@ -212,19 +212,36 @@ module Ai
       input = question.to_s.gsub(/<[A-Z_]+_\d+>/, '').strip
       raise 'Question is empty after removing personal data' if input.empty?
 
-      data = llm('embedding').embeddings(@rag['embeddingModel'], input)
+      dimensions = Ai::RagEmbeddingIndex.request_dimensions(@rag)
+      data = if dimensions
+               llm('embedding').embeddings(@rag['embeddingModel'], input, dimensions: dimensions)
+             else
+               llm('embedding').embeddings(@rag['embeddingModel'], input)
+             end
       track(data)
-      Ai::EmbeddingNormalizer.normalize(data.dig('data', 0, 'embedding'))
+      Ai::RagEmbeddingIndex.query_vector(
+        @account_id, data.dig('data', 0, 'embedding'), rag_settings: @rag, model_providers: @cfg[:model_providers]
+      )
     end
 
     def vector_matches(vector)
       literal = "[#{vector.map { |x| x.is_a?(Numeric) ? x : 0 }.join(',')}]"
       site_sql = sites.any? ? " AND metadata->>'site' = ANY(string_to_array(:sites, ','))" : ''
-      sql = "SELECT \"pageContent\" AS content, metadata->>'source' AS source, (embedding <=> :vector::vector) AS distance " \
-            "FROM #{connection.quote_table_name(table)} WHERE account_id = :a#{site_sql} ORDER BY embedding <=> :vector::vector LIMIT :k"
+      embedding_column = Ai::RagEmbeddingIndex.column_for(
+        @account_id, rag_settings: @rag, model_providers: @cfg[:model_providers]
+      )
+      sql = "SELECT \"pageContent\" AS content, metadata->>'source' AS source, (#{embedding_column} <=> :vector::vector) AS distance " \
+            "FROM #{connection.quote_table_name(table)} WHERE account_id = :a#{site_sql} " \
+            "ORDER BY #{embedding_column} <=> :vector::vector LIMIT :k"
       binds = { a: @account_id, vector: literal, k: VECTOR_LIMIT }
       binds[:sites] = sites.join(',') if sites.any?
       connection.select_all(sanitize(sql, binds)).to_a
+    end
+
+    def vector_search_compatible?
+      Ai::RagEmbeddingIndex.vector_search_compatible?(
+        @account_id, rag_settings: @rag, model_providers: @cfg[:model_providers]
+      )
     end
 
     def table

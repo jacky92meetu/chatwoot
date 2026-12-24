@@ -7,21 +7,26 @@ RSpec.describe Ai::SpokeRanker do
   let(:embedder) { instance_double(Ai::OpenRouter) }
   let(:spokes) { AiToolsSpokeConfig.where(account_id: account.id, name: %w[order_status refund store_hours]).to_h { |s| [s.name, s.attributes] } }
 
-  def unit_vector(index)
-    Array.new(4, 0.0).tap { |v| v[index] = 1.0 }
+  def unit_vector(index, dimensions = 4)
+    Array.new(dimensions, 0.0).tap { |v| v[index] = 1.0 }
   end
 
   before do
     allow(AiTools::SpokeUrlGuard).to receive_messages(allowed?: true, template_error: nil)
+    allow(AiTools::AiQuota).to receive(:available?).and_return(true)
     allow(Ai::SpokeEmbedJob).to receive(:enqueue)
     { 'order_status' => 'Use when asking about orders', 'refund' => 'Use when asking about refunds',
       'store_hours' => 'Use when asking opening hours' }.each do |name, intent|
       AiToolsSpokeConfig.create!(account: account, name: name, api_template: template, ai_intent_instruction: intent)
     end
     allow(Ai::LlmClients).to receive(:for).and_return(embedder)
-    allow(embedder).to receive(:embeddings) do |_model, input|
+    allow(embedder).to receive(:embeddings) do |_model, input, dimensions: nil|
       inputs = Array(input)
-      { 'data' => inputs.each_with_index.map { |text, i| { 'index' => i, 'embedding' => unit_vector(question_index(text)) } } }
+      data = inputs.each_with_index.map do |text, i|
+        dimension = dimensions || 4
+        { 'index' => i, 'embedding' => unit_vector(question_index(text), dimension) }
+      end
+      { 'data' => data }
     end
     Ai::SpokeRouting.update!(account.id, 'enabled' => true, 'topK' => 2, 'candidates' => 3)
     Ai::SpokeEmbedder.call(account.id, cfg: cfg)
@@ -49,6 +54,16 @@ RSpec.describe Ai::SpokeRanker do
     expect(result.names.first).to eq('order_status')
     expect(result.names.size).to eq(2)
     expect(result.direct).to be_nil
+  end
+
+  it 'uses configured output dimensions when indexing and querying spokes' do
+    dimensions_cfg = cfg.deep_dup
+    dimensions_cfg[:ai_tools_rag]['embeddingDimensions'] = 1024
+    Ai::SpokeEmbedder.call(account.id, cfg: dimensions_cfg)
+
+    described_class.new(cfg: dimensions_cfg, account_id: account.id).rank('where is my order', spokes)
+
+    expect(embedder).to have_received(:embeddings).with('emb-model', anything, dimensions: 1024).twice
   end
 
   it 'falls back (nil) and queues an embed run when a spoke has no current vector' do

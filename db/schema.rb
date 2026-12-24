@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_31_001600) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_31_001900) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -480,7 +480,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001600) do
     t.jsonb "metadata"
     t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this RAG document"
     t.vector "embedding", limit: 4096
+    t.vector "embedding_1024", limit: 1024
+    t.index "to_tsvector('simple'::regconfig, COALESCE(\"pageContent\", ''::text))", name: "ai_tools_docs_content_fts_idx", using: :gin
     t.index ["account_id"], name: "ai_tools_docs_account_idx"
+    t.index ["embedding_1024"], name: "ai_tools_docs_embedding_1024_hnsw_idx", opclass: :vector_cosine_ops, where: "(embedding_1024 IS NOT NULL)", using: :hnsw
   end
 
   create_table "ai_tools_hub_configs", id: :uuid, default: -> { "gen_random_uuid()" }, comment: "Database-managed configuration for the AiTools Hub Config workflow", force: :cascade do |t|
@@ -524,7 +527,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001600) do
     t.timestamptz "last_used_at", default: -> { "now()" }, null: false
     t.bigint "account_id", null: false, comment: "Chatwoot tenant account owning this cached answer"
     t.vector "embedding", limit: 4096
+    t.vector "embedding_1024", limit: 1024
     t.index ["account_id"], name: "ai_tools_qa_cache_account_idx"
+    t.index ["embedding_1024"], name: "ai_tools_qa_cache_embedding_1024_hnsw_idx", opclass: :vector_cosine_ops, where: "(embedding_1024 IS NOT NULL)", using: :hnsw
     t.unique_constraint ["account_id", "question_hash"], name: "ai_tools_qa_cache_account_hash_key"
   end
 
@@ -549,6 +554,44 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001600) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["bucket_id", "block_number"], name: "index_ai_tools_rag_embedding_charges_on_bucket_block", unique: true
+  end
+
+  create_table "ai_tools_rag_embedding_states", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "status", default: "legacy", null: false
+    t.string "embedding_model"
+    t.integer "dimensions", default: 4096, null: false
+    t.datetime "migrated_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "embedding_provider_digest"
+    t.index ["account_id"], name: "index_ai_tools_rag_embedding_states_on_account_id", unique: true
+  end
+
+  create_table "ai_tools_rag_eval_cases", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "name", null: false
+    t.text "question", null: false
+    t.text "expected_source", null: false
+    t.text "expected_answer", null: false
+    t.boolean "is_active", default: true, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "name"], name: "index_ai_tools_rag_eval_cases_on_account_id_and_name", unique: true
+    t.index ["account_id"], name: "index_ai_tools_rag_eval_cases_on_account_id"
+  end
+
+  create_table "ai_tools_rag_eval_runs", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.string "package_slug"
+    t.string "status", default: "running", null: false
+    t.jsonb "metrics", default: {}, null: false
+    t.jsonb "results", default: [], null: false
+    t.datetime "started_at", null: false
+    t.datetime "finished_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id"], name: "index_ai_tools_rag_eval_runs_on_account_id"
   end
 
   create_table "ai_tools_rag_files", force: :cascade do |t|
@@ -595,6 +638,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001600) do
     t.jsonb "removed_urls", default: [], null: false
     t.jsonb "crawl_summary", default: [], null: false
     t.boolean "fresh", default: false, null: false
+    t.string "embedding_migration_digest"
     t.index ["account_id", "id"], name: "ai_tools_rag_index_runs_account_idx", order: { id: :desc }
     t.index ["account_id"], name: "ai_tools_rag_index_runs_one_paused_idx", unique: true, where: "(status = 'paused'::text)"
     t.index ["account_id"], name: "ai_tools_rag_index_runs_one_running_idx", unique: true, where: "(status = 'running'::text)"
@@ -2240,6 +2284,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001600) do
   add_foreign_key "ai_tools_rag_embedding_buckets", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify
   add_foreign_key "ai_tools_rag_embedding_charges", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_rag_embedding_charges", "ai_tools_rag_embedding_buckets", column: "bucket_id", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_embedding_states", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_eval_cases", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_eval_runs", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_rag_files", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_rag_files", "ai_tools_rag_sources", column: "hub_config_id", on_delete: :cascade
   add_foreign_key "ai_tools_rag_index_runs", "accounts", name: "ai_tools_rag_index_runs_account_fk", on_delete: :cascade

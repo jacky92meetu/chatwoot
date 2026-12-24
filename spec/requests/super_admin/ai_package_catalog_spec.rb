@@ -14,12 +14,71 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
     get '/super_admin/ai_package_catalog'
 
     expect(response).to have_http_status(:success)
-    expect(AiToolsAiPackage.pluck(:slug)).to contain_exactly('starter', 'pro')
+    expect(AiToolsAiPackage.pluck(:slug)).to contain_exactly('starter', 'pro', 'accuracy_plus')
     expect(response.body).to include('Starter', 'Pro', 'Playground runs / day', 'Intent (routing)')
     expect(response.body).to include('AI replies / month', 'RAG settings', 'Upload: max local file bytes',
                                      'Re-index: automatic schedule', 'Image: reading enabled',
                                      'Deep research (knowledge gap)', 'Deep research model')
     expect(response.body).not_to include('RAG image understanding', '>RAG re-index<')
+  end
+
+  it 'seeds Accuracy Plus without changing the existing package settings' do
+    accuracy_plus = AiTools::PackageCatalog.packages.find { |package| package.slug == 'accuracy_plus' }
+
+    expect(accuracy_plus.name).to eq('Accuracy Plus')
+    expect(accuracy_plus.values).to include(
+      'model.chat.model' => 'anthropic/claude-haiku-5.5',
+      'model.contextual.model' => 'openai/gpt-6-luna',
+      'model.embedding.model' => 'qwen/qwen3-embedding-8b',
+      'model.embedding.dimensions' => 1024,
+      'rag_contextual_retrieval_enabled' => true,
+      'rag_fusion_mode' => 'rrf',
+      'rag_chunk_strategy' => 'structured',
+      'rag_answer_strictness' => 'cited'
+    )
+    expect(accuracy_plus.values).to include(
+      'model.intent.model' => 'deepseek/deepseek-v4.1-flash-1017:flex',
+      'model.rerank.model' => 'cohere/rerank-5-fast',
+      'model.gap.model' => 'anthropic/claude-haiku-5.5',
+      'model.suggest.model' => 'anthropic/claude-haiku-5.5'
+    )
+    expect(AiToolsAiPackage.find_by!(slug: 'starter').values['model.chat.model']).to eq('')
+    expect(AiToolsAiPackage.find_by!(slug: 'pro').values['model.chat.model']).to eq('')
+  end
+
+  it 'renders the RAG evaluation run report' do
+    AiToolsRagEvalRun.create!(
+      account: account, package_slug: 'accuracy_plus', status: 'completed',
+      metrics: { 'case_count' => 4, 'hit_at_k' => 0.75, 'mrr' => 0.625, 'answer_pass_rate' => 0.5 },
+      started_at: Time.current, finished_at: Time.current
+    )
+
+    get '/super_admin/ai_packages/rag_eval_report'
+
+    expect(response).to have_http_status(:success)
+    expect(response.body).to include('RAG Evaluation Report', 'Accuracy Plus', '75.0%', '0.625', '50.0%')
+  end
+
+  it 'applies Accuracy Plus embedding settings and flags re-indexing' do
+    AiToolsHubConfig.create!(
+      account: account, config_type: 'rag_engine', name: 'rag_engine',
+      default_value: { 'embeddingModel' => 'openai/text-embedding-3-small', 'chatModel' => 'existing/chat', 'topK' => 6 },
+      is_active: true
+    )
+    package = AiTools::PackageCatalog.packages.find { |item| item.slug == 'accuracy_plus' }
+
+    result = AiTools::PackageCatalog.apply!(package, account.id)
+
+    expect(result).to have_attributes(errors: [], reindex_required: true)
+    expect(Ai::ModelProviders.payload(account.id)[:engine]).to include(
+      'embeddingModel' => 'qwen/qwen3-embedding-8b',
+      'embeddingDimensions' => 1024
+    )
+    expect(AiTools::PackageCatalog.label_for(account.id)).to eq('Accuracy Plus')
+    expect(Ai::CostPackageMapping.calculator_params(package)).to include(
+      'contextual_model' => 'openai/gpt-6-luna',
+      'rag_contextual_enabled' => 1
+    )
   end
 
   it 'lists packages in a table with dialogs' do

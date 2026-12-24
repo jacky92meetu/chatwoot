@@ -853,6 +853,7 @@ Rails.application.routes.draw do
       end
       resources :ai_packages, only: [:index] do
         get :usage_report, on: :collection
+        get :rag_eval_report, on: :collection
         get :cost_calculator, on: :collection
         post :save_cost_scenario, on: :collection
         post :save_cost_to_package, on: :collection

@@ -29,8 +29,17 @@ module Ai
       @cfg = HubConfig.load(@account_id)
       @rag = @cfg[:ai_tools_rag]
       retrieval = Ai::RagRetrievalSettings.resolve(@rag.to_h)
+      @contextual_retrieval_enabled = retrieval['contextualRetrievalEnabled']
       @chunk_size = retrieval['chunkSize']
       @chunk_overlap = retrieval['chunkOverlap']
+      @chunk_strategy = retrieval['chunkStrategy']
+    end
+
+    def embedding_migration_pending?
+      Ai::RagEmbeddingIndex.request_dimensions(@rag) &&
+        !Ai::RagEmbeddingIndex.migrated?(
+          @account_id, rag_settings: @rag, model_providers: @cfg[:model_providers]
+        )
     end
 
     # Indexes one uploaded file immediately, without touching website/URL docs.
@@ -83,12 +92,14 @@ module Ai
 
       records = pages.map do |page|
         page_key = file_page_key(key, page[:number])
-        text = if file.filename.to_s.match?(/\.html?\z/i) || file.content_type.to_s.include?('html')
-                 extract_text(page[:text], config['selector'])
+        html_file = file.filename.to_s.match?(/\.html?\z/i) || file.content_type.to_s.include?('html')
+        text = if html_file
+                 extract_text(page[:text], config['selector'], structured: @chunk_strategy == 'structured')
                else
                  page[:text]
                end
-        build_page_records([{ site: page_key, url: page_key, selector: config['selector'], text: text }]).first
+        title = html_file ? page_title(page[:text]) : nil
+        build_page_records([{ site: page_key, url: page_key, selector: config['selector'], text: text, title: title }]).first
       end.compact
       return false if records.empty?
 
@@ -103,9 +114,7 @@ module Ai
         return false if unchanged
       end
 
-      docs = records.flat_map do |rec|
-        rec[:chunks].map { |piece| { page_content: piece, metadata: { 'source' => rec[:url], 'site' => rec[:site] } } }
-      end
+      docs = records.flat_map { |record| docs_for_record(record) }
       on_progress&.call(0, 1, 'embedding')
       vectors, tokens = embed_vectors(docs)
       on_progress&.call(1, 1, 'indexing')
@@ -122,9 +131,13 @@ module Ai
         vectors.each { |doc, vector| insert_row(doc, vector, 'ai_tools_docs') }
         update_ledger(records, [])
       end
-      if tokens.positive?
+      if tokens.positive? || records.sum { |record| record[:contextual_tokens].to_i }.positive?
         usage = AiTools::RagReindexQuota.file_usage_for(@account_id, hub_config, key)
-        AiTools::RagReindexQuota.record_tokens!(account_id: @account_id, tokens: tokens, usage: usage)
+        AiTools::RagReindexQuota.record_tokens!(
+          account_id: @account_id, tokens: tokens + records.sum { |record| record[:contextual_tokens].to_i },
+          usage: usage, embedding_calls: 1,
+          provider_cost_usd: records.sum { |record| record[:contextual_cost].to_f }
+        )
       end
       clear_qa_cache
 
@@ -135,7 +148,7 @@ module Ai
     def index_entry(source, key, text)
       config = source.value.presence || source.default_value
       record = build_page_records([{ site: key, url: key, selector: config['selector'], text: text }]).first
-      docs = record[:chunks].map { |piece| { page_content: piece, metadata: { 'source' => key, 'site' => key } } }
+      docs = docs_for_record(record)
       vectors, = embed_vectors(docs)
       connection.transaction do
         connection.execute(sanitize("DELETE FROM ai_tools_docs WHERE account_id = :a AND metadata->>'site' = :site", a: @account_id, site: key))
@@ -169,7 +182,7 @@ module Ai
       rec = build_page_records([page]).first
       return false unless rec
 
-      docs = rec[:chunks].map { |piece| { page_content: piece, metadata: { 'source' => page[:url], 'site' => key } } }
+      docs = docs_for_record(rec)
       vectors, tokens = embed_vectors(docs)
 
       connection.transaction do
@@ -179,9 +192,12 @@ module Ai
         vectors.each { |doc, vector| insert_row(doc, vector, 'ai_tools_docs') }
         update_ledger([rec], [])
       end
-      if tokens.positive?
+      if tokens.positive? || rec[:contextual_tokens].to_i.positive?
         usage = AiTools::RagReindexQuota.file_usage_for(@account_id, hub_config, key, source_type: 'url')
-        AiTools::RagReindexQuota.record_tokens!(account_id: @account_id, tokens: tokens, usage: usage)
+        AiTools::RagReindexQuota.record_tokens!(
+          account_id: @account_id, tokens: tokens + rec[:contextual_tokens].to_i, usage: usage, embedding_calls: 1,
+          provider_cost_usd: rec[:contextual_cost].to_f
+        )
       end
       clear_qa_cache
 
@@ -203,8 +219,25 @@ module Ai
     end
 
     private
+
+    def verify_migration_digest!
+      return unless @run
+
+      digest = @run.embedding_migration_digest
+      current_digest = Ai::RagEmbeddingIndex.migration_digest(@rag, @cfg[:model_providers])
+      if digest.present? && digest != current_digest
+        message = 'Embedding settings changed during this RAG re-index. Start a new re-index before resuming.'
+        @run.update!(status: 'failed', error: message, finished_at: Time.current)
+        raise message
+      end
+      return unless digest.blank? && embedding_migration_pending?
+
+      @run.update!(embedding_migration_digest: current_digest)
+    end
+
     def start_run
-      if enabled_sites.empty?
+      verify_migration_digest!
+      if enabled_sites.empty? && !embedding_migration_pending?
         finish_noop_run
         return
       end
@@ -215,7 +248,7 @@ module Ai
       # A source can be deleted (for example a reverted gap fix) while the crawl runs; its pages must not be indexed.
       pages = pages.select { |page| hub_config_id_for(page[:site]) }
       records = build_page_records(pages)
-      raise 'No page content extracted - aborting so the live index is kept' if records.empty?
+      raise 'No page content extracted - aborting so the live index is kept' if records.empty? && !embedding_migration_pending?
       AiTools::Limits.check_rag_pages!(@account_id, records.length)
 
       ledger = load_ledger
@@ -239,7 +272,7 @@ module Ai
                                    chunks_reused: reused_chunks, current_site: nil, current_page: nil,
                                    force: true)
 
-      if changed_pages.zero? && @removed_urls.empty?
+      if changed_pages.zero? && @removed_urls.empty? && !embedding_migration_pending?
         @run.reindex_pages.update_all("status = 'success', chunks_embedded = chunk_count")
         update_progress('done', force: true)
         stats = index_stats
@@ -260,6 +293,7 @@ module Ai
     end
 
     def resume_run
+      verify_migration_digest!
       @run.update!(status: 'running', paused_at: nil, pause_reason: nil,
                    pending_pages: 0, pending_chunks: 0)
       raise 'The paused RAG staging table is missing; start a new re-index.' unless staging_exists?
@@ -293,6 +327,10 @@ module Ai
 
     def finalize_run(tasks)
       update_progress('swapping', chunks_embedded: tasks.sum(&:chunks_embedded), force: true)
+      if embedding_migration_pending?
+        return false unless backfill_missing_target_vectors!
+      end
+
       swap
       update_ledger_from_tasks
       clear_qa_cache
@@ -307,6 +345,7 @@ module Ai
       start = task.chunks_embedded.to_i
       return complete_page(task) if start >= chunks.length
       return false unless settle_pending_credits!(task)
+      return false unless record_contextual_usage!(task)
 
       while start < chunks.length
         unless AiTools::RagReindexQuota.available?(@account_id)
@@ -315,7 +354,7 @@ module Ai
         end
 
         batch = chunks[start, EMBED_BATCH]
-        response = embedder.embeddings(@rag['embeddingModel'], batch)
+        response = embedding_call(@rag['embeddingModel'], batch)
         data = response['data']
         raise "Embedding batch failed (expected #{batch.length}, got #{Array(data).length})" unless data.is_a?(Array) && data.length == batch.length
 
@@ -331,16 +370,99 @@ module Ai
       complete_page(task)
     end
 
+    def backfill_missing_target_vectors!
+      stage_preserved_chunks
+      return pause_target_backfill!('') unless AiTools::RagReindexQuota.settle!(@account_id)[:ok]
+
+      missing_target_vector_rows.group_by { |row| row['site'].to_s }.each do |site, rows|
+        return false unless backfill_target_vector_group!(site, rows)
+      end
+      missing_target_vector_rows.empty?
+    end
+
+    def backfill_target_vector_group!(site, rows)
+      hub_config_id = hub_config_id_for(site)
+      raise "Cannot meter 1024-dimensional backfill for unknown RAG source #{site}" unless hub_config_id
+
+      usage = AiTools::RagReindexQuota.ensure_usage_rows!(
+        @account_id, @run, [{ hub_config_id: hub_config_id, source_key: site }]
+      ).first
+      rows.each_slice(EMBED_BATCH) do |batch|
+        return pause_target_backfill!(site) unless AiTools::RagReindexQuota.available?(@account_id)
+        return pause_target_backfill!(site) unless backfill_target_vector_batch!(batch, usage)[:ok]
+      end
+      true
+    end
+
+    def backfill_target_vector_batch!(batch, usage)
+      contents = batch.map { |row| row['content'] }
+      response = embedding_call(@rag['embeddingModel'], contents)
+      data = response['data']
+      raise "Embedding backfill failed (expected #{batch.length}, got #{Array(data).length})" unless data.is_a?(Array) && data.length == batch.length
+
+      tokens = embedding_tokens(response, contents)
+      result = nil
+      connection.transaction do
+        batch.each_with_index do |row, index|
+          update_staging_target_vector(row['id'], normalize_embedding(data[index]['embedding']))
+        end
+        result = AiTools::RagReindexQuota.record_tokens!(
+          account_id: @account_id, tokens: tokens, usage: usage, embedding_calls: 1,
+          provider_cost_usd: response.dig('usage', 'cost')
+        )
+        @run.update!(
+          embedding_tokens: @run.embedding_tokens.to_i + tokens,
+          embedding_credits_charged: @run.embedding_credits_charged.to_i + result[:charged].to_i
+        )
+      end
+      result
+    end
+
+    def stage_preserved_chunks
+      keys = current_preserved_source_keys
+      return if keys.empty?
+
+      quoted_keys = keys.map { |key| connection.quote(key) }.join(', ')
+      sql = "INSERT INTO #{staging_table} (account_id, \"pageContent\", metadata, embedding, embedding_1024) " \
+            "SELECT docs.account_id, docs.\"pageContent\", docs.metadata, docs.embedding, NULL " \
+            "FROM ai_tools_docs docs WHERE docs.account_id = :a AND docs.metadata->>'site' IN (#{quoted_keys}) " \
+            "AND NOT EXISTS (SELECT 1 FROM #{staging_table} staged WHERE staged.account_id = docs.account_id " \
+            "AND staged.metadata->>'source' = docs.metadata->>'source' AND staged.\"pageContent\" = docs.\"pageContent\")"
+      connection.execute(sanitize(sql, a: @account_id))
+    end
+
+    def missing_target_vector_rows
+      sql = "SELECT id, \"pageContent\" AS content, metadata->>'site' AS site FROM #{staging_table} " \
+            "WHERE account_id = :a AND embedding_1024 IS NULL ORDER BY site, id"
+      connection.select_all(sanitize(sql, a: @account_id)).to_a
+    end
+
+    def update_staging_target_vector(id, vector)
+      sql = "UPDATE #{staging_table} SET embedding_1024 = :vector::vector WHERE account_id = :a AND id = :id"
+      connection.execute(sanitize(sql, vector: vector_literal(vector), a: @account_id, id: id))
+    end
+
+    def pause_target_backfill!(site)
+      @run.update!(
+        status: 'paused', paused_at: Time.current, pause_reason: 'out_of_credits',
+        stage: 'paused', progress_at: Time.current, current_page: site.presence,
+        pending_pages: 0, pending_chunks: missing_target_vector_rows.length
+      )
+      Rails.logger.info("[Ai::RagIndexer] account=#{@account_id} paused waiting for 1024-vector backfill credits")
+      false
+    end
+
     def save_embedding_batch(task, batch, data, start, response)
       usage = usage_for(task)
       tokens = embedding_tokens(response, batch)
       result = nil
       connection.transaction do
         batch.each_with_index do |content, index|
-          vector = Ai::EmbeddingNormalizer.normalize(data[index]['embedding'])
+          vector = normalize_embedding(data[index]['embedding'])
           raise "Embedding batch item #{index} failed" unless vector.is_a?(Array) && vector.any?
 
-          doc = { page_content: content, metadata: { 'source' => task.url, 'site' => task.site } }
+          chunk_metadata = task.chunk_metadata[start + index].to_h.compact_blank.stringify_keys
+          doc = { page_content: content, metadata: { 'source' => task.url, 'site' => task.site }.merge(chunk_metadata) }
           insert_row(doc, vector)
         end
         task.update!(chunks_embedded: start + batch.length,
@@ -355,6 +477,29 @@ module Ai
         )
       end
       result
+    end
+
+    def record_contextual_usage!(task)
+      payload = task.payload.to_h
+      return true if payload['contextual_tokens_charged'] || payload['contextual_tokens'].to_i.zero?
+
+      result = nil
+      ActiveRecord::Base.transaction do
+        tokens = payload['contextual_tokens'].to_i
+        result = AiTools::RagReindexQuota.record_tokens!(
+          account_id: @account_id, tokens: tokens, usage: usage_for(task), embedding_calls: 0,
+          provider_cost_usd: payload['contextual_cost'].to_f
+        )
+        task.update!(
+          input_tokens: task.input_tokens.to_i + tokens,
+          payload: payload.merge('contextual_tokens_charged' => true)
+        )
+        @run.update!(
+          embedding_tokens: @run.embedding_tokens.to_i + tokens,
+          embedding_credits_charged: @run.embedding_credits_charged.to_i + result[:charged].to_i
+        )
+      end
+      result[:ok]
     end
 
     def complete_page(task)
@@ -396,14 +541,26 @@ module Ai
           url: record[:url], site: record[:site], content_hash: record[:hash],
           chunk_count: record[:chunks].length,
           status: plan[:unchanged] ? 'reused' : 'pending',
-          payload: { 'chunks' => record[:chunks] }
+          payload: { 'chunks' => record[:chunks], 'chunk_metadata' => record[:chunk_metadata],
+                     'contextual_tokens' => record[:contextual_tokens], 'contextual_cost' => record[:contextual_cost] }
         )
       end
     end
 
     def hub_config_id_for(site)
-      @hub_config_ids ||= crawlable_sources.to_h { |source| [source[:source_key], source[:hub_config_id]] }
-      @hub_config_ids[site]
+      @hub_config_ids ||= AiToolsRagSource.where(account_id: @account_id).to_h do |row|
+        [hub_config_source_key(row), row.id]
+      end
+      @hub_config_ids[site.to_s] || paginated_hub_config_id(site)
+    end
+
+    def hub_config_source_key(row)
+      config = row.value.presence || row.default_value
+      config['source_key'].presence || config['url'].presence || "file://#{row.id}"
+    end
+
+    def paginated_hub_config_id(site)
+      @hub_config_ids.find { |key, _id| site.to_s.start_with?("#{key}#page=") }&.last
     end
 
     def usage_for(task)
@@ -504,20 +661,44 @@ module Ai
     end
 
     def swap
+      migrate_embeddings = embedding_migration_pending?
+      verify_migration_digest!
       preserved_keys = current_preserved_source_keys
       connection.transaction do
-        if preserved_keys.any?
-          quoted = preserved_keys.map { |key| connection.quote(key) }.join(', ')
-          connection.execute(
-            "DELETE FROM ai_tools_docs WHERE account_id = #{@account_id} " \
-            "AND COALESCE(metadata->>'site', '') NOT IN (#{quoted})"
-          )
-        else
-          connection.execute("DELETE FROM ai_tools_docs WHERE account_id = #{@account_id}")
-        end
+        delete_docs_for_swap(preserved_keys, migrate_embeddings)
         connection.execute("INSERT INTO ai_tools_docs SELECT * FROM #{staging_table} WHERE account_id = #{@account_id}")
+        if migrate_embeddings
+          Ai::RagEmbeddingIndex.mark_migrated!(
+            @account_id, @rag['embeddingModel'], model_providers: @cfg[:model_providers]
+          )
+        end
         connection.execute("DROP TABLE #{staging_table}")
       end
+    end
+
+    def delete_docs_for_swap(preserved_keys, migrate_embeddings)
+      if migrate_embeddings && preserved_keys.any?
+        delete_migrated_docs(preserved_keys)
+      elsif preserved_keys.any?
+        quoted = preserved_keys.map { |key| connection.quote(key) }.join(', ')
+        connection.execute(
+          "DELETE FROM ai_tools_docs WHERE account_id = #{@account_id} " \
+          "AND COALESCE(metadata->>'site', '') NOT IN (#{quoted})"
+        )
+      else
+        connection.execute("DELETE FROM ai_tools_docs WHERE account_id = #{@account_id}")
+      end
+    end
+
+    def delete_migrated_docs(preserved_keys)
+      quoted = preserved_keys.map { |key| connection.quote(key) }.join(', ')
+      connection.execute(
+        "DELETE FROM ai_tools_docs docs WHERE docs.account_id = #{@account_id} " \
+        "AND (COALESCE(docs.metadata->>'site', '') NOT IN (#{quoted}) OR EXISTS (" \
+        "SELECT 1 FROM #{staging_table} staged WHERE staged.account_id = docs.account_id " \
+        "AND staged.metadata->>'source' = docs.metadata->>'source' " \
+        "AND staged.\"pageContent\" = docs.\"pageContent\"))"
+      )
     end
 
     # Re-read source keys at swap time so a file uploaded, a source deactivated, or a source
@@ -563,7 +744,11 @@ module Ai
 
     def crawl_sites
       sites = enabled_sites
-      raise 'No enabled website or URL sources - add one in Settings > RAG' if sites.empty?
+      if sites.empty?
+        return [] if embedding_migration_pending?
+
+        raise 'No enabled website or URL sources - add one in Settings > RAG'
+      end
 
       pages = []
       @crawl_summary = []
@@ -650,7 +835,7 @@ module Ai
       end
 
       html = html_content_type?(type) || response[:body].to_s.match?(/<html\b|<body\b/i)
-      text = html ? extract_text(response[:body], source['selector']) : response[:body]
+      text = html ? extract_text(response[:body], source['selector'], structured: @chunk_strategy == 'structured') : response[:body]
       text = text.to_s.encode('UTF-8', invalid: :replace, undef: :replace, replace: '').strip
       raise "URL source #{url} has no readable text" if text.empty?
 
@@ -853,25 +1038,51 @@ module Ai
       media_reader = media_reader(media_settings)
       pages.map do |page|
         update_progress('crawling', current_page: page[:url], current_site: page[:site])
-        text = page.key?(:text) ? page[:text].to_s : extract_text(page[:html], page[:selector])
+        structured = @chunk_strategy == 'structured'
+        text = page.key?(:text) ? page[:text].to_s : extract_text(page[:html], page[:selector], structured: structured)
         text = text.to_s.gsub(/\n{3,}/, "\n\n").strip
         text = add_image_text(text, page, image_settings, reader)
         text = add_media_text(text, page, media_settings, media_reader)
-        chunks = text.length >= MIN_CHUNK_CHARS ? chunk(text) : []
+        title = page[:title].presence || page_title(page[:html])
+        contextual = if @contextual_retrieval_enabled && text.length >= MIN_CHUNK_CHARS
+                       contextual_page_context(title, text)
+                     else
+                       {}
+                     end
+        chunk_records = if text.length >= MIN_CHUNK_CHARS && structured
+                          structured_chunks(text, title: title)
+                        elsif text.length >= MIN_CHUNK_CHARS
+                          chunk(text).map { |content| { content: content, title: title, section_path: nil } }
+                        else
+                          []
+                        end
+        chunk_records.each do |record|
+          prefix = ["Page context: #{contextual[:context]}", ("Section: #{record[:section_path]}" if record[:section_path].present?)]
+                   .compact_blank.join("\n")
+          record[:content] = "#{prefix}\n\n#{record[:content]}" if prefix.present?
+        end
+        chunks = chunk_records.map { |record| record[:content] }
         {
           url: page[:url],
           site: page[:site],
+          title: title,
           text: text,
           chunks: chunks,
-          hash: content_hash(text, model, image_settings, media_settings)
+          chunk_metadata: chunk_records.map { |record| record.slice(:title, :section_path) },
+          contextual_tokens: contextual[:tokens].to_i,
+          contextual_cost: contextual[:cost].to_f,
+          hash: content_hash(text, model, image_settings, media_settings, title)
         }
       end
     end
 
     # Includes chunker + embedding model + image settings in the hash, so changing any of them
     # forces a re-embed instead of reusing embeddings that no longer match.
-    def content_hash(text, model, image_settings, media_settings = nil)
-      Digest::SHA256.hexdigest([text, @chunk_size, @chunk_overlap, CHUNKER_VERSION, model, image_signature(image_settings),
+    def content_hash(text, model, image_settings, media_settings = nil, title = nil)
+      Digest::SHA256.hexdigest([text, @chunk_size, @chunk_overlap, CHUNKER_VERSION, @chunk_strategy, model,
+                                @rag['embeddingDimensions'], Ai::RagEmbeddingIndex.provider_digest(@cfg[:model_providers]),
+                                title, contextual_signature,
+                                image_signature(image_settings),
                                 media_signature(media_settings || {})].join("\u0000"))
     end
 
@@ -1046,17 +1257,15 @@ module Ai
         if plan[:unchanged]
           reused += copy_chunks(rec[:url])
         else
-          rec[:chunks].each do |piece|
-            docs << { page_content: piece, metadata: { 'source' => rec[:url], 'site' => rec[:site] } }
-          end
+          docs.concat(docs_for_record(rec))
         end
       end
       [docs, reused]
     end
 
     def copy_chunks(url)
-      sql = "INSERT INTO #{staging_table} (account_id, \"pageContent\", metadata, embedding) " \
-            "SELECT account_id, \"pageContent\", metadata, embedding FROM ai_tools_docs " \
+      sql = "INSERT INTO #{staging_table} (account_id, \"pageContent\", metadata, embedding, embedding_1024) " \
+            "SELECT account_id, \"pageContent\", metadata, embedding, embedding_1024 FROM ai_tools_docs " \
             "WHERE account_id = :a AND metadata->>'source' = :url"
       result = connection.execute(sanitize(sql, a: @account_id, url: url))
       result.respond_to?(:cmd_tuples) ? result.cmd_tuples : 0
@@ -1080,15 +1289,109 @@ module Ai
       end
     end
 
-    def extract_text(html, selector)
+    def extract_text(html, selector, structured: false)
       doc = Nokogiri::HTML(html)
       doc.css('script, style, noscript, iframe, svg, form').remove
       node = selector.present? ? doc.at_css(selector) : nil
+      if structured
+        doc.css('header, footer, nav, aside').remove unless node
+        root = node || doc.at_css('body')
+        blocks = root&.css('h1, h2, h3, h4, h5, h6, p, li, dt, dd, blockquote').to_a
+        return blocks.map do |block|
+          content = block.text.to_s.squish
+          next if content.blank?
+
+          heading = /\Ah([1-6])\z/i.match(block.name)
+          heading ? "#{('#' * heading[1].to_i)} #{content}" : content
+        end.compact.join("\n\n").presence || root&.text.to_s.strip
+      end
       text = node&.text
       return text.strip if text.present?
 
       doc.css('header, footer, nav, aside').remove
       doc.at_css('body')&.text.to_s.strip
+    end
+
+    def structured_chunks(text, title: nil)
+      paragraphs = text.to_s.split(/\n\s*\n+/).map(&:strip).reject(&:blank?)
+      sections = []
+      units = []
+      paragraphs.each_with_index do |paragraph, index|
+        if (heading = /\A(\#{1,6})\s+(.+)\z/.match(paragraph))
+          level = heading[1].length
+          sections[level - 1] = heading[2].strip
+          sections.slice!(level, sections.length)
+          next
+        end
+
+        if paragraph.match?(/\A(?:Q|Question)\s*[:.)-]/i) && paragraphs[index + 1].present? &&
+           paragraphs[index + 1].match?(/\A(?:A|Answer)\s*[:.)-]/i)
+          units << { content: [paragraph, paragraphs[index + 1]].join("\n\n"),
+                     section_path: sections.compact.join(' > ') }
+          next
+        end
+        next if paragraph.match?(/\A(?:A|Answer)\s*[:.)-]/i) && paragraphs[index - 1].to_s.match?(/\A(?:Q|Question)\s*[:.)-]/i)
+
+        units << { content: paragraph, section_path: sections.compact.join(' > ') }
+      end
+
+      output = []
+      current = []
+      current_length = 0
+      current_section_path = nil
+      flush = lambda do
+        if current.any?
+          output << { content: current.join("\n\n"), title: title, section_path: current_section_path.presence }
+          current = []
+          current_length = 0
+        end
+      end
+      units.each do |unit|
+        if current.any? && unit[:section_path] != current_section_path
+          flush.call
+        end
+        current_section_path = unit[:section_path]
+        pieces = unit[:content].length > @chunk_size ? chunk(unit[:content]) : [unit[:content]]
+        pieces.each do |piece|
+          if current.any? && current_length + piece.length + 2 > @chunk_size
+            flush.call
+          end
+          current << piece
+          current_length += piece.length + 2
+        end
+      end
+      flush.call
+      output
+    end
+
+    def page_title(html)
+      return if html.blank?
+
+      doc = Nokogiri::HTML(html)
+      doc.at_css('title')&.text.to_s.squish.presence || doc.at_css('h1')&.text.to_s.squish.presence
+    end
+
+    def contextual_page_context(title, text)
+      @context_cache ||= {}
+      key = Digest::SHA256.hexdigest([title, text].join("\u0000"))
+      @context_cache[key] ||= Ai::RagContextualizer.new(cfg: @cfg, account_id: @account_id).call(
+        title: title.presence || 'Knowledge source', page_content: text
+      ).symbolize_keys
+    end
+
+    def contextual_signature
+      return 'off' unless @contextual_retrieval_enabled
+
+      [@cfg[:model_providers].to_h.dig('contextual', 'model').presence || Ai::RagContextualizer::DEFAULT_MODEL,
+       Ai::RagContextualizer::PROMPT_VERSION].join(':')
+    end
+
+    def docs_for_record(record)
+      record[:chunks].each_with_index.map do |content, index|
+        attributes = record.fetch(:chunk_metadata, [])[index].to_h.compact_blank.stringify_keys
+        { page_content: content,
+          metadata: { 'source' => record[:url], 'site' => record[:site] }.merge(attributes) }
+      end
     end
 
     def chunk(text)
@@ -1124,12 +1427,12 @@ module Ai
       model = @rag['embeddingModel']
       embedded = 0
       docs.each_slice(EMBED_BATCH) do |batch|
-        response = embedder.embeddings(model, batch.map { |d| d[:page_content] })
+        response = embedding_call(model, batch.map { |d| d[:page_content] })
         data = response['data']
         raise "Embedding batch failed (expected #{batch.length}, got #{Array(data).length})" unless data.is_a?(Array) && data.length == batch.length
 
         batch.each_with_index do |doc, i|
-          vector = Ai::EmbeddingNormalizer.normalize(data[i]['embedding'])
+          vector = normalize_embedding(data[i]['embedding'])
           raise "Embedding batch item #{i} failed" unless vector.is_a?(Array) && vector.any?
 
           insert_row(doc, vector)
@@ -1144,12 +1447,12 @@ module Ai
       result = []
       total_tokens = 0
       docs.each_slice(EMBED_BATCH) do |batch|
-        response = embedder.embeddings(model, batch.map { |d| d[:page_content] })
+        response = embedding_call(model, batch.map { |d| d[:page_content] })
         data = response['data']
         raise "Embedding batch failed (expected #{batch.length}, got #{Array(data).length})" unless data.is_a?(Array) && data.length == batch.length
 
         batch.each_with_index do |doc, i|
-          vector = Ai::EmbeddingNormalizer.normalize(data[i]['embedding'])
+          vector = normalize_embedding(data[i]['embedding'])
           raise "Embedding batch item #{i} failed" unless vector.is_a?(Array) && vector.any?
 
           result << [doc, vector]
@@ -1160,10 +1463,29 @@ module Ai
     end
 
     def insert_row(doc, vector, table = staging_table)
-      sql = "INSERT INTO #{table} (account_id, \"pageContent\", metadata, embedding) " \
-            'VALUES (:a, :content, :metadata::jsonb, :vector::vector)'
-      connection.execute(sanitize(sql, a: @account_id, content: doc[:page_content],
-                                       metadata: doc[:metadata].to_json, vector: vector_literal(vector)))
+      binds = { a: @account_id, content: doc[:page_content], metadata: doc[:metadata].to_json }
+      if Ai::RagEmbeddingIndex.request_dimensions(@rag)
+        sql = "INSERT INTO #{table} (account_id, \"pageContent\", metadata, embedding, embedding_1024) " \
+              'VALUES (:a, :content, :metadata::jsonb, :legacy_vector::vector, :vector_1024::vector)'
+        binds[:legacy_vector] = vector_literal(Ai::EmbeddingNormalizer.normalize(vector))
+        binds[:vector_1024] = vector_literal(vector)
+      else
+        sql = "INSERT INTO #{table} (account_id, \"pageContent\", metadata, embedding) " \
+              'VALUES (:a, :content, :metadata::jsonb, :legacy_vector::vector)'
+        binds[:legacy_vector] = vector_literal(Ai::EmbeddingNormalizer.normalize(vector))
+      end
+      connection.execute(sanitize(sql, binds))
+    end
+
+    def embedding_call(model, input)
+      dimensions = Ai::RagEmbeddingIndex.request_dimensions(@rag)
+      return embedder.embeddings(model, input) unless dimensions
+
+      embedder.embeddings(model, input, dimensions: dimensions)
+    end
+
+    def normalize_embedding(vector)
+      Ai::RagEmbeddingIndex.normalize_for_config(vector, @rag)
     end
 
     def vector_literal(vector)

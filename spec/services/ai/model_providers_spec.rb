@@ -66,6 +66,15 @@ RSpec.describe Ai::ModelProviders do
     expect(result[:embedding_changed]).to be(true)
   end
 
+  it 'flags indexing changes to the contextual retrieval model' do
+    row = AiToolsHubConfig.find_by!(account: account, config_type: 'rag_engine', name: 'rag_engine')
+    row.update!(default_value: row.default_value.merge('contextualRetrievalEnabled' => true))
+
+    result = described_class.update!(account.id, roles: { 'contextual' => { 'model' => 'google/gemini-2.5-flash-lite' } })
+
+    expect(result).to include(embedding_changed: false, reindex_required: true)
+  end
+
   it 'is hidden from the loaded hub settings' do
     AiToolsTenantRoute.create!(account_id: account.id, chatwoot_api_workflow_id: SecureRandom.uuid, bot_api_token: 'b',
                            agent_api_token: 'a', chatwoot_base_url: 'http://chatwoot:3000', is_active: true)

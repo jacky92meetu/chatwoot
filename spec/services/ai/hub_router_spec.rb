@@ -222,6 +222,61 @@ RSpec.describe Ai::HubRouter do
     end
   end
 
+  describe '#evaluate_rag' do
+    it 'runs the RAG answer path with the sanitized question and returns its retrieved rows' do
+      cfg = { settings: {}, ai_tools_rag: {}, model_providers: {}, sites: [] }
+      allow(Ai::HubConfig).to receive(:load).with(1).and_return(cfg)
+      instance = described_class.new(account_id: 1, conversation_id: 1, inbox_id: 1, question: 'original')
+      allow(instance).to receive(:scrub_pii).with('refund question').and_return('sanitized refund question')
+      allow(instance).to receive(:rag_docs_exist?).and_return(true)
+      allow(instance).to receive(:embed_question).with('sanitized refund question').and_return('embedding response')
+      allow(instance).to receive(:embedding_vector).with('embedding response').and_return([0.1])
+      allow(instance).to receive(:rag_answer_with_retry) do |vector|
+        instance.instance_variable_set(:@last_rag_rows, [{ 'source' => '/refunds' }])
+        expect(vector).to eq([0.1])
+        { reply: 'Refunds are available.' }
+      end
+
+      result = instance.evaluate_rag('refund question')
+
+      expect(result).to include(answer: 'Refunds are available.', rows: [{ 'source' => '/refunds' }])
+    end
+
+    it 'does not embed or answer when the account has no indexed RAG documents' do
+      allow(Ai::HubConfig).to receive(:load).with(1).and_return(settings: {}, ai_tools_rag: {}, sites: [])
+      instance = described_class.new(account_id: 1, conversation_id: 1, inbox_id: 1, question: 'original')
+      allow(instance).to receive(:scrub_pii).and_return('question')
+      allow(instance).to receive(:rag_docs_exist?).and_return(false)
+
+      expect(instance).not_to receive(:embed_question)
+      expect(instance.evaluate_rag('question')).to include(answer: '', rows: [])
+    end
+  end
+
+  describe '#ask_rag_llm' do
+    it 'includes source labels and citation rules when cited-answer mode is enabled' do
+      cfg = {
+        settings: {}, ai_tools_rag: { 'answerStrictness' => 'cited', 'chatModel' => 'answer/model' },
+        instructions: {}, sites: []
+      }
+      router.instance_variable_set(:@cfg, cfg)
+      router.instance_variable_set(:@question, 'What is the refund policy?')
+      allow(router).to receive(:retrieve_context).and_return(
+        [{ 'source' => 'https://example.com/refunds', 'content' => 'Refunds are available within 30 days.' }]
+      )
+      client = instance_double(Ai::OpenRouter, chat: { 'choices' => [{ 'message' => { 'content' => 'Within 30 days.' } }] })
+      allow(router).to receive(:llm).with('chat').and_return(client)
+
+      router.send(:ask_rag_llm, [0.1])
+
+      expect(client).to have_received(:chat) do |prompt|
+        system_prompt = prompt[:messages].first[:content]
+        expect(system_prompt).to include('Cite the URL or source name next to every factual claim.')
+        expect(system_prompt).to include('[Source: https://example.com/refunds]')
+      end
+    end
+  end
+
   describe '#normalize_rag_reply' do
     it 'tracks a model NO_ANSWER as a knowledge gap' do
       router.send(:normalize_rag_reply, 'NO_ANSWER', 0)
@@ -345,6 +400,23 @@ RSpec.describe Ai::HubRouter do
 
       expect(rows.map { |row| row['content'] }).to include(a_string_including('Modified Wombaroo Diet'))
       expect(router.instance_variable_get(:@trace)).to include(rag_lexical_count: a_value > 0)
+    end
+
+    it 'keeps RRF results within the configured final top K when reranking is off' do
+      router.instance_variable_set(:@account_id, account.id)
+      router.instance_variable_set(:@question, 'refund policy')
+      router.instance_variable_set(:@trace, {})
+      router.instance_variable_set(:@cfg, {
+                                     ai_tools_rag: { 'table' => 'ai_tools_docs', 'topK' => 2, 'fusionMode' => 'rrf' },
+                                     settings: {}, sites: [{ 'source_key' => site }], instructions: {}
+                                   })
+      3.times { |index| insert_rag_doc(account.id, "Refund policy section #{index}.") }
+      allow(Ai::KeywordSearch).to receive(:search).and_return([{ 'content' => 'keyword-only', 'source' => site }])
+      allow(Ai::RagFullTextSearch).to receive(:search).and_return([{ 'content' => 'full-text-only', 'source' => site }])
+
+      rows = router.send(:retrieve_context, Array.new(4096, 0.1))
+
+      expect(rows.size).to eq(2)
     end
   end
 

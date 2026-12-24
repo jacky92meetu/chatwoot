@@ -22,4 +22,11 @@ RSpec.describe Ai::EmbeddingNormalizer do
       described_class.normalize(Array.new(4097, 0.1))
     end.to raise_error(ArgumentError, /supports up to 4096/)
   end
+
+  it 'requires an exact dimension when a target dimension is specified' do
+    expect(described_class.normalize(Array.new(1024, 0.1), dimensions: 1024)).to have_attributes(length: 1024)
+    expect do
+      described_class.normalize(Array.new(1536, 0.1), dimensions: 1024)
+    end.to raise_error(ArgumentError, /expected exactly 1024/)
+  end
 end

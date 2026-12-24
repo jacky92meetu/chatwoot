@@ -32,6 +32,11 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     end
   end
 
+  def rag_eval_report
+    @runs = AiToolsRagEvalRun.includes(:account).order(started_at: :desc).limit(100)
+    @package_names = AiToolsAiPackage.pluck(:slug, :name).to_h
+  end
+
   def cost_calculator
     refreshing_prices = params[:refresh_prices] == '1'
     Ai::ModelPricing.refresh! if refreshing_prices
@@ -199,7 +204,7 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def update_model_providers
     account = Account.find(params[:id])
     result = Ai::ModelProviders.update!(account.id, roles: params[:roles]&.to_unsafe_h, engine: params[:engine]&.to_unsafe_h)
-    result[:reindex_required] = result.delete(:embedding_changed)
+    result.delete(:embedding_changed)
     render json: result
   rescue Ai::ModelProviders::InvalidError => e
     render json: { error: e.message }, status: :unprocessable_entity
