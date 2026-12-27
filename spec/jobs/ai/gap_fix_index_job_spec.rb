@@ -31,6 +31,40 @@ RSpec.describe Ai::GapFixIndexJob do
     expect(record.reload.status).to eq('resolved')
   end
 
+  it 'verifies approved keyword-rule replies through the intent router' do
+    record.update!(ai_analysis: { 'approved_rule' => 'mwd_definition' })
+    router = instance_double(
+      Ai::HubRouter,
+      call: { reply: 'MWD means Modified Wombaroo Diet.', source: 'direct', handoff: false },
+      unanswered: nil,
+      trace: { intent: 'mwd_definition', intent_source: 'keyword' }
+    )
+    allow(Ai::HubRouter).to receive(:new).with(hash_including(skip_intent: false)).and_return(router)
+
+    described_class.perform_now(record.id, index_faq: false, intent_rule: true)
+
+    expect(record.reload.status).to eq('resolved')
+    expect(record.ai_analysis.dig('verification', 'passed')).to be(true)
+  end
+
+  it 'keeps an approved keyword rule unresolved when replay still cannot answer' do
+    record.update!(status: 'resolved', resolved_at: Time.current,
+                   ai_analysis: { 'approved_rule' => 'mwd_definition' })
+    router = instance_double(
+      Ai::HubRouter,
+      call: { reply: '', source: 'ai_tools-rag', handoff: true },
+      unanswered: record,
+      trace: { intent: 'mwd_definition', intent_source: 'keyword' }
+    )
+    allow(Ai::HubRouter).to receive(:new).with(hash_including(skip_intent: false)).and_return(router)
+    expect(AiTools::RagReindexQuota).not_to receive(:ensure_available!)
+
+    described_class.perform_now(record.id, index_faq: false, intent_rule: true)
+
+    expect(record.reload.status).to eq('open')
+    expect(record.ai_analysis.dig('verification', 'passed')).to be(false)
+  end
+
   it 'requests a 1024-dimensional embedding when verifying a migrated FAQ source' do
     source = AiToolsRagSource.create!(
       account: account, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME,

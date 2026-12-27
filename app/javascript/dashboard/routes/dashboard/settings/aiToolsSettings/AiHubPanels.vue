@@ -22,9 +22,6 @@ import RateLimitSettingsPanel from './RateLimitSettingsPanel.vue';
 import DebugSettingsPanel from './DebugSettingsPanel.vue';
 import AiActionChargesPanel from './AiActionChargesPanel.vue';
 import AiUsagePanel from './AiUsagePanel.vue';
-import SpokeDescribePanel from './SpokeDescribePanel.vue';
-import SpokeLimitsPanel from './SpokeLimitsPanel.vue';
-import SpokeRoutingPanel from './SpokeRoutingPanel.vue';
 
 defineProps({
   showDateFilter: { type: Boolean, default: false },
@@ -68,6 +65,7 @@ const onTabChange = tab => {
       <MessageSettingsPanel />
       <BuiltinIntentsPanel />
       <BehaviorSettingsPanel />
+      <HumanTakeoverPanel />
       <PiiSettingsPanel />
     </section>
     <section v-show="activeKey === 'models'">
@@ -79,10 +77,6 @@ const onTabChange = tab => {
       <RagSettingsPanel />
       <SpokeSettingsPanel />
       <SpokeAllowedHostsPanel />
-      <SpokeDescribePanel />
-      <SpokeLimitsPanel />
-      <SpokeRoutingPanel />
-      <AiCachePanel />
     </section>
     <section v-show="activeKey === 'limits'">
       <PackageLimitPanel />
@@ -92,9 +86,9 @@ const onTabChange = tab => {
     <section v-show="activeKey === 'gaps'">
       <GapFeaturePanel />
       <ReplySuggestionPanel />
+      <AiCachePanel />
     </section>
     <section v-show="activeKey === 'advanced'">
-      <HumanTakeoverPanel />
       <AiOnlyModePanel />
       <DebugSettingsPanel />
     </section>

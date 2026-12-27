@@ -16,7 +16,8 @@ RSpec.describe Ai::GapUrlIndexJob do
     expect(Ai::RagIndexer).to receive(:index_url_source).with(account, source).and_return(true)
     expect(AiTools::RagIndexer).not_to receive(:new)
 
-    expect { described_class.perform_now(record.id) }.to have_enqueued_job(Ai::GapFixIndexJob).with(record.id, false)
+    expect { described_class.perform_now(record.id) }
+      .to have_enqueued_job(Ai::GapFixIndexJob).with(record.id, index_faq: false)
   end
 
   it 'waits while a full re-index run is active' do

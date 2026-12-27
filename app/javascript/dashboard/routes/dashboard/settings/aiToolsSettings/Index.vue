@@ -636,6 +636,7 @@ onMounted(() => {
             </div>
             <div v-show="activeGlobalKey === 'gaps'">
               <AiSettingsPanel />
+              <AiCachePanel />
             </div>
           </template>
         </template>

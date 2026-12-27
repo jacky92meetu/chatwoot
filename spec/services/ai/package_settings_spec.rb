@@ -46,7 +46,7 @@ RSpec.describe Ai::PackageSettings do
     sections = described_class.model_sections(described_class.groups.fetch('Models')).to_h
 
     deep_keys = sections.fetch('Deep research (knowledge gap)').map { |field, _label| field.key }
-    gap_keys = sections.fetch('Knowledge gap models').map { |field, _label| field.key }
+    gap_keys = sections.fetch('Knowledge gap analysis').map { |field, _label| field.key }
 
     expect(deep_keys).to include('model.deep.model')
     expect(gap_keys).not_to include('model.deep.model')
@@ -129,5 +129,16 @@ RSpec.describe Ai::PackageSettings do
     described_class.write(account.id, 'account_inboxes_limit', 0)
 
     expect(account.reload.limits).to eq('agents' => 5, 'inboxes' => 2)
+  end
+
+  it 'manages the temporary human handoff defaults through the package' do
+    described_class.write(account.id, 'human_takeover_minutes', 15)
+    described_class.write(account.id, 'human_takeover_keyword', '/bot')
+    described_class.write(account.id, 'human_takeover_enabled', false)
+
+    expect(described_class.read(account.id, 'human_takeover_minutes')).to eq(15)
+    expect(described_class.read(account.id, 'human_takeover_keyword')).to eq('/bot')
+    expect(Ai::HumanTakeover.defaults(account.id)).to include('enabled' => false, 'minutes' => 15)
+    expect(described_class.groups.keys).to include('Temporary human handoff (Personal WhatsApp)')
   end
 end

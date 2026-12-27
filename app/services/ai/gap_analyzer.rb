@@ -402,25 +402,48 @@ module Ai
 
     # Validates the target rule against this account and drops keywords it already has.
     def apply_keyword_rule(analysis, diagnostics = nil)
-      draft = analysis['keyword_rule_draft'] || fallback_keyword_rule_draft(diagnostics)
+      return analysis.except('keyword_rule_draft').merge('fix_type' => 'none') if content_missing_without_answer?(analysis)
+
+      draft = prepare_keyword_rule_draft(analysis, diagnostics)
       return drop_invalid_keyword_rule(analysis) unless draft
 
-      if diagnostics.present? && draft['target_rule_id'].blank?
-        derived = derive_rule_keywords(diagnostics)
-        draft['keywords'] = (Array(draft['keywords']) + derived).uniq.first(MAX_RULE_KEYWORDS)
-      end
-      rule = draft['target_rule_id'] && AiToolsAiIntentRule.find_by(account_id: @account_id, id: draft['target_rule_id'])
-      if rule
-        draft['keywords'] = draft['keywords'] - rule.keywords
-        draft['target_rule_name'] = rule.name
-        return drop_invalid_keyword_rule(analysis) if draft['keywords'].empty?
-      else
-        draft.delete('target_rule_id')
-      end
+      return drop_invalid_keyword_rule(analysis) unless apply_target_rule(draft)
 
       draft.delete('reply') if draft['reply'].blank?
       fix_type = analysis['fix_type'] == 'add_faq' ? 'add_faq' : 'add_keyword_rule'
       analysis.merge('keyword_rule_draft' => draft, 'fix_type' => fix_type)
+    end
+
+    def apply_target_rule(draft)
+      return true if draft['target_rule_id'].blank?
+
+      rule = AiToolsAiIntentRule.find_by(account_id: @account_id, id: draft['target_rule_id'])
+      return draft.delete('target_rule_id') if rule.nil?
+
+      draft['keywords'] -= rule.keywords
+      draft['target_rule_name'] = rule.name
+      draft['keywords'].present?
+    end
+
+    def content_missing_without_answer?(analysis)
+      analysis['verdict'] == 'content_missing' && !analysis['answer_found']
+    end
+
+    def prepare_keyword_rule_draft(analysis, diagnostics)
+      draft = analysis['keyword_rule_draft'] || fallback_keyword_rule_draft(diagnostics)
+      return unless draft
+
+      if diagnostics.present? && draft['target_rule_id'].blank?
+        draft['keywords'] = (Array(draft['keywords']) + derive_rule_keywords(diagnostics)).uniq.first(MAX_RULE_KEYWORDS)
+      end
+      draft['keywords'] = grounded_rule_keywords(draft['keywords'], diagnostics)
+      draft unless draft['keywords'].empty?
+    end
+
+    def grounded_rule_keywords(keywords, diagnostics)
+      evidence = Array(diagnostics.to_h['evidence']).filter_map { |row| row.to_h['content'] }
+      grounded_text = ([@query.question] + evidence).map { |text| text.to_s.squish.downcase }.join("\n")
+      Array(keywords).select { |keyword| grounded_text.include?(keyword.to_s.squish.downcase) }
     end
 
     # The model does not always return a draft, so build one from the question and search aliases.

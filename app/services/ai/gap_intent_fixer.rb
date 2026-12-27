@@ -30,6 +30,7 @@ module Ai
         @query.update!(attrs)
         mark_covered_gaps!(rule)
       end
+      Ai::GapFixIndexJob.perform_later(@query.id, index_faq: false, intent_rule: true)
       @query
     rescue Ai::GapApprovalCharge::Error => e
       raise Error, e.message
@@ -47,6 +48,7 @@ module Ai
       raise Error, 'This gap is already fixed.' if %w[queued analyzing approved].include?(@query.fix_status)
 
       validate_keywords!
+      validate_content_missing!
     end
 
     def validate_keywords!
@@ -59,11 +61,24 @@ module Ai
       raise Error, "Each keyword must be at most #{max_length} characters."
     end
 
+    def validate_content_missing!
+      analysis = @query.ai_analysis.to_h
+      return unless analysis['verdict'] == 'content_missing' && fixed_reply.blank?
+
+      raise Error, 'This gap has no answer in the indexed content. Add an FAQ or provide a fixed reply before saving a keyword rule.'
+    end
+
+    def fixed_reply
+      return @reply if @reply.present?
+
+      AiToolsAiIntentRule.find_by(account_id: @account_id, id: @rule_id)&.reply
+    end
+
     def append_keywords!
       rule = AiToolsAiIntentRule.find_by(account_id: @account_id, id: @rule_id)
       raise Error, 'Keyword rule not found.' unless rule
 
-      rule.update!(keywords: rule.keywords + @keywords)
+      rule.update!(keywords: rule.keywords + @keywords, reply: @reply.presence || rule.reply)
       rule
     rescue ActiveRecord::RecordInvalid => e
       raise Error, e.record.errors.full_messages.to_sentence

@@ -22,7 +22,6 @@ module Ai
       else
         return false
       end
-      @query.update!(status: 'resolved', resolved_at: Time.current, resolved_by_id: nil)
       true
     rescue GapFaqWriter::Error, GapIntentFixer::Error, ActiveRecord::ActiveRecordError => e
       Rails.logger.info("[Ai::GapAutoApprove] gap=#{@query.id} not auto-approved: #{e.message}")
@@ -43,6 +42,7 @@ module Ai
     def keyword_rule_eligible?
       draft = keyword_rule_draft
       return false unless draft.present? && Array(draft['keywords']).any?
+      return false if @analysis['verdict'] == 'content_missing' && draft['reply'].blank?
       return false if draft['reply'].present? && !@analysis['answer_found']
 
       true

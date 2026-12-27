@@ -26,7 +26,7 @@ class Ai::GapUrlIndexJob < ApplicationJob
     )
     return record_failure(query, 'The URL could not be indexed.') unless Ai::RagIndexer.index_url_source(query.account, source)
 
-    Ai::GapFixIndexJob.perform_later(query.id, false)
+    Ai::GapFixIndexJob.perform_later(query.id, index_faq: false)
   rescue StandardError => e
     Rails.logger.warn("[Ai::GapUrlIndexJob] gap=#{query_id} #{e.class}: #{e.message}")
     record_failure(query, e.message) if query

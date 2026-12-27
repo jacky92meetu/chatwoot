@@ -47,15 +47,15 @@ module Ai
         cast(field, package_value) == cast(field, account_value)
       end
 
-      SECTION_TITLES = { 'intent' => 'Intent (routing)', 'rerank' => 'API reranker', 'chat' => 'Chat (answers)',
-                         'embedding' => 'Embedding & RAG search', 'contextual' => 'Contextual retrieval',
-                         'gap' => 'Knowledge gap models', 'deep' => 'Deep research (knowledge gap)',
-                         'vision' => 'Vision (image understanding)', 'media' => 'Media (video & audio understanding)',
-                         'suggest' => 'AI reply suggestion (conversation)' }.freeze
-      SECTION_ORDER = %w[provider base_url api_key routing model top_k].freeze
-      SHORT_LABELS = { 'provider' => 'Provider', 'base_url' => 'Base URL (custom / OpenAI-compatible)', 'api_key' => 'API key',
-                       'routing' => 'Routing', 'model' => 'Model',
-                       'top_k' => 'RAG top K (0 = leave as is)' }.freeze
+      SECTION_TITLES = { 'intent' => 'Keyword rules / tool routing', 'chat' => 'Answer (chat)', 'embedding' => 'Embedding',
+                         'contextual' => 'Contextual retrieval', 'gap' => 'Knowledge gap analysis',
+                         'suggest' => 'AI reply suggestion', 'deep' => 'Deep research (knowledge gap)',
+                         'rerank' => 'Reranker (RAG chunks & API routing)', 'vision' => 'Vision (image understanding)',
+                         'media' => 'Media (video & audio understanding)' }.freeze
+      SECTION_ORDER = %w[provider routing model base_url api_key top_k dimensions].freeze
+      SHORT_LABELS = { 'provider' => 'Provider', 'base_url' => 'Base URL', 'api_key' => 'API key',
+                       'routing' => 'OpenRouter routing', 'model' => 'Model', 'top_k' => 'Top K (0 = leave as is)',
+                       'dimensions' => 'Embedding dimensions (0 = provider default)' }.freeze
 
       # Splits the Models fields into one tidy section per role: [[title, [[field, short label], ...]], ...].
       def model_sections(fields)
@@ -99,14 +99,13 @@ module Ai
       private
 
       def model_field_label(field)
-        return field.label if %w[model.deep.model model.media.model].include?(field.key)
-
         SHORT_LABELS[field.key.split('.').last] || field.label
       end
 
       def build_fields
         limit_fields + account_limit_fields + daily_fields + image_fields + media_fields + rag_upload_fields + reindex_fields +
-          accuracy_fields + spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + action_charge_fields + toggle_fields
+          accuracy_fields + spoke_limit_fields + spoke_routing_fields + model_fields + gap_fields + action_charge_fields + toggle_fields +
+          human_takeover_fields
       end
 
       def field(key, group, label, type, default, reader:, writer:, **extra)
@@ -308,7 +307,7 @@ module Ai
         role_fields + [
           model_field('model.intent.model', 'Intent model (blank = default)', false,
                       ->(id) { role_entry(id, 'intent')[:model] }, ->(id, v) { write_role(id, 'intent', 'model' => v) }),
-          model_field('model.rerank.model', 'API reranker model (blank = default)', false,
+          model_field('model.rerank.model', 'Reranker model for RAG and API routing (blank = default)', false,
                       ->(id) { role_entry(id, 'rerank')[:model] }, ->(id, v) { write_role(id, 'rerank', 'model' => v) }),
           model_field('model.chat.model', 'Chat (answer) model (blank = leave as is)', true,
                       ->(id) { rag_engine(id)['chatModel'].to_s }, ->(id, v) { write_engine(id, 'chatModel' => v) }),
@@ -434,6 +433,20 @@ module Ai
                 reader: ->(id) { Ai::HandoffSettings.ai_only?(id) },
                 writer: ->(id, v) { Ai::HandoffSettings.update!(id, v) })
         ]
+      end
+
+      def human_takeover_fields
+        group = 'Temporary human handoff (Personal WhatsApp)'
+        {
+          'enabled' => ['Pause the AI after a human reply', :bool],
+          'minutes' => ['Pause period (minutes, 1-1440)', :int],
+          'keyword' => ['Resume keyword', :string],
+          'auto_return' => ['Move an open conversation back to Pending after the quiet period', :bool]
+        }.map do |name, (label, type)|
+          field("human_takeover_#{name}", group, label, type, Ai::HumanTakeover::DEFAULTS[name],
+                reader: ->(id) { Ai::HumanTakeover.defaults(id)[name] },
+                writer: ->(id, v) { Ai::HumanTakeover.update!(id, name => v) })
+        end
       end
 
       def hub_toggle(key, group, label, default, name)

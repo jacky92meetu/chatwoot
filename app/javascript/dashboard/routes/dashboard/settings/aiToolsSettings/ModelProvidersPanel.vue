@@ -11,6 +11,7 @@ const ROLES = [
   'intent',
   'chat',
   'embedding',
+  'contextual',
   'gap',
   'suggest',
   'deep',

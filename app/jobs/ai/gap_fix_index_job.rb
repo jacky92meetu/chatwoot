@@ -1,25 +1,33 @@
-# Embeds an approved knowledge gap FAQ (skipped for URL fixes, which Ai::GapUrlIndexJob re-indexes), then replays the original question through the
-# production routing (dry run, nothing is sent) to verify the AI can now answer it.
+# Indexes approved FAQ fixes and replays the original question through production routing (dry run, nothing is sent).
+# Keyword-rule fixes are replayed with intent routing enabled and do not require indexing.
 class Ai::GapFixIndexJob < ApplicationJob
   queue_as :low
   sidekiq_options timeout: 600
 
-  def perform(query_id, index_faq = true)
+  def perform(query_id, index_faq: true, intent_rule: false)
     query = AiToolsAiUnansweredQuery.find_by(id: query_id)
     return unless query && query.fix_status == 'approved'
     return if skip_if_account_suspended(query.account_id)
 
-    AiTools::RagReindexQuota.ensure_available!(
-      query.account_id, message: 'Not enough AI credits to index this fix. Please top up AI credits and try again.'
-    )
-    index_faq_source(query) if index_faq
-    record_verification(query, verify_with(query, index_faq))
+    index_faq_source_with_quota(query) if index_faq
+    record_verification(query, verify_with(query, index_faq, intent_rule: intent_rule))
   rescue StandardError => e
     Rails.logger.warn("[Ai::GapFixIndexJob] gap=#{query_id} #{e.class}: #{e.message}")
     record_verification(query, { 'passed' => false, 'error' => e.message.to_s.first(300) }) if query
   end
 
   private
+
+  def ensure_index_quota(query)
+    AiTools::RagReindexQuota.ensure_available!(
+      query.account_id, message: 'Not enough AI credits to index this fix. Please top up AI credits and try again.'
+    )
+  end
+
+  def index_faq_source_with_quota(query)
+    ensure_index_quota(query)
+    index_faq_source(query)
+  end
 
   def index_faq_source(query)
     entry = AiToolsAiGapFaqEntry.find_by(id: query.ai_analysis.to_h['approved_entry_id'])
@@ -32,7 +40,8 @@ class Ai::GapFixIndexJob < ApplicationJob
   end
 
   # FAQ fixes are verified by retrieval alone (one embedding, no chat LLM call) unless the full replay is enabled in the gap settings.
-  def verify_with(query, index_faq)
+  def verify_with(query, index_faq, intent_rule: false)
+    return verify(query, skip_intent: false) if intent_rule
     return verify(query) if !index_faq || Ai::GapSettings.for(query.account_id)['fullVerify']
 
     verify_retrieval(query)
@@ -79,12 +88,23 @@ class Ai::GapFixIndexJob < ApplicationJob
     ActiveRecord::Base.connection.select_values(ActiveRecord::Base.sanitize_sql_array([sql, binds])).compact
   end
 
-  def verify(query)
+  def verify(query, skip_intent: true)
     router = Ai::HubRouter.new(account_id: query.account_id, conversation_id: "gap-verify-#{query.id}", inbox_id: nil,
-                               question: query.question, custom_attributes: {}, history: [], dry_run: true, skip_intent: true)
+                               question: query.question, custom_attributes: {}, history: [], dry_run: true, skip_intent: skip_intent)
     result = router.call
-    passed = router.unanswered.blank? && result[:handoff] != true && result[:source].to_s.in?(%w[ai_tools-rag cache])
+    matching_rule_reply = matching_rule_reply?(query, router, result, skip_intent)
+    answered_source = result[:source].to_s.in?(%w[ai_tools-rag cache]) || matching_rule_reply
+    passed = router.unanswered.blank? && result[:handoff] != true && answered_source
     { 'passed' => passed, 'source' => result[:source], 'reply' => result[:reply].to_s.first(400) }
+  end
+
+  def matching_rule_reply?(query, router, result, skip_intent)
+    return false if skip_intent
+
+    approved_rule = query.ai_analysis.to_h['approved_rule']
+    trace = router.trace.to_h
+    approved_rule.present? && trace[:intent_source] == 'keyword' && trace[:intent].to_s == approved_rule &&
+      result[:reply].present?
   end
 
   def record_verification(query, verification)
@@ -93,6 +113,8 @@ class Ai::GapFixIndexJob < ApplicationJob
     if verification['passed']
       attrs.merge!(status: 'resolved', resolved_at: Time.current, resolved_by_id: query.fix_approved_by_id)
       resolve_duplicates(query)
+    elsif query.status == 'resolved'
+      attrs.merge!(status: 'open', resolved_at: nil, resolved_by_id: nil)
     end
     query.update!(attrs)
   end

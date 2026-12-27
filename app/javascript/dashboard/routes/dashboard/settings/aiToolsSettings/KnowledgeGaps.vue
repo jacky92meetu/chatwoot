@@ -613,6 +613,15 @@ const ruleDescription = ref('');
 const ruleReply = ref('');
 const isSavingRule = ref(false);
 const ruleKeywordList = computed(() => ruleKeywords.value);
+const keywordRuleNeedsReply = computed(() => {
+  const analysis = liveRecord.value?.ai_analysis || {};
+  if (analysis.verdict !== 'content_missing') return false;
+
+  const selectedRule = intentRules.value.find(
+    rule => String(rule.id) === ruleId.value
+  );
+  return !ruleReply.value.trim() && !selectedRule?.reply?.trim();
+});
 const keywordRuleDraft = computed(
   () => liveRecord.value?.ai_analysis?.keyword_rule_draft || null
 );
@@ -1242,6 +1251,19 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                 </div>
               </div>
               <p
+                v-if="
+                  record.fix_status === 'approved' &&
+                  record.ai_analysis?.verification &&
+                  record.ai_analysis.verification.passed === false
+                "
+                class="mt-1 mb-0 text-xs text-n-amber-11 [overflow-wrap:anywhere]"
+              >
+                {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.VERIFICATION_FAILED') }}
+                <span v-if="record.ai_analysis.verification.error">
+                  {{ record.ai_analysis.verification.error }}
+                </span>
+              </p>
+              <p
                 v-if="record.ai_analysis?.auto_fix_stopped"
                 class="mt-1 mb-0 text-xs text-n-amber-11 [overflow-wrap:anywhere]"
               >
@@ -1784,14 +1806,24 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             "
           />
         </label>
-        <label v-if="!ruleId" class="text-xs text-n-slate-11">
-          {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_OPTIONAL') }}
+        <label class="text-xs text-n-slate-11">
+          {{
+            liveRecord?.ai_analysis?.verdict === 'content_missing'
+              ? t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_REQUIRED_LABEL')
+              : t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_OPTIONAL')
+          }}
           <textarea
             v-model="ruleReply"
             rows="3"
             :placeholder="t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_HINT')"
           />
         </label>
+        <p
+          v-if="keywordRuleNeedsReply"
+          class="mb-0 text-xs text-n-amber-11"
+        >
+          {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_REQUIRED') }}
+        </p>
         <p class="mb-0 text-xs text-n-amber-11">
           {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.WARNING') }}
         </p>
@@ -1805,7 +1837,7 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
           <Button
             :label="t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.SAVE')"
             :is-loading="isSavingRule"
-            :disabled="!ruleKeywords.length"
+            :disabled="!ruleKeywords.length || keywordRuleNeedsReply"
             @click="saveRule"
           />
         </div>

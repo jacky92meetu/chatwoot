@@ -28,6 +28,29 @@ RSpec.describe Ai::HubRouter do
     allow(AiTools::AiQuota).to receive(:exhausted_message).and_return('No AI credits left.')
   end
 
+  describe 'source tags' do
+    it 'removes internal [Source: ...] tags from the reply' do
+      text = 'Use pak choy [Source: abc#page=3]. Rotate often [Source: a#page=1; b#page=2].'
+
+      expect(router.send(:strip_source_tags, text)).to eq('Use pak choy. Rotate often.')
+    end
+  end
+
+  describe 'greeting keywords' do
+    let(:greeting) { { 'name' => 'greeting', 'keywords' => %w[hi hello], 'direct' => true, 'directMessage' => 'greeting' } }
+
+    before { allow(router).to receive(:intents).and_return([greeting]) }
+
+    it 'matches a plain greeting' do
+      expect(router.send(:best_keyword_intent, 'hi')).to eq(greeting)
+      expect(router.send(:best_keyword_intent, 'hi how are you')).to eq(greeting)
+    end
+
+    it 'does not treat a greeting plus a real question as a greeting' do
+      expect(router.send(:best_keyword_intent, 'hi. saya nak tahu apa itu mwd')).to be_nil
+    end
+  end
+
   describe 'spoke answers and the cache' do
     before { router.instance_variable_set(:@trace, {}) }
 
@@ -271,7 +294,7 @@ RSpec.describe Ai::HubRouter do
 
       expect(client).to have_received(:chat) do |prompt|
         system_prompt = prompt[:messages].first[:content]
-        expect(system_prompt).to include('Cite the URL or source name next to every factual claim.')
+        expect(system_prompt).to include('Cite the URL or source name next to every factual claim')
         expect(system_prompt).to include('[Source: https://example.com/refunds]')
       end
     end

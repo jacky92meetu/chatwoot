@@ -368,6 +368,7 @@ Rails.application.routes.draw do
           resource :ai_tools_ai_privacy, only: [:show, :update], controller: 'ai_tools_ai_privacy'
           resource :ai_tools_ai_assistant, only: [:show, :update], controller: 'ai_tools_ai_assistant'
           resource :ai_tools_ai_handoff, path: 'ai_handoff', only: [:show, :update], controller: 'ai_tools_ai_handoff'
+          resource :ai_tools_ai_cache, path: 'ai_cache', only: [:show, :update, :destroy], controller: 'ai_tools_ai_cache'
           resources :ai_tools_ai_intent_rules, only: [:index, :show, :create, :update, :destroy] do
             collection { post :bulk }
           end

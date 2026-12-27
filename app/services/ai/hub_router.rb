@@ -197,9 +197,11 @@ module Ai
       best = nil
       best_length = -1
       intents.each do |intent|
-        lengths = Array(intent['keywords']).select { |keyword| keyword_match?(question, keyword) }
-                                          .map { |keyword| keyword.to_s.strip.length }
-        next if lengths.empty?
+        matched = Array(intent['keywords']).select { |keyword| keyword_match?(question, keyword) }
+        next if matched.empty?
+        next if greeting_with_question?(intent, question, matched)
+
+        lengths = matched.map { |keyword| keyword.to_s.strip.length }
 
         length = lengths.max
         if length > best_length
@@ -208,6 +210,17 @@ module Ai
         end
       end
       best
+    end
+
+    # A greeting keyword ("hi") must not swallow a message that also carries a real question
+    # ("hi. saya nak tahu apa itu mwd"); that message should go on to knowledge/AI routing.
+    def greeting_with_question?(intent, question, matched)
+      return false unless intent['direct'] && (intent['directMessage'] == 'greeting' || intent['name'] == 'greeting')
+
+      rest = matched.sort_by { |keyword| -keyword.to_s.length }.reduce(question.to_s.downcase) do |text, keyword|
+        text.gsub(/(?<![a-z0-9])#{Regexp.escape(keyword.to_s.downcase)}(?![a-z0-9])/, ' ')
+      end
+      rest.scan(/[[:alnum:]]+/).size >= 4
     end
 
     def classify_intent
@@ -1393,7 +1406,7 @@ module Ai
       hint = keyword_intent_description
       intent_line = hint ? "\n\nTOPIC OF THE QUESTION (#{@keyword_intent}): #{hint}" : ''
       cited_rules = if rag_retrieval_settings['answerStrictness'] == 'cited'
-                      'Cite the URL or source name next to every factual claim. If the retrieved sources do not support an answer, reply with exactly: NO_ANSWER.'
+                      'Cite the URL or source name next to every factual claim, unless the instructions above say not to show sources. Never print "[Source: ...]" tags or document IDs. If the retrieved sources do not support an answer, reply with exactly: NO_ANSWER.'
                     else
                       ''
                     end
@@ -1415,6 +1428,7 @@ module Ai
       result = result_base
       result[:source] = 'ai_tools-rag'
       a = String(text).gsub(%r{<think>[\s\S]*?</think>}i, '').strip
+      a = strip_source_tags(a)
       leak = /thinking process|\*\*analy[sz]e|^analysis\b|the user (is asking|asks|wants|wrote)|^(okay|ok|alright|hmm|so)\b[,.]?\s+(the user|let me|i need|i should)|\blet me (check|look|see|think)\b|looking at the (provided )?context|from \[\d+\]:|\bcontext snippets?\b/i
       classifier = /^\s*(user|response|prompt)\s+safety\s*:/im.match?(a) || /^\s*(safe|unsafe)(\s*[\n,].*)?$/i.match?(a)
       max_chars = settings['maxAnswerChars'] || 5000
@@ -1424,6 +1438,11 @@ module Ai
       result[:reply] = format_rag_reply(a) unless handoff
       track_unanswered(reason_for_rag_answer(a, broken, leak, classifier, max_chars), run_index + 1) unless result[:retry]
       apply_handoff_gate(result, handoff)
+    end
+
+    # The context labels chunks with "[Source: id#page=n]"; these internal tags must never reach the customer.
+    def strip_source_tags(text)
+      text.gsub(/\s*\[Sources?:[^\]]*\]/i, '').gsub(/[ \t]+([.,;:!?])/, '\\1').strip
     end
 
     def broken_rag_answer?(answer, max_chars, leak, classifier)

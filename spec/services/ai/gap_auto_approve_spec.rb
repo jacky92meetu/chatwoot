@@ -18,8 +18,9 @@ RSpec.describe Ai::GapAutoApprove do
   end
 
   it 'approves an agent-learned answer with enough confidence' do
-    expect(described_class.call(gap)).to be(true)
+    expect { expect(described_class.call(gap)).to be(true) }.to have_enqueued_job(Ai::GapFixIndexJob).with(gap.id)
     expect(gap.reload).to have_attributes(fix_status: 'approved', fix_auto_approved: true)
+    expect(gap.status).to eq('open')
   end
 
   it 'leaves answers without agent evidence or enough confidence for review' do
@@ -47,12 +48,13 @@ RSpec.describe Ai::GapAutoApprove do
     end
 
     it 'auto-approves a confident keyword rule fix' do
-      expect(described_class.call(gap)).to be(true)
+      expect { expect(described_class.call(gap)).to be(true) }
+        .to have_enqueued_job(Ai::GapFixIndexJob).with(gap.id, index_faq: false, intent_rule: true)
 
       rule = AiToolsAiIntentRule.find_by!(account_id: account.id, name: 'sugar_glider_meal_sets')
       expect(rule.keywords).to contain_exactly('set', 'meal plan')
       expect(rule.reply).to eq('Use 2 High Ca + 1 High Ph.')
-      expect(gap.reload).to have_attributes(fix_status: 'approved', fix_auto_approved: true, status: 'resolved')
+      expect(gap.reload).to have_attributes(fix_status: 'approved', fix_auto_approved: true, status: 'open')
     end
 
     it 'marks other open gaps covered by the approved keyword rule' do
@@ -76,6 +78,17 @@ RSpec.describe Ai::GapAutoApprove do
 
       gap.update!(ai_analysis: keyword_analysis.merge('answer_found' => false))
       expect(described_class.call(gap)).to be(false)
+      expect(AiToolsAiIntentRule.where(account_id: account.id, name: 'sugar_glider_meal_sets')).to be_empty
+    end
+
+    it 'does not auto-approve a reply-less rule when content is missing' do
+      gap.update!(ai_analysis: keyword_analysis.merge(
+        'verdict' => 'content_missing', 'answer_found' => false,
+        'keyword_rule_draft' => draft.except('reply')
+      ))
+
+      expect(described_class.call(gap)).to be(false)
+      expect(gap.reload.fix_status).to eq('ready')
       expect(AiToolsAiIntentRule.where(account_id: account.id, name: 'sugar_glider_meal_sets')).to be_empty
     end
 

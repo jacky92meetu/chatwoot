@@ -15,10 +15,10 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
 
     expect(response).to have_http_status(:success)
     expect(AiToolsAiPackage.pluck(:slug)).to contain_exactly('starter', 'pro', 'accuracy_plus')
-    expect(response.body).to include('Starter', 'Pro', 'Playground runs / day', 'Intent (routing)')
+    expect(response.body).to include('Starter', 'Pro', 'Playground runs / day', 'Keyword rules / tool routing')
     expect(response.body).to include('AI replies / month', 'RAG settings', 'Upload: max local file bytes',
                                      'Re-index: automatic schedule', 'Image: reading enabled',
-                                     'Deep research (knowledge gap)', 'Deep research model')
+                                     'Deep research (knowledge gap)')
     expect(response.body).not_to include('RAG image understanding', '>RAG re-index<')
   end
 
@@ -218,7 +218,7 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
 
     get '/super_admin/ai_package_catalog'
     expect(response.body).not_to include('pkg-key')
-    expect(response.body).to include('Chat (answers)', 'API key')
+    expect(response.body).to include('Answer (chat)', 'API key')
   end
 
   describe 'cost calculator integration' do

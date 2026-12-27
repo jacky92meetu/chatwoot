@@ -27,9 +27,30 @@ RSpec.describe Ai::GapAnalyzer do
     expect(result['keyword_rule_draft']).to include(
       'name' => 'baby_sugar_glider',
       'description' => 'When a customer asks about baby sugar gliders.',
-      'keywords' => ['baby sugar glider', 'joey']
+      'keywords' => ['baby sugar glider']
     )
     expect(result['keyword_rule_draft']).not_to have_key('reply')
+  end
+
+  it 'does not suggest a keyword rule when content is missing and no answer was found' do
+    result = analyze(
+      { 'verdict' => 'content_missing', 'answer_found' => false, 'fix_type' => 'add_keyword_rule',
+        'keyword_rule_draft' => { 'keywords' => ['apa itu mwd', 'measurement while drilling'] } },
+      { 'docs_count' => 1, 'evidence' => [{ 'content' => 'MWD appears in a feeding guide.' }] }
+    )
+
+    expect(result['fix_type']).to eq('none')
+    expect(result).not_to have_key('keyword_rule_draft')
+  end
+
+  it 'keeps only keywords found in the question or retrieved evidence' do
+    result = analyze(
+      { 'fix_type' => 'add_keyword_rule',
+        'keyword_rule_draft' => { 'keywords' => ['baby sugar glider', 'measurement while drilling', 'joey'] } },
+      { 'docs_count' => 1, 'evidence' => [{ 'content' => 'A baby sugar glider is also called a joey.' }] }
+    )
+
+    expect(result.dig('keyword_rule_draft', 'keywords')).to contain_exactly('baby sugar glider', 'joey')
   end
 
   it 'extends an existing rule and drops keywords it already has' do
@@ -52,15 +73,15 @@ RSpec.describe Ai::GapAnalyzer do
 
   it 'drops the draft when the target rule is not on this account or has every keyword' do
     other = create(:account)
-    rule = AiToolsAiIntentRule.create!(account: other, name: 'other_joey', keywords: ['joey'])
+    rule = AiToolsAiIntentRule.create!(account: other, name: 'other_glider', keywords: ['baby sugar glider'])
     invalid = analyze('fix_type' => 'add_keyword_rule',
-                      'keyword_rule_draft' => { 'target_rule_id' => rule.id, 'keywords' => ['joey'] })
+                      'keyword_rule_draft' => { 'target_rule_id' => rule.id, 'keywords' => ['baby sugar glider'] })
     expect(invalid['fix_type']).to eq('add_keyword_rule')
-    expect(invalid['keyword_rule_draft']['keywords']).to eq(['joey'])
+    expect(invalid['keyword_rule_draft']['keywords']).to eq(['baby sugar glider'])
 
-    own = AiToolsAiIntentRule.create!(account: account, name: 'joey_care', keywords: ['joey'])
+    own = AiToolsAiIntentRule.create!(account: account, name: 'glider_care', keywords: ['baby sugar glider'])
     empty = analyze('fix_type' => 'add_keyword_rule',
-                    'keyword_rule_draft' => { 'target_rule_id' => own.id, 'keywords' => ['joey'] })
+                    'keyword_rule_draft' => { 'target_rule_id' => own.id, 'keywords' => ['baby sugar glider'] })
     expect(empty['fix_type']).to eq('none')
     expect(empty).not_to have_key('keyword_rule_draft')
   end
@@ -68,7 +89,8 @@ RSpec.describe Ai::GapAnalyzer do
   it 'builds a keyword rule draft from the question and search aliases when the model returns none' do
     result = analyze(
       { 'fix_type' => 'add_faq', 'keyword_rule_draft' => nil },
-      { 'docs_count' => 10, 'query_expansions' => ['baby sugar glider joey feeding', 'sugar glider joey diet'] }
+      { 'docs_count' => 10, 'query_expansions' => ['baby sugar glider joey feeding', 'sugar glider joey diet'],
+        'evidence' => [{ 'content' => 'A baby sugar glider joey needs a balanced diet.' }] }
     )
 
     expect(result['keyword_rule_draft']).to include(
