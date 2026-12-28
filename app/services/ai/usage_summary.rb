@@ -19,6 +19,8 @@ class Ai::UsageSummary
       mode: @quota[:mode],
       period_start: period_start.iso8601,
       period_end: period_end.iso8601,
+      period_start_on: date_input_value(period_start),
+      period_end_on: date_input_value(period_end - 1.second),
       credits_charged: total_credits,
       credit_balance: @quota[:remaining],
       credits_limit: @quota[:limit],
@@ -28,6 +30,10 @@ class Ai::UsageSummary
       charges: Ai::ActionCharges.charges_for(@account_id),
       playground_daily: Ai::PlaygroundLimit.status(@account_id),
       reply_suggestion_daily: Ai::ReplySuggestionFeature.status(@account_id),
+      gap_analysis_daily: AiToolsAiUnansweredQuery.daily_analysis_limit(@account_id),
+      rag_reindex_daily: Ai::ReindexCooldown.daily_status(@account_id),
+      spoke_describe_daily: Ai::SpokeDescribeFeature.status(@account_id),
+      rag_next_credit: rag_quota.slice(:pending_tokens, :tokens_per_credit, :free),
       action_counts: action_counts,
       action_credits_total: action_credits.values.sum,
       gap_fix_credits: gap_fix_credits,
@@ -44,6 +50,16 @@ class Ai::UsageSummary
 
   def period_range
     period_start...period_end
+  end
+
+  # Inclusive calendar date for the date filter. Cycle boundaries are midnight in the billing
+  # timezone; custom ranges and calendar months use the app timezone.
+  def date_input_value(time)
+    zone = Time.zone
+    if @custom_range.nil? && @quota[:period_start].present?
+      zone = ActiveSupport::TimeZone[AiTools::Limits.setting_values(@account_id)['billing_timezone'].to_s] || zone
+    end
+    time.in_time_zone(zone).to_date.iso8601
   end
 
   def action_counts
@@ -172,8 +188,12 @@ class Ai::UsageSummary
                    elsif @custom_range
                      AiToolsRagReindexUsage.where(account_id: @account_id, created_at: period_range).sum(:credits_charged).to_i
                    else
-                     AiTools::RagReindexQuota.status(@account_id)[:credits_used].to_i
+                     rag_quota[:credits_used].to_i
                    end
+  end
+
+  def rag_quota
+    @rag_quota ||= AiTools::RagReindexQuota.status(@account_id)
   end
 
   def total_credits

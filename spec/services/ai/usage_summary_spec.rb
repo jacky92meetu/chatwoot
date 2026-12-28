@@ -40,6 +40,37 @@ RSpec.describe Ai::UsageSummary do
     expect(summary[:costs]).to include(gap_tests: 0.004, playground: 0.006, playground_runs: 1)
   end
 
+  it 'returns the active cycle dates in the billing timezone and the chosen dates for a custom range' do
+    travel_to Time.utc(2026, 12, 28, 5) do
+      AiToolsHubConfig.find_by!(account_id: account.id, name: 'package_limit').update!(
+        default_value: { 'name' => 'package_limit', 'type' => 'setting',
+                         'value' => { 'ai_quota_mode' => 'cycle', 'billing_timezone' => 'Asia/Kuala_Lumpur',
+                                      'billing_period_start_on' => '2026-12-24', 'billing_period_end_on' => '2027-01-31' } }
+      )
+
+      expect(described_class.for(account.id)).to include(period_start_on: '2026-12-24', period_end_on: '2027-01-31')
+      expect(described_class.for(account.id, start_date: '2026-12-01', end_date: '2026-12-05'))
+        .to include(period_start_on: '2026-12-01', period_end_on: '2026-12-05')
+    end
+  end
+
+  it 'returns the rolling 24 hour limits and the progress toward the next RAG credit' do
+    Ai::GapSettings.update!(account.id, 'maxAnalysesPerDay' => 100)
+    Ai::ReindexCooldown.update_max_runs!(account.id, 10)
+    Ai::SpokeDescribeFeature.update!(account.id, max_per_day: 50)
+    AiToolsAiLlmUsage.create!(account_id: account.id, role: 'chat', source: 'spoke_describe', created_at: Time.current)
+    source = AiToolsRagSource.create!(account: account, name: 'docs', default_value: { 'type' => 'rag_site', 'url' => 'https://example.com' })
+    usage = AiTools::RagReindexQuota.file_usage_for(account.id, source, 'doc.pdf')
+    AiTools::RagReindexQuota.record_tokens!(account_id: account.id, tokens: 1200, usage: usage)
+
+    summary = described_class.for(account.id)
+
+    expect(summary[:gap_analysis_daily]).to include(limit: 100, used: 0)
+    expect(summary[:rag_reindex_daily]).to include(limit: 10, used: 0)
+    expect(summary[:spoke_describe_daily]).to include(limit: 50, used: 1)
+    expect(summary[:rag_next_credit]).to eq(pending_tokens: 1200, tokens_per_credit: 50_000, free: false)
+  end
+
   it 'omits all provider cost fields for account-scoped summaries' do
     AiToolsAiPlaygroundRun.create!(account_id: account.id, cost_usd: 0.006, llm_calls: 1, created_at: Time.current)
 

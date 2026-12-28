@@ -3,6 +3,8 @@ import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useMapGetter } from 'dashboard/composables/store';
 import { useStore } from 'vuex';
+import { useEmitter } from 'dashboard/composables/emitter';
+import { AI_USAGE_CHANGED } from 'dashboard/routes/dashboard/settings/aiToolsSettings/usageEvents';
 
 defineProps({
   isCollapsed: { type: Boolean, default: false },
@@ -104,6 +106,7 @@ onMounted(() => {
 });
 
 watch(currentAccountId, () => refresh());
+useEmitter(AI_USAGE_CHANGED, refresh);
 
 onBeforeUnmount(() => {
   if (timer) window.clearInterval(timer);

@@ -750,9 +750,17 @@
       "COST": "Provider cost: ${cost}",
       "COST_VALUE": "${cost}",
       "BREAKDOWN": "By action: {breakdown}",
+      "PACKAGE_MODE_CYCLE": "Package mode: Cycle",
+      "PACKAGE_MODE_CREDIT": "Package mode: Credit",
+      "DAILY_VALUE": "{used} / {limit} runs",
+      "DAILY_NEXT": "next in {minutes} min",
+      "DAILY_NO_LIMIT": "No limit",
+      "DAILY_HINT": "Rolling 24-hour limits: each use frees up again 24 hours later.",
+      "RAG_NEXT_CREDIT": "{pending} / {perCredit} toward next credit",
       "TABLE": {
         "FEATURE": "Feature",
         "USAGE": "Usage",
+        "DAILY_LIMIT": "Rolling 24h limit",
         "CREDITS": "Credits",
         "COST": "Provider cost",
         "TOTAL": "Total"
@@ -794,6 +802,7 @@
       "END_DATE": "End date",
       "PRESET": "Date range preset",
       "PRESETS": {
+        "CURRENT_CYCLE": "Current cycle",
         "TODAY": "Today",
         "LAST_7_DAYS": "Last 7 days",
         "LAST_30_DAYS": "Last 30 days",

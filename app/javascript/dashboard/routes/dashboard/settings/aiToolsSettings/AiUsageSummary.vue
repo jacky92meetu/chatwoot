@@ -7,9 +7,19 @@ const props = defineProps({
   feature: { type: String, default: '' },
   showWhenEmpty: { type: Boolean, default: false },
   showTable: { type: Boolean, default: true },
+  // Package mode, rolling 24h limits and RAG credit progress (Super Admin AI Hub).
+  showLimits: { type: Boolean, default: false },
 });
 
 const { t } = useI18n();
+
+const DAILY_LIMIT_KEYS = {
+  rag: 'rag_reindex_daily',
+  gap_analysis: 'gap_analysis_daily',
+  playground: 'playground_daily',
+  spoke_describe: 'spoke_describe_daily',
+  reply_suggestion: 'reply_suggestion_daily',
+};
 
 const GLOBAL_FEATURES = [
   'replies',
@@ -48,6 +58,33 @@ const usageLabel = (key, data) => {
     count: count.toLocaleString(),
   });
 };
+
+const dailyLimit = key => {
+  const daily = props.usage?.[DAILY_LIMIT_KEYS[key]];
+  if (!daily) return { text: '—' };
+  if (!(daily.limit > 0)) {
+    return { text: t('AI_TOOLS_SETTINGS.AI_USAGE.DAILY_NO_LIMIT') };
+  }
+  let text = t('AI_TOOLS_SETTINGS.AI_USAGE.DAILY_VALUE', {
+    used: daily.used,
+    limit: daily.limit,
+  });
+  if (daily.reached && daily.seconds_until_available) {
+    text += ` · ${t('AI_TOOLS_SETTINGS.AI_USAGE.DAILY_NEXT', {
+      minutes: Math.ceil(daily.seconds_until_available / 60),
+    })}`;
+  }
+  return { text, reached: daily.reached };
+};
+
+const nextRagCredit = computed(() => {
+  const next = props.usage?.rag_next_credit;
+  if (!props.showLimits || !next || next.free) return '';
+  return t('AI_TOOLS_SETTINGS.AI_USAGE.RAG_NEXT_CREDIT', {
+    pending: Number(next.pending_tokens || 0).toLocaleString(),
+    perCredit: Number(next.tokens_per_credit || 0).toLocaleString(),
+  });
+});
 
 const rows = computed(() =>
   featureKeys.value.map(key => {
@@ -149,6 +186,14 @@ const title = computed(() =>
       class="text-xs text-n-slate-11"
     >
       <div v-if="!feature" class="mt-1">
+        <template v-if="showLimits && usage.mode">
+          {{
+            usage.mode === 'credit'
+              ? t('AI_TOOLS_SETTINGS.AI_USAGE.PACKAGE_MODE_CREDIT')
+              : t('AI_TOOLS_SETTINGS.AI_USAGE.PACKAGE_MODE_CYCLE')
+          }}
+          ·
+        </template>
         <template
           v-if="
             usage.credits_limit !== null &&
@@ -195,6 +240,9 @@ const title = computed(() =>
               <th class="pb-1 font-medium">
                 {{ t('AI_TOOLS_SETTINGS.AI_USAGE.TABLE.USAGE') }}
               </th>
+              <th v-if="showLimits" class="pb-1 font-medium">
+                {{ t('AI_TOOLS_SETTINGS.AI_USAGE.TABLE.DAILY_LIMIT') }}
+              </th>
               <th v-if="showCredits" class="pb-1 font-medium text-right">
                 {{ t('AI_TOOLS_SETTINGS.AI_USAGE.TABLE.CREDITS') }}
               </th>
@@ -210,7 +258,19 @@ const title = computed(() =>
               class="border-t border-n-slate-3"
             >
               <td class="py-1">{{ row.label }}</td>
-              <td class="py-1">{{ row.usage }}</td>
+              <td class="py-1">
+                {{ row.usage }}
+                <span v-if="row.key === 'rag' && nextRagCredit">
+                  ({{ nextRagCredit }})
+                </span>
+              </td>
+              <td
+                v-if="showLimits"
+                class="py-1"
+                :class="dailyLimit(row.key).reached ? 'text-n-amber-11' : ''"
+              >
+                {{ dailyLimit(row.key).text }}
+              </td>
               <td v-if="showCredits" class="py-1 text-right">
                 {{ row.credits.toLocaleString() }}
               </td>
@@ -228,7 +288,7 @@ const title = computed(() =>
               v-if="!feature"
               class="font-medium border-t border-n-slate-3 text-n-slate-12"
             >
-              <td class="pt-1" colspan="2">
+              <td class="pt-1" :colspan="showLimits ? 3 : 2">
                 {{ t('AI_TOOLS_SETTINGS.AI_USAGE.TABLE.TOTAL') }}
               </td>
               <td class="pt-1 text-right">
@@ -245,6 +305,9 @@ const title = computed(() =>
           </tbody>
         </table>
       </div>
+      <p v-if="showLimits" class="mt-2 mb-0">
+        {{ t('AI_TOOLS_SETTINGS.AI_USAGE.DAILY_HINT') }}
+      </p>
     </div>
   </div>
 </template>

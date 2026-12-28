@@ -33,6 +33,16 @@ RSpec.describe Ai::ActionCharges do
     expect(described_class.charge!(account.id, 'spoke_describe')).to eq(0)
   end
 
+  it 'consumes credits for every run, even when runs share the same reference' do
+    allow(AiTools::AiQuota).to receive(:enabled?).and_return(true)
+    described_class.update!(account.id, 'reply_suggestion' => 1)
+
+    2.times { described_class.charge!(account.id, 'reply_suggestion', reference: { type: 'Conversation', id: 7 }) }
+
+    expect(AiTools::AiQuota.cycle_used_for(account.id)).to eq(2)
+    expect(AiToolsAiActionCharge.where(account_id: account.id).pluck(:reference_id)).to eq([7, 7])
+  end
+
   it 'raises before the action when credits are insufficient' do
     allow(AiTools::AiQuota).to receive(:active?).and_return(true)
     allow(AiTools::AiQuota).to receive(:status).and_return(unlimited: false, remaining: 1)

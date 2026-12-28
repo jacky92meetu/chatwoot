@@ -68,7 +68,8 @@ module Ai
         amount = amount_for(account_id, action)
         return 0 if amount.zero? || !AiTools::AiQuota.active?(account_id)
 
-        result = AiTools::AiQuota.consume!(account_id, reference: reference, amount: amount, reason: reason)
+        # The reference is only logged: the quota dedupes by reference, and every run of an action must be billed.
+        result = AiTools::AiQuota.consume!(account_id, amount: amount, reason: reason)
         raise InsufficientCreditsError, "Not enough AI credits for this action (#{amount} required)." unless result[:ok]
 
         record_charge!(account_id, action, amount, result[:mode], reference, cycle_id: result[:cycle_id] || AiTools::BillingCycle.current_id(account_id))

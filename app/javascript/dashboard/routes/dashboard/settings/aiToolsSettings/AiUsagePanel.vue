@@ -54,19 +54,24 @@ const rangeForPreset = preset => {
   }
 };
 
-const preset = ref('this_month');
-const initialRange = rangeForPreset(preset.value);
-const startDate = ref(initialRange.start);
-const endDate = ref(initialRange.end);
+// The server defaults to the active billing cycle when no dates are sent.
+const preset = ref('current_cycle');
+const startDate = ref('');
+const endDate = ref('');
 const usage = ref(null);
 
 const load = async () => {
   try {
-    const params = props.showDateFilter
-      ? { start_date: startDate.value, end_date: endDate.value }
-      : undefined;
+    const params =
+      preset.value === 'current_cycle'
+        ? undefined
+        : { start_date: startDate.value, end_date: endDate.value };
     const { data } = await aiToolsAiUsageAPI.getSettings(params);
     usage.value = data || null;
+    if (preset.value === 'current_cycle') {
+      startDate.value = data?.period_start_on || '';
+      endDate.value = data?.period_end_on || '';
+    }
   } catch (error) {
     useAlert(error?.response?.data?.error || t('AI_TOOLS_SETTINGS.API.ERROR'));
   }
@@ -74,9 +79,11 @@ const load = async () => {
 
 const applyPreset = () => {
   if (preset.value === 'custom') return;
-  const range = rangeForPreset(preset.value);
-  startDate.value = range.start;
-  endDate.value = range.end;
+  if (preset.value !== 'current_cycle') {
+    const range = rangeForPreset(preset.value);
+    startDate.value = range.start;
+    endDate.value = range.end;
+  }
   load();
 };
 
@@ -111,6 +118,9 @@ onMounted(() => {
             class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
             @change="applyPreset"
           >
+            <option value="current_cycle">
+              {{ t('AI_TOOLS_SETTINGS.AI_USAGE.PRESETS.CURRENT_CYCLE') }}
+            </option>
             <option value="today">
               {{ t('AI_TOOLS_SETTINGS.AI_USAGE.PRESETS.TODAY') }}
             </option>
@@ -159,6 +169,7 @@ onMounted(() => {
       :feature="feature"
       :show-when-empty="showWhenEmpty"
       :show-table="showTable"
+      :show-limits="showDateFilter"
     >
       <template #default="slotProps">
         <slot v-bind="slotProps" />
