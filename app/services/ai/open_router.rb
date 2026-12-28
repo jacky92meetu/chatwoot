@@ -44,10 +44,8 @@ module Ai
     RETRYABLE_NETWORK_ERRORS = [Net::OpenTimeout, Net::ReadTimeout, Errno::ECONNRESET, Errno::ETIMEDOUT,
                                 Errno::ECONNREFUSED, Errno::EHOSTUNREACH, SocketError].freeze
 
-    ROUTING_SUFFIXES = %w[floor nitro].freeze
-
-    # routing (OpenRouter only): 'floor'/'nitro' append the model variant suffix, 'flex' sends
-    # service_tier: flex on chat requests. nil/'default' leaves requests untouched.
+    # routing (OpenRouter only): 'floor'/'nitro' append the model variant suffix (provider sort for embeddings),
+    # 'flex' sends service_tier: flex on chat and responses requests. nil/'default' leaves requests untouched.
     def initialize(api_key: nil, base_url: nil, debug: false, account_id: nil, routing: nil, role: nil)
       @routing = routing.to_s
       @api_key = api_key.presence || ENV.fetch('OPENROUTER_API_KEY')
@@ -221,15 +219,24 @@ module Ai
       )
     end
 
+    PROVIDER_SORTS = { 'floor' => 'price', 'nitro' => 'throughput' }.freeze
+
     def apply_routing(path, body)
       return body if @routing.blank? || @routing == 'default' || path.include?('rerank')
 
-      if ROUTING_SUFFIXES.include?(@routing)
-        body = body.merge(model: with_variant(body[:model])) if body[:model].present?
-        body = body.merge(models: Array(body[:models]).map { |m| with_variant(m) }) if body[:models].present?
-      elsif @routing == 'flex' && path.include?('chat')
-        body = body.merge(service_tier: 'flex')
+      if @routing == 'flex'
+        path.include?('embeddings') ? body : body.merge(service_tier: 'flex')
+      elsif path.include?('embeddings')
+        # Embedding slugs don't take the :floor/:nitro variants, so use the provider sort they stand for.
+        body.merge(provider: body[:provider].to_h.merge(sort: PROVIDER_SORTS.fetch(@routing)))
+      else
+        apply_variant(body)
       end
+    end
+
+    def apply_variant(body)
+      body = body.merge(model: with_variant(body[:model])) if body[:model].present?
+      body = body.merge(models: Array(body[:models]).map { |m| with_variant(m) }) if body[:models].present?
       body
     end
 

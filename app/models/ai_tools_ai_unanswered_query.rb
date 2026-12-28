@@ -4,42 +4,44 @@
 #
 # Table name: ai_tools_ai_unanswered_queries
 #
-#  id                    :bigint           not null, primary key
-#  agent_reply_signature :string
-#  ai_analysis           :jsonb            not null
-#  analysed_at           :datetime
-#  analysis_cost_usd     :decimal(12, 8)
-#  attempts              :integer
-#  context_count         :integer
-#  fix_analysis_count    :integer          default(0), not null
-#  fix_approved_at       :datetime
-#  fix_auto              :boolean          default(FALSE), not null
-#  fix_auto_approved     :boolean          default(FALSE), not null
-#  fix_credits_charged   :integer          default(0), not null
-#  fix_queued_at         :datetime
-#  fix_status            :string
-#  handoff_requested     :boolean          default(FALSE), not null
-#  intent                :string
-#  model                 :string
-#  origin                :string           default("conversation"), not null
-#  outcome               :string
-#  question              :text             not null
-#  question_normalized   :text             not null
-#  rag_sources           :jsonb            not null
-#  reason                :string           not null
-#  resolved_at           :datetime
-#  route                 :string
-#  source                :string
-#  status                :string           default("open"), not null
-#  created_at            :datetime         not null
-#  updated_at            :datetime         not null
-#  account_id            :bigint           not null
-#  conversation_id       :bigint
-#  cycle_id              :bigint
-#  fix_approved_by_id    :bigint
-#  inbox_id              :bigint
-#  resolved_by_id        :bigint
-#  source_message_id     :bigint
+#  id                           :bigint           not null, primary key
+#  agent_reply_signature        :string
+#  ai_analysis                  :jsonb            not null
+#  analysed_at                  :datetime
+#  analysis_cost_usd            :decimal(12, 8)
+#  attempts                     :integer
+#  context_count                :integer
+#  fix_analysis_count           :integer          default(0), not null
+#  fix_approved_at              :datetime
+#  fix_auto                     :boolean          default(FALSE), not null
+#  fix_auto_approved            :boolean          default(FALSE), not null
+#  fix_credits_charged          :integer          default(0), not null
+#  fix_queued_at                :datetime
+#  fix_status                   :string
+#  handoff_requested            :boolean          default(FALSE), not null
+#  intent                       :string
+#  model                        :string
+#  origin                       :string           default("conversation"), not null
+#  outcome                      :string
+#  question                     :text             not null
+#  question_embedding           :jsonb
+#  question_embedding_signature :string
+#  question_normalized          :text             not null
+#  rag_sources                  :jsonb            not null
+#  reason                       :string           not null
+#  resolved_at                  :datetime
+#  route                        :string
+#  source                       :string
+#  status                       :string           default("open"), not null
+#  created_at                   :datetime         not null
+#  updated_at                   :datetime         not null
+#  account_id                   :bigint           not null
+#  conversation_id              :bigint
+#  cycle_id                     :bigint
+#  fix_approved_by_id           :bigint
+#  inbox_id                     :bigint
+#  resolved_by_id               :bigint
+#  source_message_id            :bigint
 #
 # Indexes
 #
@@ -51,6 +53,7 @@
 #  index_ai_tools_ai_unanswered_on_account_status      (account_id,status,created_at)
 #  index_ai_tools_ai_unanswered_on_source_message      (account_id,source_message_id) UNIQUE WHERE (source_message_id IS NOT NULL)
 #  index_ai_tools_ai_unanswered_queries_on_cycle_id    (cycle_id)
+#  index_ai_unanswered_on_embedding_signature          (account_id,status,question_embedding_signature,created_at)
 #
 # Foreign Keys
 #
@@ -82,7 +85,12 @@ class AiToolsAiUnansweredQuery < ApplicationRecord
   validates :status, inclusion: { in: STATUSES }
 
   scope :latest_first, -> { order(created_at: :desc, id: :desc) }
-
+  # Questions customers keep asking come first, so the review queue starts with the most repeated gaps.
+  scope :most_repeated_first, lambda {
+    order(Arel.sql('(SELECT COUNT(*) FROM ai_tools_ai_unanswered_queries repeats WHERE repeats.account_id = ' \
+                   'ai_tools_ai_unanswered_queries.account_id AND repeats.question_normalized = ' \
+                   'ai_tools_ai_unanswered_queries.question_normalized) DESC'), created_at: :desc, id: :desc)
+  }
   def self.normalize(text)
     text.to_s.downcase.squish
   end

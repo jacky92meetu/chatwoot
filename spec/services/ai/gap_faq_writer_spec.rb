@@ -69,6 +69,7 @@ RSpec.describe Ai::GapFaqWriter do
   it 'charges the configured approve credits when approving an AI suggestion' do
     Ai::GapSettings.update!(account.id, 'approveChargeCredits' => 5)
     allow(AiTools::AiQuota).to receive(:active?).and_return(true)
+    allow(AiTools::AiQuota).to receive(:status).and_return({ enabled: true, unlimited: true })
     allow(AiTools::AiQuota).to receive(:consume!).and_return({ ok: true })
 
     described_class.new(record, user: user).call

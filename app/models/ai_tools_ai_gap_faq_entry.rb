@@ -32,6 +32,8 @@ class AiToolsAiGapFaqEntry < ApplicationRecord
   ORIGINS = %w[ai agent manual].freeze
 
   belongs_to :account
+  has_many :query_aliases, class_name: 'AiToolsAiGapQueryAlias', foreign_key: :faq_entry_id,
+                           inverse_of: :faq_entry, dependent: :destroy
 
   validates :question, :answer, :question_normalized, presence: true
   validates :origin, inclusion: { in: ORIGINS }
@@ -39,6 +41,8 @@ class AiToolsAiGapFaqEntry < ApplicationRecord
   before_validation { self.question_normalized = AiToolsAiUnansweredQuery.normalize(question).first(500) }
 
   def indexed_text
-    "## #{question}\n#{answer}"
+    aliases = query_aliases.order(:id).pluck(:question)
+    alternate_questions = aliases.any? ? "\n\nAlso asked as:\n#{aliases.map { |item| "- #{item}" }.join("\n")}" : ''
+    "## #{question}\n#{answer}#{alternate_questions}"
   end
 end

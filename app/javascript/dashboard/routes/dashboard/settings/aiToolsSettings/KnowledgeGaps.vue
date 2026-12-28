@@ -59,6 +59,7 @@ const updatingId = ref(null);
 const searchQuery = ref('');
 const statusFilter = ref('open');
 const originFilter = ref('all');
+const sortOrder = ref('latest');
 const page = ref(1);
 const perPage = ref(readPageSize('ai_settings'));
 const changePage = value => {
@@ -275,6 +276,7 @@ const fetchRecords = async ({ silent = false } = {}) => {
         : statusFilter.value,
       fix_status: suggested ? 'ready' : undefined,
       origin: originFilter.value === 'all' ? undefined : originFilter.value,
+      sort: sortOrder.value === 'repeated' ? 'repeated' : undefined,
       q: searchQuery.value.trim() || undefined,
       page: page.value,
       per_page: perPage.value,
@@ -467,6 +469,9 @@ const analyse = async () => {
   }
 };
 
+// With an FAQ answer, the keyword rule is optional and stays closed so only one fix is offered.
+const prefersFaq = analysis => Boolean(analysis?.faq_answer);
+
 // Fills the open dialog with a finished AI suggestion without discarding what the admin already typed.
 const applySuggestion = record => {
   const analysis = record.ai_analysis || {};
@@ -489,7 +494,7 @@ const applySuggestion = record => {
       ai_output_instruction: analysis.spoke_draft.ai_output_instruction || '',
     };
   }
-  if (analysis.keyword_rule_draft) {
+  if (analysis.keyword_rule_draft && !prefersFaq(analysis)) {
     showRuleForm.value = true;
     fillRuleForm(analysis.keyword_rule_draft);
     loadIntentRules();
@@ -529,7 +534,10 @@ const openReview = record => {
       ai_output_instruction: draft.ai_output_instruction || '',
     };
   }
-  if (record.ai_analysis?.keyword_rule_draft) {
+  if (
+    record.ai_analysis?.keyword_rule_draft &&
+    !prefersFaq(record.ai_analysis)
+  ) {
     showRuleForm.value = true;
     fillRuleForm(record.ai_analysis.keyword_rule_draft);
     loadIntentRules();
@@ -1077,6 +1085,21 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
               </option>
             </select>
           </label>
+          <label class="flex items-center gap-2 text-xs text-n-slate-11">
+            {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.SORT') }}
+            <select
+              v-model="sortOrder"
+              class="px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
+              @change="changeFilter()"
+            >
+              <option value="latest">
+                {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.SORTS.LATEST') }}
+              </option>
+              <option value="repeated">
+                {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.SORTS.REPEATED') }}
+              </option>
+            </select>
+          </label>
         </template>
       </BaseSettingsHeader>
     </template>
@@ -1166,6 +1189,19 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
               >
                 {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.ORIGINS.PLAYGROUND') }}
               </span>
+              <div
+                v-if="record.similar_gaps?.length"
+                class="mt-2 text-xs text-n-slate-11"
+              >
+                <span class="font-medium">
+                  {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.SIMILAR_QUESTIONS') }}
+                </span>
+                <ul class="pl-4 mt-1 list-disc">
+                  <li v-for="gap in record.similar_gaps" :key="gap.id">
+                    {{ gap.question }} ({{ Math.round(gap.similarity * 100) }}%)
+                  </li>
+                </ul>
+              </div>
               <p
                 v-if="record.intent || record.route"
                 class="mb-0 text-xs text-n-slate-11"
@@ -1590,6 +1626,12 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
           </h4>
           <p class="mt-1 mb-0 text-xs text-n-slate-11">
             {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.ANSWER_CARD_HINT') }}
+          </p>
+          <p
+            v-if="!isManualReview && keywordRuleDraft && reviewAnswer.trim()"
+            class="mt-1 mb-0 text-xs font-medium text-n-slate-12"
+          >
+            {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.FAQ_RECOMMENDED') }}
           </p>
         </div>
         <div

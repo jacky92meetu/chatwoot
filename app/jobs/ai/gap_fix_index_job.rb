@@ -9,8 +9,8 @@ class Ai::GapFixIndexJob < ApplicationJob
     return unless query && query.fix_status == 'approved'
     return if skip_if_account_suspended(query.account_id)
 
-    index_faq_source_with_quota(query) if index_faq
-    record_verification(query, verify_with(query, index_faq, intent_rule: intent_rule))
+    alias_generation_error = index_faq_source_with_quota(query) if index_faq
+    record_verification(query, verified_result(query, index_faq, intent_rule, alias_generation_error))
   rescue StandardError => e
     Rails.logger.warn("[Ai::GapFixIndexJob] gap=#{query_id} #{e.class}: #{e.message}")
     record_verification(query, { 'passed' => false, 'error' => e.message.to_s.first(300) }) if query
@@ -33,47 +33,120 @@ class Ai::GapFixIndexJob < ApplicationJob
     entry = AiToolsAiGapFaqEntry.find_by(id: query.ai_analysis.to_h['approved_entry_id'])
     raise 'The FAQ entry was not found' unless entry
 
+    alias_generation_error = create_query_aliases(entry, query) if entry.query_aliases.count.zero?
     source = AiToolsRagSource.find_by(account_id: query.account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
     raise 'The FAQ source was not found' unless source
 
     Ai::RagIndexer.index_entry(query.account, source, Ai::GapFaqWriter.entry_key(source, entry), entry.indexed_text)
+    alias_generation_error
   end
 
-  # FAQ fixes are verified by retrieval alone (one embedding, no chat LLM call) unless the full replay is enabled in the gap settings.
+  def create_query_aliases(entry, query)
+    Ai::GapFaqAliasManager.new(entry: entry, query: query).call
+  end
+
+  # FAQ fixes are verified with one batched embedding request, without a chat LLM call, unless full replay is enabled.
   def verify_with(query, index_faq, intent_rule: false)
     return verify(query, skip_intent: false) if intent_rule
-    return verify(query) if !index_faq || Ai::GapSettings.for(query.account_id)['fullVerify']
+    return verify(query) unless index_faq
+    return verify_with_retrieval(query) if Ai::GapSettings.for(query.account_id)['fullVerify']
 
     verify_retrieval(query)
   end
 
-  def verify_retrieval(query)
+  def verify_with_retrieval(query)
+    replay = verify(query)
+    retrieval = verify_retrieval(query)
+    replay.merge(
+      'passed' => replay['passed'] && retrieval['passed'],
+      'paraphrase_verification' => retrieval['queries']
+    )
+  end
+
+  def verified_result(query, index_faq, intent_rule, alias_generation_error)
+    verification = verify_with(query, index_faq, intent_rule: intent_rule)
+    verification['alias_generation_error'] = alias_generation_error if alias_generation_error.present?
+    verification
+  end
+
+  def verify_retrieval(query, index_faq: true)
     cfg = Ai::HubConfig.load(query.account_id)
     rag = cfg[:ai_tools_rag] || {}
     source = AiToolsRagSource.find_by(account_id: query.account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
-    key = (source.value.presence || source.default_value).to_h['source_key'].to_s
-    sources = if Ai::RagEmbeddingIndex.vector_search_compatible?(
-      query.account_id, rag_settings: rag, model_providers: cfg[:model_providers]
-    )
-                client = Ai::LlmClients.for(cfg, 'embedding', account_id: query.account_id)
-                dimensions = Ai::RagEmbeddingIndex.request_dimensions(rag)
-                response = if dimensions
-                             client.embeddings(rag['embeddingModel'], query.question, dimensions: dimensions)
-                           else
-                             client.embeddings(rag['embeddingModel'], query.question)
-                           end
-                vector = Ai::RagEmbeddingIndex.query_vector(
-                  query.account_id, response.dig('data', 0, 'embedding'),
-                  rag_settings: rag, model_providers: cfg[:model_providers]
-                )
-                top_sites(rag, query.account_id, vector)
-              else
-                Ai::KeywordSearch.search(
-                  account_id: query.account_id, question: query.question,
-                  table: rag['table'].presence || 'ai_tools_docs', limit: (rag['topK'] || 4).to_i
-                ).map { |row| row['source'] }.compact
-              end
-    { 'passed' => key.present? && sources.any? { |site| site.start_with?(key) }, 'source' => 'retrieval', 'mode' => 'retrieval', 'top_sources' => sources.first(4) }
+    raise 'The FAQ source was not found' unless source
+
+    key = verification_source_key(query, source, index_faq)
+    query_results = retrieval_results(cfg, rag, query.account_id, verification_questions(query, index_faq), key)
+    {
+      'passed' => key.present? && query_results.all? { |result| result['passed'] },
+      'source' => 'retrieval',
+      'mode' => 'retrieval',
+      'top_sources' => query_results.flat_map { |result| result['top_sources'] }.uniq.first(4),
+      'queries' => query_results
+    }
+  end
+
+  def verification_source_key(query, source, index_faq)
+    entry = AiToolsAiGapFaqEntry.find_by(id: query.ai_analysis.to_h['approved_entry_id']) if index_faq
+    return Ai::GapFaqWriter.entry_key(source, entry) if entry
+
+    (source.value.presence || source.default_value).to_h['source_key'].to_s
+  end
+
+  def verification_questions(query, index_faq)
+    return [query.question] unless index_faq
+
+    entry = AiToolsAiGapFaqEntry.find_by(id: query.ai_analysis.to_h['approved_entry_id'])
+    [query.question] + Array(entry&.query_aliases&.order(:id)&.pluck(:question))
+  end
+
+  def retrieval_results(cfg, rag, account_id, questions, key)
+    return embedding_results(cfg, rag, account_id, questions, key) if vector_search_compatible?(cfg, rag, account_id)
+
+    keyword_results(rag, account_id, questions, key)
+  end
+
+  def vector_search_compatible?(cfg, rag, account_id)
+    Ai::RagEmbeddingIndex.vector_search_compatible?(account_id, rag_settings: rag, model_providers: cfg[:model_providers])
+  end
+
+  def embedding_results(cfg, rag, account_id, questions, key)
+    embeddings = embedding_response(cfg, rag, account_id, questions)
+    questions.each_with_index.map do |question, index|
+      vector = Ai::RagEmbeddingIndex.query_vector(
+        account_id, embeddings[index]['embedding'], rag_settings: rag, model_providers: cfg[:model_providers]
+      )
+      verification_result(question, top_sites(rag, account_id, vector), key)
+    end
+  end
+
+  def embedding_response(cfg, rag, account_id, questions)
+    client = Ai::LlmClients.for(cfg, 'embedding', account_id: account_id)
+    dimensions = Ai::RagEmbeddingIndex.request_dimensions(rag)
+    response = if dimensions
+                 client.embeddings(rag['embeddingModel'], questions, dimensions: dimensions)
+               else
+                 client.embeddings(rag['embeddingModel'], questions)
+               end
+    embeddings = Array(response['data']).each_with_index.sort_by { |item, index| item.fetch('index', index).to_i }.map(&:first)
+    raise 'The embedding service returned an incomplete verification response' unless embeddings.length == questions.length
+
+    embeddings
+  end
+
+  def keyword_results(rag, account_id, questions, key)
+    questions.map do |question|
+      sites = Ai::KeywordSearch.search(
+        account_id: account_id, question: question,
+        table: rag['table'].presence || 'ai_tools_docs', limit: (rag['topK'] || 4).to_i
+      ).filter_map { |row| row['source'] }
+      verification_result(question, sites, key)
+    end
+  end
+
+  def verification_result(question, sites, key)
+    { 'question' => question, 'passed' => key.present? && sites.include?(key),
+      'top_sources' => sites.first(4) }
   end
 
   def top_sites(rag, account_id, vector)

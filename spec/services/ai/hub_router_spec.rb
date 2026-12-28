@@ -453,6 +453,16 @@ RSpec.describe Ai::HubRouter do
       expect(router.send(:rag_search_query)).to eq('what is the salary? salary enquiry: Salary and pay questions')
     end
 
+    it 'adds the rule keywords missing from the message as search aliases' do
+      router.instance_variable_set(:@question, 'what is the salary?')
+      router.instance_variable_set(:@intent_source, 'keyword')
+      router.instance_variable_set(:@keyword_intent, 'salary_enquiry')
+      allow(router).to receive(:intents).and_return([{ 'name' => 'salary_enquiry', 'description' => 'Pay questions',
+                                                       'keywords' => %w[salary gaji] }])
+
+      expect(router.send(:rag_search_query)).to eq('what is the salary? salary enquiry: Pay questions (also called: gaji)')
+    end
+
     it 'keeps the customer question without a keyword match' do
       router.instance_variable_set(:@question, 'hi')
 

@@ -33,6 +33,6 @@ class Ai::RagContextualizer
   PROMPT = <<~PROMPT.freeze
     Write one short, factual context line that situates a knowledge-base passage within its source page.
     Use only the provided title and page content. Do not answer questions, add facts, or include markdown.
-    Return only the context line, no more than 35 words.
+    Return only the context line, in English, no more than 35 words.
   PROMPT
 end

@@ -918,6 +918,12 @@
       "STATUS_FILTER": "Status",
       "ALL_STATUSES": "All statuses",
       "ORIGIN_FILTER": "Source",
+      "SORT": "Sort",
+      "SIMILAR_QUESTIONS": "Similar open questions",
+      "SORTS": {
+        "LATEST": "Latest first",
+        "REPEATED": "Most repeated first"
+      },
       "ORIGINS": {
         "ALL": "All sources",
         "CONVERSATION": "Conversations",
@@ -994,6 +1000,7 @@
         "ANSWER_CARD_TITLE": "Answer from your content",
         "ANSWER_CARD_HINT": "Review the suggested FAQ answer, test it, then save it to your knowledge base.",
         "VERIFICATION_FAILED": "The fix was approved, but the AI still could not answer this question. Revert the fix, then add or correct an FAQ or fixed reply and retry.",
+        "FAQ_RECOMMENDED": "Recommended: save this FAQ answer. You do not also need a keyword rule. Add one only if you want the same fixed reply every time its keywords appear.",
         "MANUAL_CARD_TITLE": "Write an answer manually",
         "SOURCES_FOUND": "Sources found in your content:",
         "NO_SUGGESTION": "No answer was found in your content. Add an answer manually or link a page containing it.",

@@ -93,7 +93,7 @@ module Ai
       body = {
         model: model.to_s,
         messages: [{ role: 'user', content: [
-          { type: 'text', text: @settings['prompt'].to_s },
+          { type: 'text', text: "#{@settings['prompt']}\n\nWrite descriptions in English; keep visible text in its original language." },
           { type: 'image_url', image_url: { url: "data:#{fetched[:content_type]};base64,#{fetched[:base64]}" } }
         ] }]
       }

@@ -101,7 +101,8 @@ module Ai
     def prompt_for(kind, title)
       label = kind == 'audio' ? 'audio recording' : 'video'
       heading = title.to_s.strip.presence || "the #{label}"
-      "#{@settings['prompt']}\n\nMedia: #{heading}"
+      "#{@settings['prompt']}\n\nWrite descriptions in English; keep spoken words and visible text in their original language." \
+        "\n\nMedia: #{heading}"
     end
 
     def fetch_media(raw_url, kind)

@@ -32,8 +32,7 @@ RSpec.describe Ai::GapAutoFix do
 
   it 'respects the daily cap across manual and auto analyses' do
     Ai::GapSettings.update!(account.id, 'autoFix' => true, 'maxAnalysesPerDay' => 1)
-    AiToolsAiUnansweredQuery.create!(account: account, question: 'Other', question_normalized: 'other', reason: 'no_context',
-                                 fix_status: 'ready', fix_queued_at: 1.hour.ago)
+    AiToolsAiGapAnalysisRun.create!(account_id: account.id, query_id: 1, created_at: 1.hour.ago)
 
     expect(described_class.enqueue(record)).to be(false)
   end

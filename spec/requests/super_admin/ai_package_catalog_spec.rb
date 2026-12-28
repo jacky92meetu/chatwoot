@@ -7,6 +7,8 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
 
   before do
     allow(Whatsapp::EvolutionClient).to receive(:configured?).and_return(false)
+    AiToolsHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
+                             default_value: { 'embeddingModel' => 'openai/text-embedding-3-small', 'chatModel' => 'm', 'topK' => 6 })
     sign_in(super_admin, scope: :super_admin)
   end
 
@@ -16,7 +18,7 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
     expect(response).to have_http_status(:success)
     expect(AiToolsAiPackage.pluck(:slug)).to contain_exactly('starter', 'pro', 'accuracy_plus')
     expect(response.body).to include('Starter', 'Pro', 'Playground runs / day', 'Keyword rules / tool routing')
-    expect(response.body).to include('AI replies / month', 'RAG settings', 'Upload: max local file bytes',
+    expect(response.body).to include('RAG settings', 'Upload: max local file size (KB)',
                                      'Re-index: automatic schedule', 'Image: reading enabled',
                                      'Deep research (knowledge gap)')
     expect(response.body).not_to include('RAG image understanding', '>RAG re-index<')
@@ -47,6 +49,7 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
   end
 
   it 'renders the RAG evaluation run report' do
+    AiTools::PackageCatalog.packages
     AiToolsRagEvalRun.create!(
       account: account, package_slug: 'accuracy_plus', status: 'completed',
       metrics: { 'case_count' => 4, 'hit_at_k' => 0.75, 'mrr' => 0.625, 'answer_pass_rate' => 0.5 },
@@ -60,10 +63,8 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
   end
 
   it 'applies Accuracy Plus embedding settings and flags re-indexing' do
-    AiToolsHubConfig.create!(
-      account: account, config_type: 'rag_engine', name: 'rag_engine',
-      default_value: { 'embeddingModel' => 'openai/text-embedding-3-small', 'chatModel' => 'existing/chat', 'topK' => 6 },
-      is_active: true
+    AiToolsHubConfig.find_by!(account: account, config_type: 'rag_engine').update!(
+      default_value: { 'embeddingModel' => 'openai/text-embedding-3-small', 'chatModel' => 'existing/chat', 'topK' => 6 }
     )
     package = AiTools::PackageCatalog.packages.find { |item| item.slug == 'accuracy_plus' }
 
@@ -136,8 +137,8 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
   end
 
   it 'requires a manual re-index instead of starting one when package sync changes embeddings' do
-    AiToolsHubConfig.create!(account: account, config_type: 'rag_engine', name: 'rag_engine',
-                         default_value: { 'embeddingModel' => 'old/embed', 'chatModel' => 'm', 'topK' => 4 })
+    AiToolsHubConfig.find_by!(account: account, config_type: 'rag_engine')
+                    .update!(default_value: { 'embeddingModel' => 'old/embed', 'chatModel' => 'm', 'topK' => 4 })
     AiTools::PackageCatalog.assign!(starter, account.id)
     starter.update!(settings: starter.settings.merge('model.embedding.model' => 'new/embed'))
     expect(AiTools::RagIndexer).not_to receive(:new)

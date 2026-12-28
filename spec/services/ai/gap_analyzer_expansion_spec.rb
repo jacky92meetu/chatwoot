@@ -62,6 +62,11 @@ RSpec.describe Ai::GapAnalyzer do
     expect(analyzer.send(:query_expansion_terms)).to eq([])
   end
 
+  it 'requests full natural paraphrase questions for expansion candidates' do
+    expect(described_class::EXPANSION_PROMPT).to include('natural questions')
+    expect(described_class::EXPANSION_PROMPT).to include('mean exactly the same thing')
+  end
+
   it 'includes search aliases in the analysis prompt without treating them as instructions' do
     messages = analyzer.send(:analysis_messages, {
                                'hint' => 'content_missing', 'top_k' => 4, 'docs_count' => 1,

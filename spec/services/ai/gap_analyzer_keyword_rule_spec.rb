@@ -41,6 +41,8 @@ RSpec.describe Ai::GapAnalyzer do
 
     expect(result['fix_type']).to eq('none')
     expect(result).not_to have_key('keyword_rule_draft')
+    expect(result).to include('needs_fact' => true)
+    expect(result['admin_notes']).to include('manual fix box')
   end
 
   it 'keeps only keywords found in the question or retrieved evidence' do
@@ -105,6 +107,18 @@ RSpec.describe Ai::GapAnalyzer do
 
     expect(result['fix_type']).to eq('none')
     expect(result).not_to have_key('keyword_rule_draft')
+  end
+
+  it 'recommends the FAQ when an answer was found and drops filler-only keywords' do
+    result = analyze(
+      { 'fix_type' => 'add_keyword_rule', 'answer_found' => true, 'faq_answer' => 'MWD is Modified Wombaroo Diet.',
+        'keyword_rule_draft' => { 'keywords' => ['apa itu mwd', 'dari', 'mwd'] } },
+      { 'docs_count' => 1, 'evidence' => [{ 'content' => 'MWD dari Wombaroo. apa itu mwd' }] }
+    )
+
+    expect(result['fix_type']).to eq('add_faq')
+    expect(result.dig('keyword_rule_draft', 'keywords')).to include('apa itu mwd', 'mwd')
+    expect(result.dig('keyword_rule_draft', 'keywords')).not_to include('dari')
   end
 
   it 'includes existing keyword rules in the analysis prompt' do

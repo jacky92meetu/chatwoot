@@ -15,7 +15,8 @@ class Api::V1::Accounts::AiToolsAiUnansweredQueriesController < Api::V1::Account
     scope = filtered_scope
     page = [params[:page].to_i, 1].max
     per_page = per_page_param
-    records = scope.latest_first.offset((page - 1) * per_page).limit(per_page).to_a
+    ordered = params[:sort] == 'repeated' ? scope.most_repeated_first : scope.latest_first
+    records = ordered.offset((page - 1) * per_page).limit(per_page).to_a
     render json: {
       payload: serialize(records),
       meta: { count: scope.count, open_count: base_scope.where(status: 'open').count,
@@ -318,6 +319,7 @@ class Api::V1::Accounts::AiToolsAiUnansweredQueriesController < Api::V1::Account
     conversation_ids = records.filter_map(&:conversation_id).uniq
     existing_display_ids = Conversation.where(account_id: Current.account.id, display_id: conversation_ids)
                                        .pluck(:display_id).to_set
+    similar_gaps = Ai::GapClusterer.new(Current.account.id).similar_for(records)
     records.map do |record|
       record.as_json(only: %i[id origin conversation_id inbox_id source_message_id question reason outcome intent route source
                               model attempts context_count rag_sources handoff_requested status resolved_at created_at
@@ -325,6 +327,7 @@ class Api::V1::Accounts::AiToolsAiUnansweredQueriesController < Api::V1::Account
                               fix_analysis_count])
             .merge('conversation_display_id' => existing_display_ids.include?(record.conversation_id) ? record.conversation_id : nil,
                    'occurrences' => occurrences.fetch(record.question_normalized, 1),
+                   'similar_gaps' => similar_gaps.fetch(record.id, []),
                    'test_counts' => { 'faq' => question_tests_for(record, 'faq_tests'), 'draft' => question_tests_for(record, 'draft_tests') },
                    'analyzable' => record.analyzable?,
                    'can_analyse' => record.analysis_allowed?,

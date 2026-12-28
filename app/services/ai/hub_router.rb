@@ -16,6 +16,9 @@ module Ai
     ACRONYM_GROUNDING_RULE = 'Do not expand, define, or guess the meaning of an acronym or abbreviation unless ' \
                              'the expansion appears verbatim in CONTEXT. If CONTEXT only mentions it without ' \
                              'defining it, reply with exactly: NO_ANSWER.'.freeze
+    REPLY_LANGUAGE_RULE = 'Reply in the language of the customer message, even when the source information is in another ' \
+                          'language, unless the instructions above name a specific reply language. ' \
+                          'Keep NO_ANSWER exactly as written.'.freeze
     HISTORY_LIMIT = 12
     UUID_PATTERN = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i
 
@@ -974,7 +977,7 @@ module Ai
       request_line = params.present? ? "Request parameters: #{JSON.generate(params)}\n" : ''
       api_json, = Ai::SpokeLimits.truncate_for_llm(JSON.generate(data), limits)
       out_body = rest.merge(messages: [
-                              { role: 'system', content: "#{gp}\n\n#{ins}" },
+                              { role: 'system', content: "#{gp}\n\n#{ins}\n\n#{REPLY_LANGUAGE_RULE}" },
                               { role: 'user', content: "User message: #{@question}\n#{request_line}API response JSON: #{api_json}" }
                             ])
       out.call(nil, 'clear', need_out_llm: true, out_body: out_body, fallback_reply: fb)
@@ -1223,7 +1226,15 @@ module Ai
       hint = keyword_intent_description
       return @question unless hint
 
-      "#{@question} #{@keyword_intent.to_s.tr('_', ' ')}: #{hint}".first(1200)
+      "#{@question} #{@keyword_intent.to_s.tr('_', ' ')}: #{hint}#{rule_alias_suffix}".first(1200)
+    end
+
+    # The rule's other keywords act as search aliases, so wording the documents don't use still reaches them.
+    def rule_alias_suffix
+      rule = intents.find { |i| i['name'] == @keyword_intent }
+      aliases = Array(rule && rule['keywords']).map { |keyword| keyword.to_s.strip }
+                                                 .reject { |keyword| keyword.blank? || @question.to_s.downcase.include?(keyword.downcase) }
+      aliases.empty? ? '' : " (also called: #{aliases.first(6).join(', ')})"
     end
 
     # Description of the keyword rule that matched; guides retrieval and the answer.
@@ -1410,7 +1421,7 @@ module Ai
                     else
                       ''
                     end
-      system_prompt = "#{global_instr}\n\nSTRICT RULES:\n#{rag_rules}\n#{cited_rules}\n#{ACRONYM_GROUNDING_RULE}#{intent_line}\n\n" \
+      system_prompt = "#{global_instr}\n\nSTRICT RULES:\n#{rag_rules}\n#{cited_rules}\n#{ACRONYM_GROUNDING_RULE}\n#{REPLY_LANGUAGE_RULE}#{intent_line}\n\n" \
                       "CONTEXT:\n------------\n#{context}\n------------"
       {
         model: @cfg[:ai_tools_rag]['chatModel'],

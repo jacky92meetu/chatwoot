@@ -33,7 +33,8 @@ const inboxLimit = computed(() => {
     ? null
     : limit;
 });
-const inboxUsage = computed(() => Number(currentAccount.value?.usage?.inboxes) || 0);
+// Live count from the inbox store; account.usage is only fetched once and goes stale.
+const inboxUsage = computed(() => inboxes.value?.length || 0);
 const canCreateInbox = computed(
   () => inboxLimit.value === null || inboxUsage.value < inboxLimit.value
 );
@@ -127,8 +128,11 @@ const openDelete = inbox => {
         :search-placeholder="$t('INBOX_MGMT.SEARCH_PLACEHOLDER')"
         feature-name="inboxes"
       >
-        <template v-if="inboxesList?.length" #count>
-          <span class="text-body-main text-n-slate-11">
+        <template #count>
+          <span
+            v-if="inboxesList?.length"
+            class="text-body-main text-n-slate-11"
+          >
             {{ $t('INBOX_MGMT.COUNT', { n: inboxesList.length }) }}
           </span>
           <span
@@ -136,7 +140,7 @@ const openDelete = inbox => {
             class="text-body-main text-n-slate-11"
             :class="{ 'text-n-ruby-11': !canCreateInbox }"
           >
-            · {{ $t('INBOX_MGMT.USAGE', { used: inboxUsage, limit: inboxLimit }) }}
+            {{ inboxesList?.length ? '· ' : '' }}{{ $t('INBOX_MGMT.USAGE', { used: inboxUsage, limit: inboxLimit }) }}
           </span>
         </template>
         <template #actions>

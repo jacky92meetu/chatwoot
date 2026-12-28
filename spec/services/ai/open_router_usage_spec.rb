@@ -32,4 +32,42 @@ RSpec.describe Ai::OpenRouter do
     expect(client.rerank('cohere/rerank-5-fast', 'q', %w[a b], top_n: 2)).to eq([{ index: 1, score: 0.9 }, { index: 0, score: 0.1 }])
     expect(AiToolsAiLlmUsage.last).to have_attributes(kind: 'rerank', role: 'rerank', input_tokens: 40)
   end
+
+  describe 'OpenRouter routing' do
+    def request_body
+      body = nil
+      allow_any_instance_of(Net::HTTP).to receive(:request) do |_http, req| # rubocop:disable RSpec/AnyInstance
+        body = JSON.parse(req.body)
+        response
+      end
+      yield
+      body
+    end
+
+    it 'adds the floor variant to chat models and fallbacks' do
+      body = request_body { described_class.new(api_key: 'k', routing: 'floor').chat(model: 'a/b', models: %w[c/d e/f:free], messages: []) }
+
+      expect(body).to include('model' => 'a/b:floor', 'models' => %w[c/d:floor e/f:free])
+    end
+
+    it 'sends service_tier flex on chat and responses calls' do
+      client = described_class.new(api_key: 'k', routing: 'flex')
+
+      expect(request_body { client.chat(model: 'a/b', messages: []) }).to include('service_tier' => 'flex', 'model' => 'a/b')
+      expect(request_body { client.responses(model: 'a/b', input: []) }).to include('service_tier' => 'flex')
+    end
+
+    it 'sorts embedding providers by price instead of changing the model slug' do
+      body = request_body { described_class.new(api_key: 'k', routing: 'floor').embeddings('q/embed', 'hi') }
+
+      expect(body).to include('model' => 'q/embed', 'provider' => { 'sort' => 'price' })
+    end
+
+    it 'leaves requests untouched without routing' do
+      body = request_body { described_class.new(api_key: 'k', routing: 'default').chat(model: 'a/b', messages: []) }
+
+      expect(body.keys).not_to include('service_tier', 'provider')
+      expect(body['model']).to eq('a/b')
+    end
+  end
 end

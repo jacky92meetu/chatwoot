@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_31_001900) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_31_002100) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -262,6 +262,20 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001900) do
     t.index ["query_id"], name: "index_ai_tools_ai_gap_faq_entries_on_query_id"
   end
 
+  create_table "ai_tools_ai_gap_query_aliases", force: :cascade do |t|
+    t.bigint "account_id", null: false
+    t.bigint "faq_entry_id", null: false
+    t.text "question", null: false
+    t.string "normalized_question", null: false
+    t.string "origin", default: "generated", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["account_id", "normalized_question"], name: "index_gap_query_aliases_on_account_question"
+    t.index ["account_id"], name: "index_ai_tools_ai_gap_query_aliases_on_account_id"
+    t.index ["faq_entry_id", "normalized_question"], name: "index_gap_query_aliases_on_entry_question", unique: true
+    t.index ["faq_entry_id"], name: "index_ai_tools_ai_gap_query_aliases_on_faq_entry_id"
+  end
+
   create_table "ai_tools_ai_intent_rules", force: :cascade do |t|
     t.bigint "account_id", null: false
     t.string "name", limit: 100, null: false
@@ -427,6 +441,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001900) do
     t.boolean "fix_auto_approved", default: false, null: false
     t.string "agent_reply_signature"
     t.bigint "cycle_id"
+    t.jsonb "question_embedding"
+    t.string "question_embedding_signature"
     t.index ["account_id", "created_at"], name: "index_ai_tools_ai_unanswered_on_account_created"
     t.index ["account_id", "fix_status"], name: "index_ai_tools_ai_unanswered_on_account_fix_status"
     t.index ["account_id", "origin"], name: "index_ai_tools_ai_unanswered_on_account_origin"
@@ -434,6 +450,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001900) do
     t.index ["account_id", "reason"], name: "index_ai_tools_ai_unanswered_on_account_reason"
     t.index ["account_id", "source_message_id"], name: "index_ai_tools_ai_unanswered_on_source_message", unique: true, where: "(source_message_id IS NOT NULL)"
     t.index ["account_id", "status", "created_at"], name: "index_ai_tools_ai_unanswered_on_account_status"
+    t.index ["account_id", "status", "question_embedding_signature", "created_at"], name: "index_ai_unanswered_on_embedding_signature"
     t.index ["cycle_id"], name: "index_ai_tools_ai_unanswered_queries_on_cycle_id"
   end
 
@@ -2260,6 +2277,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_001900) do
   add_foreign_key "ai_tools_ai_credit_lots", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_ai_credit_transactions", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_ai_gap_faq_entries", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_gap_query_aliases", "accounts", on_delete: :cascade
+  add_foreign_key "ai_tools_ai_gap_query_aliases", "ai_tools_ai_gap_faq_entries", column: "faq_entry_id", on_delete: :cascade
   add_foreign_key "ai_tools_ai_intent_rules", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_ai_invoices", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_ai_invoices", "ai_tools_ai_usage_periods", column: "cycle_id", on_delete: :nullify

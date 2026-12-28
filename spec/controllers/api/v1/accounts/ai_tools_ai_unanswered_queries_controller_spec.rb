@@ -25,6 +25,37 @@ RSpec.describe 'AI unanswered query APIs', type: :request do
     expect(response.parsed_body.dig('meta', 'open_count')).to eq(1)
   end
 
+  it 'lists the most repeated questions first when asked' do
+    twice = Array.new(2) do
+      AiToolsAiUnansweredQuery.create!(account: account, question: 'Repeat me', question_normalized: 'repeat me', reason: 'no_context')
+    end
+    newest = AiToolsAiUnansweredQuery.create!(account: account, question: 'Newest', question_normalized: 'newest', reason: 'no_context')
+
+    get "/api/v1/accounts/#{account.id}/ai_tools_ai_unanswered_queries", headers: admin.create_new_auth_token
+    expect(response.parsed_body['payload'].first['id']).to eq(newest.id)
+
+    get "/api/v1/accounts/#{account.id}/ai_tools_ai_unanswered_queries", params: { sort: 'repeated' },
+                                                                         headers: admin.create_new_auth_token
+    expect(response.parsed_body['payload'].first(2).pluck('id')).to match_array(twice.map(&:id))
+  end
+
+  it 'includes semantically similar open questions in the response' do
+    record.update!(question_embedding: [1.0, 0.0], question_embedding_signature: 'embedding-v1')
+    similar = AiToolsAiUnansweredQuery.create!(
+      account: account, question: 'How do I pay?', question_normalized: 'how do i pay?',
+      reason: 'no_context', question_embedding: [0.99, 0.01], question_embedding_signature: 'embedding-v1'
+    )
+
+    get "/api/v1/accounts/#{account.id}/ai_tools_ai_unanswered_queries",
+        params: { q: 'What is RON?' }, headers: admin.create_new_auth_token
+
+    result = response.parsed_body['payload'].first['similar_gaps']
+
+    expect(result.pluck('id')).to eq([similar.id])
+    expect(result.first).to include('question' => similar.question)
+    expect(result.first['similarity']).to be_within(0.001).of(1.0)
+  end
+
   it 'exposes the linked conversation display id and source message id' do
     conversation = create(:conversation, account: account)
     record.update!(conversation_id: conversation.display_id, source_message_id: 99)
