@@ -45,6 +45,24 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(response.body).to include('AI Packages', account.name, 'Renew now')
   end
 
+  it 'shows the LLM cost and usage of the current cycle only' do
+    sign_in(super_admin, scope: :super_admin)
+    [{ role: 'chat', kind: 'chat', input_tokens: 1_000, output_tokens: 200, cost_usd: 0.0123, created_at: Time.current },
+     { role: 'embedding', kind: 'embeddings', input_tokens: 500, output_tokens: 0, cost_usd: 0.0002, created_at: Time.current },
+     { role: 'chat', kind: 'chat', input_tokens: 9_000, output_tokens: 0, cost_usd: 5, created_at: 40.days.ago }].each do |usage|
+      AiToolsAiLlmUsage.create!(usage.merge(account_id: account.id))
+    end
+
+    get '/super_admin/ai_packages'
+
+    expect(response.body).to include('LLM cost (cycle)', '$0.0125', '2 calls · 1,700 tokens')
+
+    get '/super_admin/ai_packages.json'
+
+    row = response.parsed_body['accounts'].find { |a| a['account_id'] == account.id }
+    expect(row['llm_usage']).to eq('calls' => 2, 'input_tokens' => 1_500, 'output_tokens' => 200, 'cost_usd' => 0.0125)
+  end
+
   describe 'AI cost calculator' do
     let(:starter) { AiTools::PackageCatalog.packages.find { |p| p.slug == 'starter' } }
 

@@ -77,6 +77,17 @@ module AiTools
         ai_quota[:period_start].present? ? Time.zone.parse(ai_quota[:period_start]) : Time.current.beginning_of_month
       end
 
+      # Every LLM call of the current cycle (month-to-date in credit mode). Each call is logged here exactly once.
+      def llm_usage
+        @llm_usage ||= begin
+          calls, input, output, cost = AiToolsAiLlmUsage.where(account_id: account.id, created_at: usage_since..).pick(
+            Arel.sql('COUNT(*)'), Arel.sql('COALESCE(SUM(input_tokens), 0)'),
+            Arel.sql('COALESCE(SUM(output_tokens), 0)'), Arel.sql('COALESCE(SUM(cost_usd), 0)')
+          )
+          { calls: calls, input_tokens: input.to_i, output_tokens: output.to_i, cost_usd: cost.to_f.round(8) }
+        end
+      end
+
       def credit_renewal_balance
         return credit_manual_target.to_i if credit_manual_target
 
@@ -103,6 +114,7 @@ module AiTools
           mode: mode,
           ai_quota: ai_quota,
           rag_quota: rag_quota,
+          llm_usage: llm_usage,
           alerts: alert_codes,
           expires_at: expires_at,
           last_renewal: last_renewal&.as_json(only: %i[id mode reason ai_used_before rag_used_before credits_before

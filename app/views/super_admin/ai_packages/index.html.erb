@@ -71,7 +71,7 @@
           <th>Package</th>
           <th>Mode</th>
           <th>AI usage</th>
-          <th>RAG usage</th>
+          <th>LLM cost (cycle)</th>
           <th>Credits</th>
           <th>Cycle / expiry</th>
           <th>Alert</th>
@@ -118,18 +118,12 @@
               </div>
             </td>
             <td>
-              <%= rag[:tokens_used].to_i %> tokens
+              <% llm = row.llm_usage %>
+              <strong><%= format('$%.4f', llm[:cost_usd]) %></strong>
               <div class="text-xs text-slate-500">
-                <% if rag[:free] %>
-                  Not charged
-                <% else %>
-                  <%= rag[:credits_used].to_i %> <%= row.credit_mode? ? 'credits' : 'AI credits' %> ·
-                  <%= rag[:pending_tokens].to_i %> / <%= rag[:tokens_per_credit].to_i %> toward next
-                <% end %>
+                <%= number_with_delimiter(llm[:calls]) %> calls · <%= number_with_delimiter(llm[:input_tokens] + llm[:output_tokens]) %> tokens
               </div>
-              <% if rag[:paused] %>
-                <div class="text-xs text-amber-700">Paused: <%= rag[:pending_pages].to_i %> pages pending</div>
-              <% end %>
+              <div class="text-xs text-slate-500">Since <%= row.usage_since.strftime('%Y-%m-%d') %></div>
             </td>
             <td><%= row.credit_mode? ? quota[:remaining].to_i : '—' %></td>
             <td>
@@ -149,6 +143,9 @@
                 <% end %>
               <% else %>
                 <span class="text-xs text-slate-500">OK</span>
+              <% end %>
+              <% if rag[:paused] %>
+                <div class="text-xs text-amber-700">Paused: <%= rag[:pending_pages].to_i %> pages pending</div>
               <% end %>
             </td>
             <td>
