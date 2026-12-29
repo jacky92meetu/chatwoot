@@ -1128,6 +1128,7 @@
     "AI_REPLY_SETTINGS": {
       "TITLE": "AI reply settings",
       "DESCRIPTION": "Control where the AI replies, which keyword triggers it, and whether replies quote the customer message.",
+      "LEARN_MORE": "Learn more about AI reply settings",
       "SAVED": "AI reply settings saved.",
       "SAVE_ERROR": "Could not save AI reply settings.",
       "SAVE": "Save AI settings",
@@ -1175,6 +1176,7 @@
       "HUMAN_TAKEOVER": {
         "TITLE": "Pause the AI after a human reply",
         "DESCRIPTION": "When the owner or an agent replies in an unassigned direct chat (group chats and agent-assigned conversations are ignored), the AI stays quiet for the period below. Setting the conversation back to Pending, or sending the resume keyword from an incoming message, ends the pause immediately and assigns the conversation back to AI.",
+        "LEARN_MORE": "Learn more about human takeover",
         "MODE_DEFAULT": "Use account default",
         "MODE_ON": "On",
         "MODE_OFF": "Off",

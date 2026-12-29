@@ -26,6 +26,29 @@ const FEATURE_HELP_URLS = {
   shopify: 'https://chwt.app/hc/shopify',
 };
 
+const AI_FEATURE_DOC_PATHS = {
+  ai_knowledge_base: '/docs/ai/knowledge-sources/',
+  ai_knowledge_gaps: '/docs/ai/knowledge-gaps/',
+  ai_keyword_rules: '/docs/ai/faq-and-keyword-rules/',
+  ai_settings: '/docs/ai/ai-settings/',
+  ai_spoke_apis: '/docs/ai/spokes-and-apis/',
+  ai_playground: '/docs/ai/playground/',
+  ai_replies: '/docs/ai/ai-replies-and-suggestions/',
+  ai_human_takeover: '/docs/ai/human-takeover/',
+};
+
+const DEFAULT_DOCS_BASE_URL = 'http://localhost:8888';
+
+function docsBaseUrl() {
+  const config = typeof window !== 'undefined' ? window.globalConfig : null;
+  const baseUrl =
+    config?.BRAND_URL || config?.WIDGET_BRAND_URL || DEFAULT_DOCS_BASE_URL;
+  return String(baseUrl).replace(/\/+$/, '');
+}
+
 export function getHelpUrlForFeature(featureName) {
+  const docPath = AI_FEATURE_DOC_PATHS[featureName];
+  if (docPath) return `${docsBaseUrl()}${docPath}`;
+
   return FEATURE_HELP_URLS[featureName];
 }

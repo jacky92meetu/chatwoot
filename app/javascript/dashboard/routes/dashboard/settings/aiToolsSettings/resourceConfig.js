@@ -93,8 +93,10 @@ export const RESOURCE_CONFIGS = {
     api: aiToolsHubGlobalVarsAPI,
     paramKey: 'ai_tools_hub_global_var',
     key: 'globalVars',
+    helpFeature: 'ai_settings',
     title: 'AI_TOOLS_SETTINGS.GLOBAL_VARS.TITLE',
     description: 'AI_TOOLS_SETTINGS.GLOBAL_VARS.DESCRIPTION',
+    learnMore: 'AI_TOOLS_SETTINGS.GLOBAL_VARS.LEARN_MORE',
     singular: 'AI_TOOLS_SETTINGS.GLOBAL_VARS.SINGULAR',
     columns: [
       { key: 'name', label: 'AI_TOOLS_SETTINGS.FIELDS.NAME' },
@@ -148,8 +150,10 @@ export const RESOURCE_CONFIGS = {
     api: aiToolsSpokeConfigsAPI,
     paramKey: 'ai_tools_spoke_config',
     key: 'spokeConfigs',
+    helpFeature: 'ai_spoke_apis',
     title: 'AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TITLE',
     description: 'AI_TOOLS_SETTINGS.SPOKE_CONFIGS.DESCRIPTION',
+    learnMore: 'AI_TOOLS_SETTINGS.SPOKE_CONFIGS.LEARN_MORE',
     singular: 'AI_TOOLS_SETTINGS.SPOKE_CONFIGS.SINGULAR',
     columns: [
       { key: 'name', label: 'AI_TOOLS_SETTINGS.FIELDS.NAME' },
@@ -242,8 +246,10 @@ RESOURCE_CONFIGS.ragSources = {
   paramKey: 'ai_tools_rag_source',
   key: 'ragSources',
   panel: 'rag',
+  helpFeature: 'ai_knowledge_base',
   title: 'AI_TOOLS_SETTINGS.RAG.TITLE',
   description: 'AI_TOOLS_SETTINGS.RAG.DESCRIPTION',
+  learnMore: 'AI_TOOLS_SETTINGS.RAG.LEARN_MORE',
   singular: 'AI_TOOLS_SETTINGS.RAG.SINGULAR',
   columns: [
     { key: 'name', label: 'AI_TOOLS_SETTINGS.FIELDS.NAME' },

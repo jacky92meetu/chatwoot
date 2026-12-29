@@ -822,6 +822,7 @@ Rails.application.routes.draw do
       post 'billing/accounts/:account_id/renew', to: 'billing#renew', as: :renew_billing_account
       post 'billing/accounts/:account_id/topup', to: 'billing#topup', as: :topup_billing_account
       resource :app_config, only: [:show, :create]
+      resources :global_settings, only: [:index, :update, :destroy]
       resource :push_diagnostics, only: [:show, :create] do
         post :destroy_subscriptions, on: :collection
       end

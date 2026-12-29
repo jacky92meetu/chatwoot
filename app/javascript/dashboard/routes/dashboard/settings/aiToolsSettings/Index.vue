@@ -593,6 +593,8 @@ onMounted(() => {
         v-model:search-query="searchQuery"
         :title="t(resourceConfig.title)"
         :description="t(resourceConfig.description)"
+        :link-text="resourceConfig.learnMore ? t(resourceConfig.learnMore) : ''"
+        :feature-name="resourceConfig.helpFeature || ''"
         :search-placeholder="
           isSpokeConfigs || !showList ? '' : t('AI_TOOLS_SETTINGS.SEARCH')
         "

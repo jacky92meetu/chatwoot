@@ -1,0 +1,156 @@
+<% content_for(:title) do %>
+  Global Settings
+<% end %>
+
+<header class="main-content__header" role="banner">
+  <h1 class="main-content__page-title" id="page-title">Global Settings</h1>
+  <input type="search" placeholder="Search variables" aria-label="Search variables" data-settings-search
+         class="rounded border border-slate-300 px-3 py-1 text-sm" style="width:260px;">
+</header>
+
+<% mask = '••••••••' %>
+<% display = lambda do |key, value|
+     next content_tag(:span, 'Not set', class: 'text-slate-400') if value.blank?
+
+     RuntimeSettings.secret_value?(key, value) ? mask : content_tag(:span, value, style: 'overflow-wrap:anywhere;')
+   end %>
+
+<section class="main-content__body">
+  <p class="pb-3 text-sm text-slate-600">
+    A value saved here replaces the ENV variable immediately, without a restart. Reset it to use the ENV value again.
+    The default value applies when neither is set. Secrets are stored encrypted and are never shown.
+  </p>
+
+  <% @settings.group_by(&:group).each do |group, settings| %>
+    <div data-settings-group>
+      <h2 class="text-base font-semibold mt-4 mb-2"><%= group %></h2>
+      <table class="collection-data w-full">
+        <thead>
+          <tr>
+            <th style="width:28%;">Variable</th>
+            <th style="width:20%;">Current value</th>
+            <th style="width:17%;">ENV value</th>
+            <th style="width:17%;">Default value</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <% settings.each do |setting| %>
+            <% key = setting.key %>
+            <% overridden = @overrides.key?(key) %>
+            <% env_value = RuntimeSettings.default_for(key) %>
+            <% default_value = setting.default_value %>
+            <% source = if overridden then 'from Dashboard'
+                        elsif env_value.present? then 'from ENV'
+                        elsif default_value then 'default'
+                        end %>
+            <tr data-settings-row="<%= "#{key} #{setting.help}".downcase %>">
+              <td>
+                <strong class="break-all"><%= key %></strong>
+                <% if setting.help %><div class="text-xs text-slate-500"><%= setting.help %></div><% end %>
+              </td>
+              <td>
+                <%= display.call(key, ENV[key].presence || default_value) %>
+                <% if source %><div class="text-xs text-slate-500"><%= source %></div><% end %>
+              </td>
+              <td><%= display.call(key, env_value) %></td>
+              <td style="overflow-wrap:anywhere;"><%= default_value || content_tag(:span, 'None', class: 'text-slate-400') %></td>
+              <td>
+                <div class="flex gap-1 justify-end">
+                  <button type="button" class="button button--small" data-edit="dialog-<%= key %>" aria-label="Edit <%= key %>">Edit</button>
+                  <% if overridden %>
+                    <%= button_to 'Reset', super_admin_global_setting_path(key), method: :delete, class: 'button button--small',
+                                  form: { style: 'margin:0;' }, 'aria-label': "Reset #{key}",
+                                  data: { confirm: "Use the ENV value for #{key} again?" } %>
+                  <% end %>
+                </div>
+              </td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+
+  <div data-settings-group>
+    <h2 class="text-base font-semibold mt-6 mb-1">Read-only</h2>
+    <p class="text-sm text-slate-600 mb-2">Change these in the ENV file, then restart.</p>
+    <table class="collection-data w-full">
+      <thead>
+        <tr>
+          <th style="width:44%;">Variable</th>
+          <th>Current value</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @readonly_keys.each do |key| %>
+          <tr data-settings-row="<%= key.downcase %>">
+            <td>
+              <strong class="break-all"><%= key %></strong>
+              <% if @managed_keys.include?(key) %>
+                <div class="text-xs text-slate-500">
+                  Managed in <%= link_to 'Settings', super_admin_settings_path, class: 'underline' %>, which wins over ENV.
+                </div>
+              <% end %>
+            </td>
+            <td><%= display.call(key, ENV.fetch(key, nil)) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+
+  <% @settings.each do |setting| %>
+    <% key = setting.key %>
+    <% current = setting.secret ? nil : @overrides[key] %>
+    <dialog id="dialog-<%= key %>" class="rounded-lg p-0" style="width:min(480px,94vw);">
+      <div class="p-4">
+        <h2 class="text-base font-semibold mb-1 break-all"><%= key %></h2>
+        <% if setting.help %><p class="text-xs text-slate-500 mb-3"><%= setting.help %></p><% end %>
+        <%= form_with url: super_admin_global_setting_path(key), method: :patch, local: true do %>
+          <% field_class = 'w-full rounded border border-slate-300 px-2 py-1 text-sm' %>
+          <% if setting.type.in?(%i[boolean select]) %>
+            <% options = setting.type == :boolean ? %w[true false] : setting.options %>
+            <%= select_tag :value, options_for_select([['Use ENV value', '']] + options.map { |o| [o, o] }, current),
+                           id: nil, class: field_class, 'aria-label': key %>
+          <% elsif setting.secret %>
+            <%= password_field_tag :value, nil, id: nil, class: field_class, autocomplete: 'new-password',
+                                   placeholder: 'Leave empty to keep the current value', 'aria-label': key %>
+          <% else %>
+            <%= text_field_tag :value, current, id: nil, class: field_class, autocomplete: 'off',
+                               placeholder: 'Leave empty to use the ENV value', 'aria-label': key %>
+          <% end %>
+          <div class="flex justify-end gap-2 mt-4">
+            <button type="button" class="button button--small" data-dialog-close>Cancel</button>
+            <%= submit_tag 'Save', class: 'button button--small',
+                                   data: (key == 'SYSTEM_CURRENCY' ? { confirm: 'Stored prices and invoices will not be converted. Change the currency?' } : {}) %>
+          </div>
+        <% end %>
+      </div>
+    </dialog>
+  <% end %>
+</section>
+
+<script>
+  (function () {
+    document.querySelectorAll('[data-edit]').forEach(function (button) {
+      button.addEventListener('click', function () { document.getElementById(button.dataset.edit).showModal(); });
+    });
+    document.querySelectorAll('[data-dialog-close]').forEach(function (button) {
+      button.addEventListener('click', function () { button.closest('dialog').close(); });
+    });
+
+    var search = document.querySelector('[data-settings-search]');
+    search.addEventListener('input', function () {
+      var term = search.value.trim().toLowerCase();
+      document.querySelectorAll('[data-settings-group]').forEach(function (group) {
+        var visible = 0;
+        group.querySelectorAll('[data-settings-row]').forEach(function (row) {
+          row.hidden = row.dataset.settingsRow.indexOf(term) === -1;
+          if (!row.hidden) visible += 1;
+        });
+        group.hidden = visible === 0;
+      });
+    });
+  })();
+</script>

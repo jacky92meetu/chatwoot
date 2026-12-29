@@ -1,5 +1,5 @@
 class SuperAdmin::BillingMailer < ActionMailer::Base
-  default from: ENV.fetch('MAILER_SENDER_EMAIL', 'Chatwoot <accounts@chatwoot.com>')
+  default from: proc { ENV.fetch('MAILER_SENDER_EMAIL', 'Chatwoot <accounts@chatwoot.com>') }
   layout false
 
   def invoice(invoice, to:)

@@ -264,7 +264,9 @@ onActivated(() => {
         v-model:search-query="searchQuery"
         :title="t('AI_TOOLS_SETTINGS.INTENTS.TITLE')"
         :description="t('AI_TOOLS_SETTINGS.INTENTS.DESCRIPTION')"
+        :link-text="t('AI_TOOLS_SETTINGS.INTENTS.LEARN_MORE')"
         :search-placeholder="t('AI_TOOLS_SETTINGS.SEARCH')"
+        feature-name="ai_keyword_rules"
       >
         <template #after-description>
           <QuotaPanel :keys="['keyword_rules']" :show-ai-usage="false" />

@@ -9,6 +9,8 @@ import SettingsFieldSection from 'dashboard/components-next/Settings/SettingsFie
 import SettingsToggleSection from 'dashboard/components-next/Settings/SettingsToggleSection.vue';
 import TagMultiSelectComboBox from 'dashboard/components-next/combobox/TagMultiSelectComboBox.vue';
 import WhatsappChannelAPI from 'dashboard/api/channel/whatsappChannel';
+import { getHelpUrlForFeature } from 'dashboard/helper/featureHelper';
+import Icon from 'dashboard/components-next/icon/Icon.vue';
 
 const props = defineProps({
   inbox: { type: Object, required: true },
@@ -16,6 +18,8 @@ const props = defineProps({
 
 const { t } = useI18n();
 const store = useStore();
+const replyDocsUrl = getHelpUrlForFeature('ai_replies');
+const humanTakeoverDocsUrl = getHelpUrlForFeature('ai_human_takeover');
 const audience = ref({ contacts: [], groups: [] });
 const isLoadingGroups = ref(false);
 const isSaving = ref(false);
@@ -164,6 +168,8 @@ onMounted(() => {
     v-if="inbox.personal_whatsapp"
     :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.TITLE')"
     :help-text="t('INBOX_MGMT.AI_REPLY_SETTINGS.DESCRIPTION')"
+    :docs-url="replyDocsUrl"
+    :docs-label="t('INBOX_MGMT.AI_REPLY_SETTINGS.LEARN_MORE')"
   >
     <div class="flex flex-col gap-3">
       <SettingsToggleSection
@@ -262,6 +268,18 @@ onMounted(() => {
         <span class="text-xs text-n-slate-11">
           {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.DESCRIPTION') }}
         </span>
+        <a
+          :href="humanTakeoverDocsUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center w-fit gap-1 text-sm font-medium text-n-blue-11 hover:underline"
+        >
+          {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.LEARN_MORE') }}
+          <Icon
+            icon="i-lucide-chevron-right"
+            class="flex-shrink-0 text-n-blue-11 size-4"
+          />
+        </a>
         <select v-model="form.human_takeover_mode" class="!mb-0">
           <option value="default">
             {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MODE_DEFAULT') }}

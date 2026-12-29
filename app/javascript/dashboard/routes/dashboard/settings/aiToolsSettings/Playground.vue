@@ -5,6 +5,7 @@ import Button from 'dashboard/components-next/button/Button.vue';
 import Input from 'dashboard/components-next/input/Input.vue';
 import { aiToolsAiPlaygroundAPI } from 'dashboard/api/aiToolsSettings';
 import SettingsLayout from '../SettingsLayout.vue';
+import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 import { generateTestPhone } from './playgroundPhone';
 import { notifyAiUsageChanged } from './usageEvents';
 import AiUsagePanel from './AiUsagePanel.vue';
@@ -106,25 +107,23 @@ const clearChat = () => {
   <SettingsLayout>
     <template #header>
       <div class="flex flex-col gap-3 w-full">
-        <div class="flex items-start justify-between gap-4 w-full">
-          <div>
-            <h1 class="mb-1 text-lg font-semibold text-n-slate-12">
-              {{ t('AI_TOOLS_SETTINGS.PLAYGROUND.TITLE') }}
-            </h1>
-            <p class="mb-0 text-sm text-n-slate-11">
-              {{ t('AI_TOOLS_SETTINGS.PLAYGROUND.DESCRIPTION') }}
-            </p>
-          </div>
-          <Button
-            v-if="messages.length"
-            faded
-            slate
-            size="sm"
-            icon="i-lucide-trash-2"
-            :label="t('AI_TOOLS_SETTINGS.PLAYGROUND.CLEAR')"
-            @click="clearChat"
-          />
-        </div>
+        <BaseSettingsHeader
+          :title="t('AI_TOOLS_SETTINGS.PLAYGROUND.TITLE')"
+          :description="t('AI_TOOLS_SETTINGS.PLAYGROUND.DESCRIPTION')"
+          :link-text="t('AI_TOOLS_SETTINGS.PLAYGROUND.LEARN_MORE')"
+          feature-name="ai_playground"
+        >
+          <template v-if="messages.length" #actions>
+            <Button
+              faded
+              slate
+              size="sm"
+              icon="i-lucide-trash-2"
+              :label="t('AI_TOOLS_SETTINGS.PLAYGROUND.CLEAR')"
+              @click="clearChat"
+            />
+          </template>
+        </BaseSettingsHeader>
         <AiUsagePanel feature="playground" />
         <div class="flex items-end gap-2 w-full max-w-sm">
           <Input

@@ -1,10 +1,20 @@
 <script setup>
+import Icon from 'dashboard/components-next/icon/Icon.vue';
+
 defineProps({
   label: {
     type: String,
     required: true,
   },
   helpText: {
+    type: String,
+    default: '',
+  },
+  docsUrl: {
+    type: String,
+    default: '',
+  },
+  docsLabel: {
     type: String,
     default: '',
   },
@@ -23,14 +33,29 @@ defineProps({
         <slot />
       </div>
     </div>
-    <div v-if="helpText" class="grid grid-cols-1 lg:grid-cols-8">
+    <div
+      v-if="helpText || (docsUrl && docsLabel)"
+      class="grid grid-cols-1 lg:grid-cols-8"
+    >
       <div class="col-span-1 lg:col-span-2 invisible" />
-      <p
-        v-if="helpText"
-        class="mt-1.5 col-span-1 lg:col-span-6 text-label-small text-n-slate-11 ltr:ml-1 rtl:mr-1"
-      >
-        {{ helpText }}
-      </p>
+      <div class="col-span-1 lg:col-span-6 ltr:ml-1 rtl:mr-1">
+        <p v-if="helpText" class="mt-1.5 mb-0 text-label-small text-n-slate-11">
+          {{ helpText }}
+        </p>
+        <a
+          v-if="docsUrl && docsLabel"
+          :href="docsUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="inline-flex items-center w-fit gap-1 mt-1 text-sm font-medium text-n-blue-11 hover:underline"
+        >
+          {{ docsLabel }}
+          <Icon
+            icon="i-lucide-chevron-right"
+            class="flex-shrink-0 text-n-blue-11 size-4"
+          />
+        </a>
+      </div>
     </div>
     <slot name="extra" />
   </div>

@@ -899,7 +899,8 @@
       "CANCEL": "Cancel",
       "DELETE": "Delete",
       "DELETE_TITLE": "Delete this keyword rule?",
-      "DELETE_MESSAGE": "Customer messages will no longer match its keywords."
+      "DELETE_MESSAGE": "Customer messages will no longer match its keywords.",
+      "LEARN_MORE": "Learn more about keyword rules"
     },
     "OPENROUTER": {
       "TITLE": "OpenRouter API key (optional)",
@@ -919,7 +920,8 @@
     "GLOBAL_VARS": {
       "TITLE": "AI Settings",
       "DESCRIPTION": "Manage account AI settings and shared values available to API spokes. Values can be plain strings or JSON.",
-      "SINGULAR": "global variable"
+      "SINGULAR": "global variable",
+      "LEARN_MORE": "Learn more about AI settings"
     },
     "KNOWLEDGE_GAPS": {
       "KEYWORD_RAG_NOTE": "If a keyword rule matched, its description guided the knowledge search and the answer. If the answer is missing, make sure the rule description matches the topic of its keywords, or enable an API spoke for it.",
@@ -1126,7 +1128,8 @@
         "MESSAGE": "This removes the record only; it does not change the AI answer.",
         "YES": "Delete",
         "NO": "Cancel"
-      }
+      },
+      "LEARN_MORE": "Learn more about knowledge gaps"
     },
     "PLAYGROUND": {
       "TITLE": "AI Playground",
@@ -1159,7 +1162,8 @@
       "ERROR": "The playground request failed.",
       "EXAMPLE_HELLO": "Hi",
       "EXAMPLE_API": "/contact_lookup 123",
-      "EXAMPLE_KNOWLEDGE": "What is your refund policy?"
+      "EXAMPLE_KNOWLEDGE": "What is your refund policy?",
+      "LEARN_MORE": "Learn more about AI Playground"
     },
     "SPOKE_CONFIGS": {
       "TITLE": "AI Spoke/APIs",
@@ -1234,7 +1238,8 @@
         "VERIFY_SUMMARY": "Verification finished: {passed} passed, {failed} failed, {skipped} skipped.",
         "VERIFY_MORE": "{count} more are still pending. Run again to continue.",
         "VERIFY_BUSY": "Another verification is already running."
-      }
+      },
+      "LEARN_MORE": "Learn more about API spokes"
     },
     "IMPORTS": {
       "TITLE": "OpenAPI / Swagger imports",
@@ -1417,7 +1422,8 @@
         "STAGE_SWAPPING": "Updating index",
         "STAGE_DONE": "Done",
         "STAGE_FAILED": "Failed"
-      }
+      },
+      "LEARN_MORE": "Learn more about knowledge sources"
     },
     "GAP_FAQ_ENTRIES": {
       "TITLE": "Knowledge Gap Answers",

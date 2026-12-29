@@ -39,7 +39,7 @@
             <div class="flex gap-1">
               <% [['up', '↑', index.zero?], ['down', '↓', index == @packages.size - 1]].each do |direction, arrow, at_edge| %>
                 <%= button_to arrow, move_super_admin_ai_package_catalog_path(package), params: { direction: direction },
-                              class: 'button button--small', disabled: at_edge,
+                              class: 'button button--small', disabled: at_edge, form: { style: 'margin:0;' },
                               title: "Move #{direction}", 'aria-label': "Move #{package.name} #{direction}" %>
               <% end %>
             </div>
@@ -57,7 +57,7 @@
           </td>
           <td>
             <%= button_to 'Delete', super_admin_ai_package_catalog_path(package), method: :delete,
-                          class: 'button button--small',
+                          class: 'button button--small', form: { style: 'margin:0;' },
                           data: { confirm: "Delete #{package.name}? This cannot be undone." } %>
           </td>
         </tr>
@@ -149,7 +149,7 @@
                       </div>
                     <% end %>
                   </td>
-                  <td><%= button_to 'Remove', unassign_super_admin_ai_package_catalog_path(package, account_id: member[:account].id), method: :post, class: 'button button--small' %></td>
+                  <td><%= button_to 'Remove', unassign_super_admin_ai_package_catalog_path(package, account_id: member[:account].id), method: :post, class: 'button button--small', form: { style: 'margin:0;' } %></td>
                 </tr>
               <% end %>
             </tbody>

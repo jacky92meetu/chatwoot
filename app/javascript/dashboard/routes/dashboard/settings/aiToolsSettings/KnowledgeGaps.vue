@@ -920,6 +920,8 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
         v-model:search-query="searchQuery"
         :title="t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.TITLE')"
         :description="t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.DESCRIPTION')"
+        :link-text="t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.LEARN_MORE')"
+        feature-name="ai_knowledge_gaps"
         :search-placeholder="
           t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.SEARCH_PLACEHOLDER')
         "

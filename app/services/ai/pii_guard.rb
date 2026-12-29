@@ -8,10 +8,8 @@ module Ai
   class PiiGuard
     class Error < StandardError; end
 
-    URL = ENV.fetch('PII_GUARD_URL', 'http://pii-guard:8000/redact')
-
     def redact(text)
-      uri = URI.parse(URL)
+      uri = URI.parse(ENV.fetch('PII_GUARD_URL', 'http://pii-guard:8000/redact'))
       http = Net::HTTP.new(uri.host, uri.port)
       http.use_ssl = uri.scheme == 'https'
       http.open_timeout = 3
