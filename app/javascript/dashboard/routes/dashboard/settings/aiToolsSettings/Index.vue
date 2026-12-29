@@ -118,9 +118,21 @@ const globalSettingTabs = computed(() => [
 const activeGlobalKey = computed(
   () => globalSettingTabs.value[activeGlobalTab.value]?.key || 'assistant'
 );
-const showGlobalVarsList = computed(
-  () => !isGlobalVars.value || activeGlobalKey.value === 'variables'
-);
+const activeRagTab = ref(0);
+const ragTabs = computed(() => [
+  { key: 'sources', label: t('AI_TOOLS_SETTINGS.RAG.TABS.SOURCES') },
+  { key: 'indexing', label: t('AI_TOOLS_SETTINGS.RAG.TABS.INDEXING') },
+  { key: 'history', label: t('AI_TOOLS_SETTINGS.RAG.TABS.HISTORY') },
+]);
+const activeRagKey = computed(() => ragTabs.value[activeRagTab.value].key);
+const showRagTab = key => {
+  activeRagTab.value = ragTabs.value.findIndex(item => item.key === key);
+};
+const showList = computed(() => {
+  if (isGlobalVars.value) return activeGlobalKey.value === 'variables';
+  if (isRag.value) return activeRagKey.value === 'sources';
+  return true;
+});
 const onGlobalTabChange = tab => {
   const index = globalSettingTabs.value.findIndex(item => item.key === tab.key);
   if (index !== -1) activeGlobalTab.value = index;
@@ -407,7 +419,11 @@ const saveRecord = async values => {
     else useAlert(t(messageKey));
     closeForm();
     await fetchRecords({ silent: true });
-    if (isRag.value) uploadPanel.value?.refresh();
+    if (isRag.value) {
+      uploadPanel.value?.refresh();
+      // Upload progress lives on the Indexing tab.
+      if (data?.upload || data?.sources?.length) showRagTab('indexing');
+    }
   } catch (error) {
     useAlert(apiErrorMessage(error));
   } finally {
@@ -552,7 +568,7 @@ onMounted(() => {
     v-else
     :is-loading="isLoading"
     :loading-message="t('AI_TOOLS_SETTINGS.LOADING')"
-    :no-records-found="!isLoading && !records.length"
+    :no-records-found="showList && !isLoading && !records.length"
     :no-records-message="t('AI_TOOLS_SETTINGS.NO_RECORDS')"
   >
     <template #header>
@@ -578,17 +594,15 @@ onMounted(() => {
         :title="t(resourceConfig.title)"
         :description="t(resourceConfig.description)"
         :search-placeholder="
-          isSpokeConfigs || !showGlobalVarsList
-            ? ''
-            : t('AI_TOOLS_SETTINGS.SEARCH')
+          isSpokeConfigs || !showList ? '' : t('AI_TOOLS_SETTINGS.SEARCH')
         "
       >
-        <template v-if="showGlobalVarsList" #count>
+        <template v-if="showList" #count>
           <span class="text-body-main text-n-slate-11">
             {{ t('AI_TOOLS_SETTINGS.COUNT', { count: records.length }) }}
           </span>
         </template>
-        <template v-if="showGlobalVarsList" #actions>
+        <template v-if="showList" #actions>
           <Button
             v-if="isSpokeConfigs"
             size="sm"
@@ -621,6 +635,13 @@ onMounted(() => {
             :keys="['rag_sources', 'rag_pages']"
             :show-ai-usage="false"
             show-rag-usage
+          />
+          <TabBar
+            v-if="isRag"
+            class="shrink-0"
+            :tabs="ragTabs"
+            :initial-active-tab="activeRagTab"
+            @tab-changed="tab => showRagTab(tab.key)"
           />
           <template v-if="isGlobalVars">
             <TabBar
@@ -776,13 +797,9 @@ onMounted(() => {
         @changed="fetchRecords({ silent: true })"
       />
 
-      <RagUploadPanel
-        v-if="isRag"
-        ref="uploadPanel"
-        @completed="fetchRecords({ silent: true })"
-      />
       <RagIndexPanel
         v-if="resourceConfig.panel === 'rag'"
+        :view="activeRagKey"
         :has-sources="
           records.some(
             record => record.enabled && record.source_type !== 'file'
@@ -793,10 +810,16 @@ onMounted(() => {
         "
         @finished="fetchRecords"
       />
+      <RagUploadPanel
+        v-if="isRag"
+        ref="uploadPanel"
+        :view="activeRagKey"
+        @completed="fetchRecords({ silent: true })"
+      />
     </template>
 
     <template #body>
-      <template v-if="showGlobalVarsList">
+      <template v-if="showList">
         <BulkActionBar
           :count="selectedCount"
           :actions="bulkActions"

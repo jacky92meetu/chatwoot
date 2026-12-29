@@ -250,6 +250,15 @@ const hasVerifyResponse = computed(
   () => !!(testResult.value?.ok && testResult.value?.preview)
 );
 const canGenerate = computed(() => !dailyReached.value && !isDescribing.value);
+const generateLabel = computed(() => {
+  if (isDescribing.value)
+    return t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.GENERATING');
+  const count =
+    Number(describeStatus.value?.usage?.charges?.spoke_describe) || 0;
+  return count > 0
+    ? t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.GENERATE_CHARGED', { count })
+    : t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.GENERATE');
+});
 
 const generateWithAI = async () => {
   describeError.value = '';
@@ -422,11 +431,7 @@ const submit = () => {
                 sm
                 faded
                 icon="i-lucide-sparkles"
-                :label="
-                  isDescribing
-                    ? t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.GENERATING')
-                    : t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.GENERATE')
-                "
+                :label="generateLabel"
                 :is-loading="isDescribing"
                 :disabled="!canGenerate"
                 @click="generateWithAI"

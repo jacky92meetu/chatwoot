@@ -6,6 +6,9 @@
   <h1 class="main-content__page-title" id="page-title">AI Packages</h1>
   <div class="flex items-center gap-2">
     <button type="button" class="button" data-new-package>New package</button>
+    <%= button_to 'Publish to website', publish_super_admin_ai_package_catalog_index_path, method: :post, class: 'button',
+                  disabled: ENV['NETLIFY_BUILD_HOOK_URL'].blank?,
+                  title: ENV['NETLIFY_BUILD_HOOK_URL'].blank? ? 'Set NETLIFY_BUILD_HOOK_URL first' : 'Rebuild the public website with current packages and prices' %>
     <%= link_to 'Back to AI Management', super_admin_ai_packages_path, class: 'button' %>
   </div>
 </header>

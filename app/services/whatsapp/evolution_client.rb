@@ -96,6 +96,13 @@ class Whatsapp::EvolutionClient
     request(Net::HTTP::Get, path)
   end
 
+  def find_messages(instance_name, from:, to:, limit: 200)
+    path = "/chat/findMessages/#{ERB::Util.url_encode(instance_name)}"
+    body = { where: { messageTimestamp: { gte: from.utc.iso8601, lte: to.utc.iso8601 } }, offset: limit }
+    response = request(Net::HTTP::Post, path, body)
+    response.is_a?(Hash) ? Array(response.dig('messages', 'records')) : []
+  end
+
   def send_presence(instance_name, number, presence:, delay: 0)
     path = "/chat/sendPresence/#{ERB::Util.url_encode(instance_name)}"
     request(Net::HTTP::Post, path, { number: number, presence: presence, delay: delay })

@@ -353,7 +353,7 @@ module Ai
                                                                                                             writer: lambda { |id, v|
                                                                                                               write_role(id, role, 'provider' => v)
                                                                                                             }),
-            field("model.#{role}.routing", 'Models', "#{role.capitalize} routing", :select, 'default', options: ROUTING,
+            field("model.#{role}.routing", 'Models', "#{role.capitalize} routing", :select, 'flex', options: ROUTING,
                                                                                                        reader: lambda { |id|
                                                                                                          role_entry(id, role)[:routing]
                                                                                                        },

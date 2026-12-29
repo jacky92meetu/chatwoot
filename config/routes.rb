@@ -724,6 +724,8 @@ Rails.application.routes.draw do
         end
 
         resources :csat_survey, only: [:show, :update]
+        resources :ai_packages, only: [:index]
+        resources :signups, only: [:create]
       end
     end
   end
@@ -851,6 +853,7 @@ Rails.application.routes.draw do
         post :unassign, on: :member
         post :sync, on: :member
         post :apply, on: :collection
+        post :publish, on: :collection
       end
       resources :ai_packages, only: [:index] do
         get :usage_report, on: :collection

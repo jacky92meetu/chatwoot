@@ -3,8 +3,13 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { aiToolsRagUploadsAPI } from 'dashboard/api/aiToolsSettings';
 
-const { t } = useI18n();
+const props = defineProps({
+  // Active tab of the knowledge base page.
+  view: { type: String, default: 'history' },
+});
 const emit = defineEmits(['completed']);
+
+const { t } = useI18n();
 const uploads = ref([]);
 const isLoading = ref(false);
 const seenCompleted = new Set();
@@ -14,6 +19,14 @@ const activeUploads = computed(() =>
   uploads.value.filter(upload => upload.active)
 );
 const recentUploads = computed(() => uploads.value.slice(0, 8));
+const visibleUploads = computed(() =>
+  props.view === 'indexing' ? activeUploads.value : recentUploads.value
+);
+const isVisible = computed(
+  () =>
+    props.view === 'history' ||
+    (props.view === 'indexing' && activeUploads.value.length > 0)
+);
 
 const stageLabel = stage =>
   ({
@@ -61,21 +74,25 @@ defineExpose({ refresh });
 </script>
 
 <template>
-  <div class="p-4 mb-4 border rounded-xl border-n-weak">
+  <div v-show="isVisible" class="p-4 mb-4 border rounded-xl border-n-weak">
     <div class="flex items-center justify-between gap-3 mb-3">
       <h3 class="mb-0 text-sm font-medium text-n-slate-12">
-        {{ t('AI_TOOLS_SETTINGS.RAG_UPLOAD.TITLE') }}
+        {{
+          view === 'indexing'
+            ? t('AI_TOOLS_SETTINGS.RAG_UPLOAD.ACTIVE_TITLE')
+            : t('AI_TOOLS_SETTINGS.RAG_UPLOAD.TITLE')
+        }}
       </h3>
       <span v-if="isLoading" class="text-xs text-n-slate-11">
         {{ t('AI_TOOLS_SETTINGS.RAG_UPLOAD.LOADING') }}
       </span>
     </div>
-    <div v-if="!recentUploads.length" class="text-sm text-n-slate-11">
+    <div v-if="!visibleUploads.length" class="text-sm text-n-slate-11">
       {{ t('AI_TOOLS_SETTINGS.RAG_UPLOAD.NO_UPLOADS') }}
     </div>
     <div v-else class="flex flex-col gap-2">
       <div
-        v-for="upload in recentUploads"
+        v-for="upload in visibleUploads"
         :key="upload.id"
         class="flex flex-col gap-1 p-2 text-sm rounded-lg bg-n-alpha-1"
       >

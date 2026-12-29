@@ -11,10 +11,11 @@ class Ai::ChatwootClient
     @agent_token = agent_token
   end
 
-  def send_message(account_id, conversation_id, content, private: false, in_reply_to: nil)
+  def send_message(account_id, conversation_id, content, private: false, in_reply_to: nil, source_message_id: nil) # rubocop:disable Metrics/ParameterLists
     body = { content: content, message_type: 'outgoing', private: private }
     attributes = { ai_generated: true }
     attributes[:in_reply_to] = in_reply_to if in_reply_to.present?
+    attributes[:ai_source_message_id] = source_message_id if source_message_id.present?
     body[:content_attributes] = attributes
 
     post("/api/v1/accounts/#{account_id}/conversations/#{conversation_id}/messages", @bot_token, body)

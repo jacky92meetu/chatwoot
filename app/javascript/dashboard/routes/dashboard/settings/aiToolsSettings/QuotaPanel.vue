@@ -26,6 +26,7 @@ const showSpokeCharge = computed(
     Number(aiUsage.value?.charges?.spoke_describe) > 0
 );
 const ragUsage = ref(null);
+const reindexDaily = ref(null);
 const isLoading = ref(false);
 const describe = ref(null);
 
@@ -85,6 +86,7 @@ const load = async ({ silent = false } = {}) => {
     try {
       const { data } = await aiToolsRagRunsAPI.get();
       ragUsage.value = data.reindex_quota || {};
+      reindexDaily.value = data.daily_limit || null;
     } catch {
       if (!silent) ragUsage.value = null;
     }
@@ -160,6 +162,22 @@ onMounted(() => {
         </div>
         <p class="mt-1 mb-0 text-xs text-n-slate-11">
           {{ t('AI_TOOLS_SETTINGS.LIMITS.SPOKE_AI_GENERATE_HINT') }}
+        </p>
+      </div>
+      <div v-if="reindexDaily?.limit > 0">
+        <div class="flex items-center justify-between text-xs text-n-slate-11">
+          <span>{{ t('AI_TOOLS_SETTINGS.LIMITS.REINDEX_RUNS') }}</span>
+          <span>{{ `${reindexDaily.used} / ${reindexDaily.limit}` }}</span>
+        </div>
+        <div class="w-full h-2 mt-1 rounded bg-n-alpha-2">
+          <div
+            class="h-2 rounded"
+            :class="reindexDaily.reached ? 'bg-n-ruby-9' : 'bg-n-brand'"
+            :style="{ width: `${percent(reindexDaily)}%` }"
+          />
+        </div>
+        <p class="mt-1 mb-0 text-xs text-n-slate-11">
+          {{ t('AI_TOOLS_SETTINGS.LIMITS.REINDEX_RUNS_HINT') }}
         </p>
       </div>
     </div>

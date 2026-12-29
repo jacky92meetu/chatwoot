@@ -29,7 +29,7 @@ class AiToolsAiPackage < ApplicationRecord
   }.freeze
 
   ACCURACY_PLUS_MODELS = {
-    'model.intent.model' => 'deepseek/deepseek-v4.1-flash-1017:flex',
+    'model.intent.model' => 'deepseek/deepseek-v4.1-flash-1017',
     'model.rerank.model' => Ai::SpokeRouting::DEFAULT_RERANK_MODEL,
     'model.chat.model' => 'anthropic/claude-haiku-5.5',
     'model.contextual.model' => Ai::ModelProviders::DEFAULT_CONTEXTUAL_MODEL,
@@ -52,19 +52,26 @@ class AiToolsAiPackage < ApplicationRecord
       next if exists?(slug: slug)
 
       settings = Ai::PackageSettings.defaults.merge(limits)
-      if slug == 'accuracy_plus'
-        settings.merge!(
-          ACCURACY_PLUS_MODELS,
-          'rag_rerank_enabled' => true,
-          'rag_query_expansion_enabled' => true,
-          'rag_contextual_retrieval_enabled' => true,
-          'rag_fusion_mode' => 'rrf',
-          'rag_chunk_strategy' => 'structured',
-          'rag_answer_strictness' => 'cited'
-        )
-      end
+      settings.merge!(accuracy_plus_settings) if slug == 'accuracy_plus'
       create!(slug: slug, name: slug == 'accuracy_plus' ? 'Accuracy Plus' : slug.capitalize, position: index, settings: settings)
     end
+  end
+
+  def self.accuracy_plus_settings
+    model_routings = Ai::ModelProviders::ROLES.to_h do |role|
+      model = ACCURACY_PLUS_MODELS["model.#{role}.model"].to_s
+      routing = role == 'embedding' || model.match?(%r{\A(?:qwen|deepseek)/}) ? 'floor' : 'flex'
+      ["model.#{role}.routing", routing]
+    end
+    ACCURACY_PLUS_MODELS.merge(
+      model_routings,
+      'rag_rerank_enabled' => true,
+      'rag_query_expansion_enabled' => true,
+      'rag_contextual_retrieval_enabled' => true,
+      'rag_fusion_mode' => 'rrf',
+      'rag_chunk_strategy' => 'structured',
+      'rag_answer_strictness' => 'cited'
+    )
   end
 
   # Package values with any missing field filled from the registry defaults.

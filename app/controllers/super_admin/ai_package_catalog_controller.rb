@@ -9,6 +9,20 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
     @members = @packages.to_h { |package| [package.id, member_rows(package)] }
   end
 
+  def publish
+    hook = ENV.fetch('NETLIFY_BUILD_HOOK_URL', '').strip
+    return redirect_to(super_admin_ai_package_catalog_index_path, alert: 'Set NETLIFY_BUILD_HOOK_URL to publish.') if hook.blank?
+
+    response = Net::HTTP.post(URI(hook), '{}', 'Content-Type' => 'application/json')
+    if response.is_a?(Net::HTTPSuccess)
+      redirect_to super_admin_ai_package_catalog_index_path, notice: 'Website rebuild triggered. Packages and pricing will update shortly.'
+    else
+      redirect_to super_admin_ai_package_catalog_index_path, alert: "Publish failed (HTTP #{response.code})."
+    end
+  rescue StandardError => e
+    redirect_to super_admin_ai_package_catalog_index_path, alert: "Publish failed: #{e.message}"
+  end
+
   def create
     source = AiToolsAiPackage.find_by(id: params[:copy_from_package_id].to_i) if params[:copy_from_package_id].to_i.positive?
     settings = source ? source.values : Ai::PackageSettings.defaults

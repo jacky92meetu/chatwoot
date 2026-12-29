@@ -24,6 +24,12 @@ RSpec.describe Ai::PackageSettings do
     expect(described_class.groups.keys).not_to include('RAG image understanding', 'RAG re-index')
   end
 
+  it 'defaults new package routing fields to flex' do
+    routing_defaults = described_class.defaults.slice(*Ai::ModelProviders::ROLES.map { |role| "model.#{role}.routing" })
+
+    expect(routing_defaults.values.uniq).to eq(['flex'])
+  end
+
   it 'writes Accuracy Plus controls through the RAG and contextual-model settings' do
     described_class.write(account.id, 'rag_contextual_retrieval_enabled', true)
     described_class.write(account.id, 'rag_fusion_mode', 'rrf')

@@ -44,22 +44,18 @@ module Ai
       @session_id = session_id
       @trace = { customer_phone_present: @customer_phone.present? }
       @unanswered = nil
+      @timer = Ai::StepTimer.new
+      @embeddings = {}
     end
 
     def call
-      @cfg = HubConfig.load(@account_id)
-      @chatwoot = ChatwootClient.new(base_url: @cfg[:tenant][:chatwoot_base_url],
-                                     bot_token: @cfg[:tenant][:bot_api_token],
-                                     agent_token: @cfg[:tenant][:agent_api_token])
-      @history = load_history
-      @spoke_memory = build_spoke_memory
-
-      if !@dry_run && !AiTools::AiQuota.available?(@account_id)
+      quota_available = timed(:setup) { prepare_call }
+      unless quota_available
         @question = @question_raw
         return finish_quota_exceeded({ reply: '', handoff: false, source: 'quota-exceeded' }, { ok: false })
       end
 
-      @question = scrub_pii(@question_raw)
+      @question = timed(:pii) { scrub_pii(@question_raw) }
       classify_intent
       @route = resolve_route
 
@@ -71,13 +67,15 @@ module Ai
 
       result = apply_agent_gate(result)
       add_ai_only_notice(result)
-      finish(result)
+      timed(:send_reply) { finish(result) }
     rescue Ai::OpenRouter::RateLimitError, Ai::OpenRouter::TransientError => e
       Rails.logger.warn("[Ai::HubRouter] transient LLM failure account=#{@account_id} conv=#{@conversation_id}: #{e.message}")
       raise
     rescue StandardError
       record_llm_error
       raise
+    ensure
+      log_timings
     end
 
     def evaluate_rag(question)
@@ -94,6 +92,33 @@ module Ai
     end
 
     private
+
+    def prepare_call
+      @cfg = HubConfig.load(@account_id)
+      @chatwoot = ChatwootClient.new(base_url: @cfg[:tenant][:chatwoot_base_url],
+                                     bot_token: @cfg[:tenant][:bot_api_token],
+                                     agent_token: @cfg[:tenant][:agent_api_token])
+      @history = load_history
+      @spoke_memory = build_spoke_memory
+      @dry_run || AiTools::AiQuota.available?(@account_id)
+    end
+
+    def timed(step, &)
+      @timer.measure(step, &)
+    end
+
+    def log_timings
+      timings = @timer.summary
+      @trace[:timings_ms] = timings
+      Rails.logger.info("[Ai::Timing] account=#{@account_id} conv=#{@conversation_id} message=#{@source_message_id || '-'} " \
+                        "#{timings.map { |step, ms| "#{step}_ms=#{ms}" }.join(' ')}")
+    end
+
+    # One embedding per model + options + text per reply: API tool ranking, the answer cache
+    # and knowledge search often embed the same question.
+    def embed(model, input, **options)
+      @embeddings[[model, input, options]] ||= timed(:embedding) { llm('embedding').embeddings(model, input, **options) }
+    end
 
     def settings
       @cfg[:settings]
@@ -260,7 +285,7 @@ module Ai
       names = intents.map { |i| i['name'] }
       intent = @keyword_intent
       if intent.nil? && @use_llm
-        @intent_llm_content = String(ask_intent_llm)
+        @intent_llm_content = String(timed(:intent_llm) { ask_intent_llm })
         raw = @intent_llm_content
         match = raw[/"intent"\s*:\s*"([a-z_]+)"/i, 1] || raw[Regexp.new("\\b(#{names.join('|')})\\b")]
         if match && names.include?(match)
@@ -311,7 +336,8 @@ module Ai
       return @spoke_candidates if defined?(@spoke_candidates)
 
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
-      @spoke_candidates = Ai::SpokeRanker.new(cfg: @cfg, account_id: @account_id).rank(@question, @cfg[:spoke_configs])
+      ranker = Ai::SpokeRanker.new(cfg: @cfg, account_id: @account_id, embedder: method(:embed))
+      @spoke_candidates = timed(:tool_ranking) { ranker.rank(@question, @cfg[:spoke_configs]) }
       @trace[:spoke_routing] = spoke_routing_mode(@spoke_candidates)
       log_spoke_ranking(started)
       @spoke_candidates
@@ -466,7 +492,7 @@ module Ai
 
     # Returns a normalized result when a dynamic API spoke is engaged, or nil to fall through to RAG.
     def spoke_or_rag
-      spoke_result = run_dynamic_spoke
+      spoke_result = timed(:api_tool) { run_dynamic_spoke }
       return spoke_result if spoke_result
 
       # Legacy sub-workflow spokes (route == 'spoke') are no longer supported; fall through to RAG.
@@ -1209,7 +1235,7 @@ module Ai
 
         vector = embedding_vector(embedding)
         @cache_key = cache_key(cache_question, embedding)
-        answer = check_cache(@cache_key[:hash], vector)
+        answer = timed(:cache_lookup) { check_cache(@cache_key[:hash], vector) }
         return cached_result(answer) if answer.present?
       end
 
@@ -1267,7 +1293,9 @@ module Ai
         result = normalize_rag_reply(raw, attempt)
         if !result[:retry] && raw.to_s.include?('NO_ANSWER')
           if !expanded && !widen && rag_retrieval_settings['queryExpansionEnabled']
-            expanded_query = Ai::RagQueryExpander.new(cfg: @cfg, account_id: @account_id).call(question: rag_search_query)
+            expanded_query = timed(:query_expansion) do
+              Ai::RagQueryExpander.new(cfg: @cfg, account_id: @account_id).call(question: rag_search_query)
+            end
             if expanded_query.present?
               vector = embedding_vector(embed_question(expanded_query)) if vector_search_compatible?
               search_query = expanded_query
@@ -1311,7 +1339,7 @@ module Ai
     end
 
     def ask_rag_llm(vector, widen: false, search_query: nil)
-      rows = retrieve_context(vector, widen: widen, search_query: search_query)
+      rows = timed(:knowledge_search) { retrieve_context(vector, widen: widen, search_query: search_query) }
       @last_rag_rows = rows
       @trace[:rag_context_count] = rows.length
       row_context = rows.map do |row|
@@ -1322,7 +1350,7 @@ module Ai
         end
       end
       context = ([@extra_context] + row_context).reject(&:blank?).join("\n\n---\n\n")
-      text = llm('chat').chat(build_rag_prompt(context)).dig('choices', 0, 'message', 'content').to_s
+      text = timed(:answer_llm) { llm('chat').chat(build_rag_prompt(context)) }.dig('choices', 0, 'message', 'content').to_s
       Rails.logger.warn("[Ai::HubRouter] empty RAG answer conv=#{@conversation_id} rows=#{rows.length}") if text.strip.empty?
       text
     end
@@ -1524,11 +1552,8 @@ module Ai
       return nil if input.empty?
 
       dimensions = Ai::RagEmbeddingIndex.request_dimensions(@cfg[:ai_tools_rag])
-      if dimensions
-        llm('embedding').embeddings(@cfg[:ai_tools_rag]['embeddingModel'], input, dimensions: dimensions)
-      else
-        llm('embedding').embeddings(@cfg[:ai_tools_rag]['embeddingModel'], input)
-      end
+      options = dimensions ? { dimensions: dimensions } : {}
+      embed(@cfg[:ai_tools_rag]['embeddingModel'], input, **options)
     end
 
     def embedding_vector(embedding)
@@ -1748,7 +1773,8 @@ module Ai
       cache_rag_result(result)
 
       reply = HubConfig.reply_with_show_name(result[:reply], @cfg)
-      @chatwoot.send_message(@account_id, @conversation_id, reply, private: false, in_reply_to: quote_reply? ? @source_message_id : nil)
+      @chatwoot.send_message(@account_id, @conversation_id, reply, private: false, in_reply_to: quote_reply? ? @source_message_id : nil,
+                                                                   source_message_id: @source_message_id)
       log_unanswered(result[:handoff] ? 'handoff' : 'fallback_reply', result)
 
       if result[:set_pending_flag] || result[:clear_pending_flag]

@@ -39,11 +39,15 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
       'rag_answer_strictness' => 'cited'
     )
     expect(accuracy_plus.values).to include(
-      'model.intent.model' => 'deepseek/deepseek-v4.1-flash-1017:flex',
+      'model.intent.model' => 'deepseek/deepseek-v4.1-flash-1017',
       'model.rerank.model' => 'cohere/rerank-5-fast',
       'model.gap.model' => 'anthropic/claude-haiku-5.5',
       'model.suggest.model' => 'anthropic/claude-haiku-5.5'
     )
+    expect(accuracy_plus.values.slice(*Ai::ModelProviders::ROLES.map { |role| "model.#{role}.routing" }))
+      .to include('model.intent.routing' => 'floor', 'model.embedding.routing' => 'floor',
+                  'model.vision.routing' => 'floor', 'model.deep.routing' => 'flex',
+                  'model.contextual.routing' => 'flex', 'model.media.routing' => 'flex')
     expect(AiToolsAiPackage.find_by!(slug: 'starter').values['model.chat.model']).to eq('')
     expect(AiToolsAiPackage.find_by!(slug: 'pro').values['model.chat.model']).to eq('')
   end

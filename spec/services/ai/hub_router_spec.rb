@@ -134,7 +134,8 @@ RSpec.describe Ai::HubRouter do
     it 'sends the reply prefixed with the configured showName' do
       router.send(:finish, result)
 
-      expect(chatwoot).to have_received(:send_message).with(1, 1, "Melorita\nHello there", private: false, in_reply_to: nil)
+      expect(chatwoot).to have_received(:send_message).with(1, 1, "Melorita\nHello there", private: false, in_reply_to: nil,
+                                                                                         source_message_id: nil)
     end
 
     it 'stores the unprefixed reply in the chat history' do
@@ -191,7 +192,8 @@ RSpec.describe Ai::HubRouter do
 
       router.send(:finish, result)
 
-      expect(chatwoot).to have_received(:send_message).with(1, 1, "Melorita\nHello there", private: false, in_reply_to: 99)
+      expect(chatwoot).to have_received(:send_message).with(1, 1, "Melorita\nHello there", private: false, in_reply_to: 99,
+                                                                                         source_message_id: 99)
     end
 
     it 'records an unanswered fallback reply' do
@@ -273,6 +275,31 @@ RSpec.describe Ai::HubRouter do
 
       expect(instance).not_to receive(:embed_question)
       expect(instance.evaluate_rag('question')).to include(answer: '', rows: [])
+    end
+  end
+
+  describe 'embedding reuse' do
+    let(:client) { instance_double(Ai::OpenRouter) }
+
+    before do
+      router.instance_variable_set(:@cfg, { ai_tools_rag: { 'embeddingModel' => 'emb-model' }, model_providers: {} })
+      allow(router).to receive(:llm).with('embedding').and_return(client)
+      allow(client).to receive(:embeddings).and_return('data' => [])
+    end
+
+    it 'calls the model once for the same text and model' do
+      2.times { router.send(:embed_question, 'how about corn') }
+
+      expect(client).to have_received(:embeddings).once
+    end
+
+    it 'embeds again when the model, dimensions or text differ' do
+      router.send(:embed, 'emb-model', 'how about corn')
+      router.send(:embed, 'other-model', 'how about corn')
+      router.send(:embed, 'emb-model', 'how about corn', dimensions: 1024)
+      router.send(:embed, 'emb-model', 'long bean')
+
+      expect(client).to have_received(:embeddings).exactly(4).times
     end
   end
 

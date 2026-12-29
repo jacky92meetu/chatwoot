@@ -42,7 +42,7 @@ class GlobalConfig
       cached_value = $alfred.with { |conn| conn.get(cache_key) }
 
       if cached_value.blank?
-        value_from_db = db_fallback(config_key)
+        value_from_db = BrandingEnv.value_for(config_key) || db_fallback(config_key)
         cached_value = { value: value_from_db }.to_json
         $alfred.with { |conn| conn.set(cache_key, cached_value, { ex: DEFAULT_EXPIRY }) }
       end

@@ -8,5 +8,6 @@ class WebhookJob < ApplicationJob
     end
 
     Webhooks::Trigger.execute(url, payload, webhook_type, secret: secret, delivery_id: delivery_id)
+    Ai::DeliveryTimingJob.track(payload) if webhook_type == :api_inbox_webhook
   end
 end

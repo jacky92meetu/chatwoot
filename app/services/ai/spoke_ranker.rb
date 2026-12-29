@@ -3,7 +3,9 @@
 class Ai::SpokeRanker
   Result = Struct.new(:names, :direct, :source, :scores, keyword_init: true)
 
-  def initialize(cfg:, account_id:, settings: nil)
+  # embedder: optional callable(model, input, **options) so the caller can reuse the question's vector.
+  def initialize(cfg:, account_id:, settings: nil, embedder: nil)
+    @embedder = embedder
     @cfg = cfg
     @account_id = account_id
     @settings = settings || Ai::SpokeRouting.for(account_id)
@@ -45,7 +47,8 @@ class Ai::SpokeRanker
   def query_vector(model, question)
     dimensions = embedding_dimensions
     options = dimensions ? { dimensions: dimensions } : {}
-    response = Ai::LlmClients.for(@cfg, 'embedding', account_id: @account_id).embeddings(model, question.to_s, **options)
+    embedder = @embedder || Ai::LlmClients.for(@cfg, 'embedding', account_id: @account_id).method(:embeddings)
+    response = embedder.call(model, question.to_s, **options)
     Ai::EmbeddingNormalizer.normalize(response.dig('data', 0, 'embedding'))
   end
 

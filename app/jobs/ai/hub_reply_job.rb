@@ -22,12 +22,14 @@ class Ai::HubReplyJob < ApplicationJob
               customer_phone = nil)
     return if skip_if_account_suspended(account_id)
 
-    with_conversation_lock(account_id, conversation_id) do
-      Ai::TypingIndicator.with_typing(account_id: account_id, conversation_id: conversation_id) do
-        Ai::HubRouter.new(account_id: account_id, conversation_id: conversation_id,
-                          inbox_id: inbox_id, question: question,
-                          custom_attributes: custom_attributes, source_message_id: source_message_id,
-                          customer_phone: customer_phone).call
+    log_job_time(account_id, conversation_id, source_message_id) do
+      with_conversation_lock(account_id, conversation_id) do
+        Ai::TypingIndicator.with_typing(account_id: account_id, conversation_id: conversation_id) do
+          Ai::HubRouter.new(account_id: account_id, conversation_id: conversation_id,
+                            inbox_id: inbox_id, question: question,
+                            custom_attributes: custom_attributes, source_message_id: source_message_id,
+                            customer_phone: customer_phone).call
+        end
       end
     end
   rescue ConversationBusyError
@@ -49,6 +51,16 @@ class Ai::HubReplyJob < ApplicationJob
   end
 
   private
+
+  # Queue wait plus the whole job, including the typing indicator that HubRouter's step timings don't cover.
+  def log_job_time(account_id, conversation_id, source_message_id)
+    queued_ms = enqueued_at && ((Time.current - enqueued_at) * 1000).round
+    started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+    yield
+    job_ms = ((Process.clock_gettime(Process::CLOCK_MONOTONIC) - started) * 1000).round
+    Rails.logger.info("[Ai::Timing] account=#{account_id} conv=#{conversation_id} message=#{source_message_id || '-'} " \
+                      "queued_ms=#{queued_ms || '-'} job_ms=#{job_ms}")
+  end
 
   # Serializes replies for one conversation so rapid inbound messages do not race
   # each other or multiply concurrent LLM calls for the same customer.

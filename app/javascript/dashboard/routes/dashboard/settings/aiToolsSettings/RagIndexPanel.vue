@@ -7,6 +7,8 @@ import { aiToolsRagRunsAPI } from 'dashboard/api/aiToolsSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const props = defineProps({
+  // Active tab of the knowledge base page. Stays mounted so polling continues.
+  view: { type: String, default: 'indexing' },
   hasSources: { type: Boolean, default: false },
   hasFileSources: { type: Boolean, default: false },
 });
@@ -18,8 +20,8 @@ const IDLE_POLL_MS = 15000;
 
 const runs = ref([]);
 const stats = ref({ chunks: 0, pages: 0, sites: [] });
-const reindexQuota = ref({});
 const dailyLimit = ref({});
+const reindexQuota = ref({});
 const waitSeconds = ref(0);
 const isRunning = ref(false);
 const isBusy = ref(false);
@@ -48,6 +50,71 @@ const progressPercent = computed(() => {
   );
 });
 
+// Credit totals live in the usage card; only a paused re-index is shown here.
+const pausedLabel = computed(() => {
+  const quota = reindexQuota.value || {};
+  if (!quota.paused) return '';
+  return t('AI_TOOLS_SETTINGS.RAG.PANEL.REINDEX_PAUSED', {
+    pages: quota.pending_pages || 0,
+    chunks: quota.pending_chunks || 0,
+  });
+});
+
+const isStartDisabled = computed(
+  () =>
+    isRunning.value ||
+    isBusy.value ||
+    isStarting.value ||
+    !props.hasSources ||
+    dailyLimit.value.reached ||
+    waitCountdown.active.value
+);
+
+// Only the most important message is shown, so notices never stack up.
+const notice = computed(() => {
+  const warning = text => ({
+    text,
+    icon: 'i-lucide-triangle-alert',
+    class: 'text-n-amber-11',
+  });
+  const info = text => ({
+    text,
+    icon: 'i-lucide-info',
+    class: 'text-n-slate-11',
+  });
+
+  if (dailyLimit.value.reached) {
+    const reached = t(
+      'AI_TOOLS_SETTINGS.REINDEX_COOLDOWN.DAILY_LIMIT_REACHED',
+      { used: dailyLimit.value.used, limit: dailyLimit.value.limit }
+    );
+    const next = dailyCountdown.active.value
+      ? t('AI_TOOLS_SETTINGS.REINDEX_COOLDOWN.NEXT_REINDEX_IN', {
+          time: dailyCountdown.text.value,
+        })
+      : '';
+    return warning(`${reached} ${next}`.trim());
+  }
+  if (pausedLabel.value) return warning(pausedLabel.value);
+  if (busyByOther.value) {
+    return warning(t('AI_TOOLS_SETTINGS.RAG.PANEL.BUSY_OTHER'));
+  }
+  if (waitCountdown.active.value) {
+    return info(
+      t('AI_TOOLS_SETTINGS.REINDEX_COOLDOWN.WAIT_REINDEX', {
+        time: waitCountdown.text.value,
+      })
+    );
+  }
+  if (!props.hasSources) {
+    return info(t('AI_TOOLS_SETTINGS.RAG.PANEL.NEEDS_SOURCE'));
+  }
+  if (props.hasFileSources) {
+    return info(t('AI_TOOLS_SETTINGS.RAG.PANEL.FILES_MANUAL'));
+  }
+  return null;
+});
+
 const stageLabel = stage =>
   ({
     crawling: 'AI_TOOLS_SETTINGS.RAG.PANEL.STAGE_CRAWLING',
@@ -62,30 +129,6 @@ const errorMessage = error =>
   error?.response?.data?.message ||
   t('AI_TOOLS_SETTINGS.API.ERROR');
 
-const reindexLabel = computed(() => {
-  const quota = reindexQuota.value || {};
-  if (quota.paused) {
-    return t('AI_TOOLS_SETTINGS.RAG.PANEL.REINDEX_PAUSED', {
-      pages: quota.pending_pages || 0,
-      chunks: quota.pending_chunks || 0,
-    });
-  }
-  if (quota.tokens_used === undefined || quota.tokens_used === null) {
-    return '';
-  }
-  if (quota.free) return '';
-  const key =
-    quota.mode === 'credit'
-      ? 'AI_TOOLS_SETTINGS.RAG.PANEL.REINDEX_TOKENS_CREDIT'
-      : 'AI_TOOLS_SETTINGS.RAG.PANEL.REINDEX_TOKENS_CYCLE';
-  return t(key, {
-    tokens: quota.tokens_used || 0,
-    credits: quota.credits_used || 0,
-    per: quota.tokens_per_credit || quota.default_tokens_per_credit || '',
-    pending: quota.pending_tokens || 0,
-  });
-});
-
 const stopPolling = () => {
   clearTimeout(timer);
   timer = null;
@@ -97,8 +140,8 @@ const load = async () => {
     const { data } = await aiToolsRagRunsAPI.get();
     runs.value = data.runs;
     stats.value = data.stats;
-    reindexQuota.value = data.reindex_quota || {};
     dailyLimit.value = data.daily_limit || {};
+    reindexQuota.value = data.reindex_quota || {};
     waitSeconds.value = data.wait_seconds || 0;
     isRunning.value = data.running;
     isBusy.value = data.busy;
@@ -157,126 +200,74 @@ onBeforeUnmount(stopPolling);
 </script>
 
 <template>
-  <div class="flex flex-col gap-4 p-4 mb-4 border rounded-xl border-n-weak">
-    <p
-      v-if="dailyLimit.reached"
-      class="p-3 mb-0 text-xs rounded-lg bg-n-amber-2 outline outline-1 outline-n-amber-6 text-n-amber-11"
-      role="alert"
-    >
-      {{
-        t('AI_TOOLS_SETTINGS.REINDEX_COOLDOWN.DAILY_LIMIT_REACHED', {
-          used: dailyLimit.used,
-          limit: dailyLimit.limit,
-        })
-      }}
-      <template v-if="dailyCountdown.active.value">
-        {{
-          t('AI_TOOLS_SETTINGS.REINDEX_COOLDOWN.NEXT_REINDEX_IN', {
-            time: dailyCountdown.text.value,
-          })
-        }}
-      </template>
-    </p>
-    <p
-      v-else-if="dailyLimit.limit > 0"
-      class="p-3 mb-0 text-xs rounded-lg outline outline-1 outline-n-weak text-n-slate-12"
-    >
-      {{
-        t('AI_TOOLS_SETTINGS.REINDEX_COOLDOWN.DAILY_USAGE', {
-          used: dailyLimit.used || 0,
-          limit: dailyLimit.limit,
-        })
-      }}
-    </p>
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:items-start">
-      <div class="flex flex-col min-w-0 gap-3">
-        <div class="flex gap-8">
-          <div>
-            <p class="mb-0 text-xs text-n-slate-11">
-              {{ t('AI_TOOLS_SETTINGS.RAG.PANEL.PAGES') }}
-            </p>
-            <p class="mb-0 text-xl font-medium text-n-slate-12">
+  <div
+    v-show="view !== 'sources'"
+    class="flex flex-col gap-4 p-4 mb-4 border rounded-xl border-n-weak"
+  >
+    <div v-show="view === 'indexing'" class="flex flex-col gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-4">
+        <div class="flex gap-6">
+          <p class="flex items-baseline gap-1.5 mb-0">
+            <span class="text-xl font-medium text-n-slate-12">
               {{ stats.pages }}
-            </p>
-          </div>
-          <div>
-            <p class="mb-0 text-xs text-n-slate-11">
-              {{ t('AI_TOOLS_SETTINGS.RAG.PANEL.CHUNKS') }}
-            </p>
-            <p class="mb-0 text-xl font-medium text-n-slate-12">
+            </span>
+            <span class="text-xs text-n-slate-11">
+              {{ t('AI_TOOLS_SETTINGS.RAG.PANEL.PAGES') }}
+            </span>
+          </p>
+          <p class="flex items-baseline gap-1.5 mb-0">
+            <span class="text-xl font-medium text-n-slate-12">
               {{ stats.chunks }}
-            </p>
-          </div>
+            </span>
+            <span class="text-xs text-n-slate-11">
+              {{ t('AI_TOOLS_SETTINGS.RAG.PANEL.CHUNKS') }}
+            </span>
+          </p>
         </div>
-        <p v-if="reindexLabel" class="mb-0 text-xs text-n-slate-11 break-words">
-          {{ reindexLabel }}
-        </p>
+        <div class="flex flex-wrap items-center gap-2">
+          <Button
+            icon="i-lucide-eraser"
+            variant="ghost"
+            color="slate"
+            size="sm"
+            :label="t('AI_TOOLS_SETTINGS.RAG.PANEL.FRESH')"
+            :title="t('AI_TOOLS_SETTINGS.RAG.PANEL.FRESH_HINT')"
+            :disabled="isStartDisabled"
+            @click="start(true)"
+          />
+          <Button
+            icon="i-lucide-refresh-cw"
+            size="sm"
+            :label="
+              t(
+                isRunning
+                  ? 'AI_TOOLS_SETTINGS.RAG.PANEL.RUNNING'
+                  : isBusy
+                    ? 'AI_TOOLS_SETTINGS.RAG.PANEL.BUSY'
+                    : 'AI_TOOLS_SETTINGS.RAG.PANEL.START'
+              )
+            "
+            :is-loading="isRunning || isStarting"
+            :disabled="isStartDisabled"
+            @click="start(false)"
+          />
+        </div>
       </div>
-      <div class="flex flex-col items-start gap-1 sm:items-end">
-        <Button
-          icon="i-lucide-refresh-cw"
-          :label="
-            t(
-              isRunning
-                ? 'AI_TOOLS_SETTINGS.RAG.PANEL.RUNNING'
-                : isBusy
-                  ? 'AI_TOOLS_SETTINGS.RAG.PANEL.BUSY'
-                  : 'AI_TOOLS_SETTINGS.RAG.PANEL.START'
-            )
-          "
-          :is-loading="isRunning || isStarting"
-          :disabled="
-            isRunning ||
-            isBusy ||
-            isStarting ||
-            !props.hasSources ||
-            dailyLimit.reached ||
-            waitCountdown.active.value
-          "
-          @click="start(false)"
-        />
-        <Button
-          icon="i-lucide-eraser"
-          variant="faded"
-          color="ruby"
-          :label="t('AI_TOOLS_SETTINGS.RAG.PANEL.FRESH')"
-          :title="t('AI_TOOLS_SETTINGS.RAG.PANEL.FRESH_HINT')"
-          :disabled="
-            isRunning ||
-            isBusy ||
-            isStarting ||
-            !props.hasSources ||
-            dailyLimit.reached ||
-            waitCountdown.active.value
-          "
-          @click="start(true)"
-        />
-        <p
-          v-if="waitCountdown.active.value && !dailyLimit.reached"
-          class="mb-0 text-xs text-n-slate-11"
-        >
-          {{
-            t('AI_TOOLS_SETTINGS.REINDEX_COOLDOWN.WAIT_REINDEX', {
-              time: waitCountdown.text.value,
-            })
-          }}
-        </p>
-        <p v-if="busyByOther" class="mb-0 text-xs text-n-amber-11">
-          {{ t('AI_TOOLS_SETTINGS.RAG.PANEL.BUSY_OTHER') }}
-        </p>
-        <p v-if="!props.hasSources" class="mb-0 text-xs text-n-slate-11">
-          {{ t('AI_TOOLS_SETTINGS.RAG.PANEL.NEEDS_SOURCE') }}
-        </p>
-        <p
-          v-if="props.hasFileSources"
-          class="mb-0 text-xs text-right text-n-slate-11"
-        >
-          {{ t('AI_TOOLS_SETTINGS.RAG.PANEL.FILES_MANUAL') }}
-        </p>
-      </div>
+      <p
+        v-if="notice"
+        class="flex items-start gap-2 pt-3 mb-0 text-xs border-t border-n-weak"
+        :class="notice.class"
+      >
+        <span class="flex-shrink-0 mt-0.5 size-3.5" :class="notice.icon" />
+        {{ notice.text }}
+      </p>
     </div>
 
-    <div v-if="isRunning && latest" class="flex flex-col gap-1">
+    <div
+      v-if="isRunning && latest"
+      v-show="view === 'indexing'"
+      class="flex flex-col gap-1"
+    >
       <div
         class="flex flex-wrap items-center justify-between gap-2 text-xs text-n-slate-11"
       >
@@ -323,12 +314,20 @@ onBeforeUnmount(stopPolling);
 
     <div
       v-if="latest && latest.status === 'failed'"
-      class="p-3 text-sm rounded-lg bg-n-ruby-3 text-n-ruby-11 break-words"
+      v-show="view === 'indexing'"
+      class="flex items-start gap-2 p-3 text-xs rounded-lg bg-n-ruby-3 text-n-ruby-11"
     >
-      {{ latest.error }}
+      <span class="flex-shrink-0 mt-0.5 size-3.5 i-lucide-circle-x" />
+      <div class="min-w-0 break-words">
+        <p class="mb-0 font-medium">
+          {{ t('AI_TOOLS_SETTINGS.RAG.PANEL.LAST_RUN_FAILED') }}
+          · {{ formatTime(latest.started_at) }}
+        </p>
+        <p class="mb-0">{{ latest.error }}</p>
+      </div>
     </div>
 
-    <div>
+    <div v-show="view === 'history'">
       <p class="mb-2 text-sm font-medium text-n-slate-12">
         {{ t('AI_TOOLS_SETTINGS.RAG.PANEL.HISTORY') }}
       </p>
