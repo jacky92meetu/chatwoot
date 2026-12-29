@@ -43,18 +43,18 @@
         <tr>
           <td><%= item['description'] %></td>
           <td><%= item['quantity'] %></td>
-          <td><%= number_to_currency(item['unit_price'], unit: @invoice.currency) %></td>
-          <td><%= number_to_currency(item['amount'], unit: @invoice.currency) %></td>
+          <td><%= SystemCurrency.format(item['unit_price'], currency: @invoice.currency) %></td>
+          <td><%= SystemCurrency.format(item['amount'], currency: @invoice.currency) %></td>
         </tr>
       <% end %>
     </tbody>
   </table>
   <div class="totals">
-    <div><span>Subtotal</span><span><%= number_to_currency(@invoice.subtotal, unit: @invoice.currency) %></span></div>
-    <div><span>Tax</span><span><%= number_to_currency(@invoice.tax_amount, unit: @invoice.currency) %></span></div>
-    <div class="total"><span>Total</span><span><%= number_to_currency(@invoice.total, unit: @invoice.currency) %></span></div>
-    <div><span>Paid</span><span><%= number_to_currency(@invoice.amount_paid, unit: @invoice.currency) %></span></div>
-    <div><span>Balance due</span><span><%= number_to_currency(@invoice.balance_due, unit: @invoice.currency) %></span></div>
+    <div><span>Subtotal</span><span><%= SystemCurrency.format(@invoice.subtotal, currency: @invoice.currency) %></span></div>
+    <div><span>Tax</span><span><%= SystemCurrency.format(@invoice.tax_amount, currency: @invoice.currency) %></span></div>
+    <div class="total"><span>Total</span><span><%= SystemCurrency.format(@invoice.total, currency: @invoice.currency) %></span></div>
+    <div><span>Paid</span><span><%= SystemCurrency.format(@invoice.amount_paid, currency: @invoice.currency) %></span></div>
+    <div><span>Balance due</span><span><%= SystemCurrency.format(@invoice.balance_due, currency: @invoice.currency) %></span></div>
   </div>
   <% if @invoice.notes.present? %><p class="muted" style="margin-top:28px;"><%= @invoice.notes %></p><% end %>
 </body>

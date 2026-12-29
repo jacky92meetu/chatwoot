@@ -34,6 +34,7 @@ class V2::Reports::BillingReportBuilder
       status: cycle.status,
       package_name: package_name(cycle, latest_invoice),
       package_price: latest_invoice&.total.to_f,
+      currency: latest_invoice&.currency || SystemCurrency.code,
       credits_used: cycle.used.to_i,
       credits_limit: limit,
       credits_remaining: limit ? [limit - cycle.used.to_i, 0].max : nil,

@@ -119,7 +119,7 @@
             </td>
             <td>
               <% llm = row.llm_usage %>
-              <strong><%= format('$%.4f', llm[:cost_usd]) %></strong>
+              <strong><%= SystemCurrency.format_usd(llm[:cost_usd]) %></strong>
               <div class="text-xs text-slate-500">
                 <%= number_with_delimiter(llm[:calls]) %> calls · <%= number_with_delimiter(llm[:input_tokens] + llm[:output_tokens]) %> tokens
               </div>

@@ -5,7 +5,7 @@ module AiTools
 
       def self.create!(account:, line_items:, actor: nil, cycle_id: nil, package: nil, period_start: nil, period_end: nil,
                        status: 'issued', paid: false, payment_method: 'manual', payment_reference: nil, payment_type: 'manual',
-                       notes: nil, currency: 'USD', tax_amount: 0, billing_email: nil, issued_on: nil)
+                       notes: nil, currency: SystemCurrency.code, tax_amount: 0, billing_email: nil, issued_on: nil)
         items = normalize_items(line_items)
         raise Error, 'At least one invoice line item is required.' if items.empty?
 
@@ -18,7 +18,7 @@ module AiTools
         ActiveRecord::Base.transaction do
           invoice = AiToolsAiInvoice.create!(
             account_id: account.id, cycle_id: cycle_id, invoice_number: next_number,
-            status: status, currency: currency.to_s.presence || 'USD', account_name: account.name,
+            status: status, currency: currency.to_s.presence || SystemCurrency.code, account_name: account.name,
             billing_email: billing_email.to_s.presence || billing_email_for(account),
             package_name: package&.name, package_snapshot: package_snapshot(package),
             line_items: items, subtotal: subtotal, tax_amount: tax, total: total,

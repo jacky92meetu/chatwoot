@@ -27,7 +27,7 @@
             <th>Hit@K</th>
             <th>MRR</th>
             <th>Answer pass</th>
-            <th>Cost (USD)</th>
+            <th>Cost (<%= SystemCurrency.code %>)</th>
             <th>Case results</th>
           </tr>
         </thead>
@@ -43,7 +43,7 @@
               <td><%= metrics['hit_at_k'] ? number_to_percentage(metrics['hit_at_k'].to_f * 100, precision: 1) : '—' %></td>
               <td><%= metrics['mrr'] ? number_with_precision(metrics['mrr'], precision: 3) : '—' %></td>
               <td><%= metrics['answer_pass_rate'] ? number_to_percentage(metrics['answer_pass_rate'].to_f * 100, precision: 1) : '—' %></td>
-              <td><%= metrics['total_cost_usd'] ? format('$%.4f', metrics['total_cost_usd'].to_f) : '—' %></td>
+              <td><%= metrics['total_cost_usd'] ? SystemCurrency.format_usd(metrics['total_cost_usd']) : '—' %></td>
               <td>
                 <% if run.results.present? %>
                   <details>

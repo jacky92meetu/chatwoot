@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { formatProviderCost } from './providerCost';
 
 const props = defineProps({
   usage: { type: Object, default: null },
@@ -279,7 +280,7 @@ const title = computed(() =>
                   row.cost === undefined || row.cost === null
                     ? '—'
                     : t('AI_TOOLS_SETTINGS.AI_USAGE.COST_VALUE', {
-                        cost: Number(row.cost).toFixed(5),
+                        cost: formatProviderCost(row.cost, usage.currency),
                       })
                 }}
               </td>
@@ -297,7 +298,7 @@ const title = computed(() =>
               <td v-if="showCost" class="pt-1 text-right">
                 {{
                   t('AI_TOOLS_SETTINGS.AI_USAGE.COST_VALUE', {
-                    cost: totalCost.toFixed(5),
+                    cost: formatProviderCost(totalCost, usage.currency),
                   })
                 }}
               </td>

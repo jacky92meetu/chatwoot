@@ -92,6 +92,19 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
     expect(response.body).to include('data-package-dialog="package-dialog-', 'id="package-dialog-', 'id="new-package-dialog"', 'New package')
   end
 
+  it 'adds new packages last and reorders them for the website' do
+    starter
+    post '/super_admin/ai_package_catalog', params: { name: 'Basic', price: '5' }
+    expect(AiTools::PackageCatalog.packages.map(&:slug)).to eq(%w[starter pro accuracy_plus basic])
+
+    pro = AiToolsAiPackage.find_by!(slug: 'pro')
+    post "/super_admin/ai_package_catalog/#{pro.id}/move", params: { direction: 'up' }
+    post "/super_admin/ai_package_catalog/#{pro.id}/move", params: { direction: 'up' }
+
+    get '/public/api/v1/ai_packages'
+    expect(response.parsed_body['payload'].pluck('name')).to eq(['Pro', 'Starter', 'Accuracy Plus', 'Basic'])
+  end
+
   it 'creates a package from defaults or by copying an existing package' do
     post '/super_admin/ai_package_catalog', params: { name: 'Basic', price: '5', copy_from_package_id: '' }
     basic = AiToolsAiPackage.find_by!(name: 'Basic')

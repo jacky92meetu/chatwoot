@@ -852,6 +852,7 @@ Rails.application.routes.draw do
         post :assign, on: :member
         post :unassign, on: :member
         post :sync, on: :member
+        post :move, on: :member
         post :apply, on: :collection
         post :publish, on: :collection
       end

@@ -8,6 +8,7 @@ import { useLiveRefresh } from 'dashboard/composables/useLiveRefresh';
 import { aiToolsGapFeatureAPI } from 'dashboard/api/aiToolsSettings';
 import { AI_USAGE_CHANGED } from './usageEvents';
 import AiUsageSummary from './AiUsageSummary.vue';
+import { formatProviderCost } from './providerCost';
 import Button from 'dashboard/components-next/button/Button.vue';
 
 const { t } = useI18n();
@@ -127,7 +128,7 @@ onMounted(() => {
     <p v-if="spend" class="mt-3 mb-0 text-xs text-n-slate-11">
       {{
         t('AI_TOOLS_SETTINGS.GAP_FEATURE.SPEND', {
-          cost: spend.analysis_cost_usd.toFixed(5),
+          cost: formatProviderCost(spend.analysis_cost_usd, spend.currency),
           count: spend.analyses_count,
           credits: spend.credits_charged,
         })

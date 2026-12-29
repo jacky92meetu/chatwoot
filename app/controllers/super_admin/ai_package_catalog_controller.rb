@@ -1,6 +1,6 @@
 # Super Admin dashboard to manage AI packages (limits, daily caps, models...) and the accounts using them.
 class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
-  before_action :set_package, only: %i[update destroy assign unassign sync]
+  before_action :set_package, only: %i[update destroy assign unassign sync move]
 
   def index
     @packages = AiTools::PackageCatalog.packages
@@ -27,7 +27,8 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
     source = AiToolsAiPackage.find_by(id: params[:copy_from_package_id].to_i) if params[:copy_from_package_id].to_i.positive?
     settings = source ? source.values : Ai::PackageSettings.defaults
     package = AiToolsAiPackage.create!(name: params[:name].to_s.strip, slug: unique_slug(params[:name]),
-                                   price: params.fetch(:price, 0).to_d, settings: settings)
+                                       price: params.fetch(:price, 0).to_d, settings: settings,
+                                       position: AiToolsAiPackage.maximum(:position).to_i + 1)
     redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{package.id}"),
                 notice: "#{package.name} created."
   rescue ActiveRecord::RecordInvalid => e
@@ -72,6 +73,18 @@ class SuperAdmin::AiPackageCatalogController < SuperAdmin::ApplicationController
   def sync
     results = AiTools::PackageCatalog.sync!(@package)
     redirect_to super_admin_ai_package_catalog_index_path(anchor: "package-#{@package.id}"), notice: sync_notice(results, force: true)
+  end
+
+  def move
+    packages = AiToolsAiPackage.ordered.to_a
+    from = packages.index(@package)
+    to = (from + (params[:direction] == 'up' ? -1 : 1)).clamp(0, packages.size - 1)
+    packages.insert(to, packages.delete_at(from))
+    # Renumber everything so packages sharing a position cannot block the move.
+    AiToolsAiPackage.transaction do
+      packages.each_with_index { |package, position| package.update!(position: position) }
+    end
+    redirect_to super_admin_ai_package_catalog_index_path, notice: 'Package order saved. Publish to website to update the pricing page.'
   end
 
   # Used by the AI Management list.

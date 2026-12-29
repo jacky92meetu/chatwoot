@@ -2,7 +2,8 @@
   AI Cost Calculator
 <% end %>
 
-<% usd = ->(v) { v.nil? ? '—' : format('$%.4f', v.to_f) } %>
+<% money = ->(v) { v.nil? ? '—' : SystemCurrency.format(v.to_f, precision: 4) } %>
+<% usd_rate = SystemCurrency.usd_rate %>
 <% inputs = @calculator.inputs %>
 <% plain = ->(v) { BigDecimal(v.to_s).to_s('F').sub(/\.0\z/, '').sub(/(\.\d*?)0+\z/, '\\1') } %>
 <% groups = [
@@ -99,6 +100,9 @@
       <p class="mt-1 mb-0 text-sm text-slate-600">
         Estimated provider cost when a package is fully consumed. Cycle mode: monthly AI credit limit, RAG and gap fixes cost extra.
         Credit mode: replies, RAG re-index and gap fixes share one credit pool.
+        <% unless SystemCurrency.code == 'USD' %>
+          Amounts are in <%= SystemCurrency.code %>; provider prices are converted at 1 USD = <%= number_with_precision(usd_rate, precision: 4) %> <%= SystemCurrency.code %>.
+        <% end %>
       </p>
     </div>
     <%= link_to 'AI Usage & Cost', usage_report_super_admin_ai_packages_path, class: 'button' %>
@@ -143,7 +147,7 @@
             <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
               <% boolean_keys = %w[gap_llm_similarity rag_rerank_enabled rag_expansion_enabled] %>
               <% fields.each do |key, label| %>
-                <label class="text-sm"><%= label %><br>
+                <label class="text-sm"><%= label.sub('USD', SystemCurrency.code) %><br>
                   <% from = @calculator.sources[key] %>
                   <% if boolean_keys.include?(key) %>
                     <select name="calc[<%= key %>]" class="w-full">
@@ -179,7 +183,7 @@
                          placeholder="<%= info[:model].presence || 'not configured' %>" class="w-full">
                   <span class="text-xs text-slate-500">
                     <%= info[:source] == :set ? 'Selected' : 'Default' %>:
-                    <%= info[:price] ? "#{info[:model]} · in $#{plain.call(info[:price]['input'])} / out $#{plain.call(info[:price]['output'])} per 1M#{info[:price]['request'].to_f.positive? ? " · $#{plain.call(info[:price]['request'])} per request" : ''}" : "#{info[:model].presence || '—'} · no live price, using manual/default values" %>
+                    <%= info[:price] ? "#{info[:model]} · in #{SystemCurrency.format_usd(info[:price]['input'])} / out #{SystemCurrency.format_usd(info[:price]['output'])} per 1M#{info[:price]['request'].to_f.positive? ? " · #{SystemCurrency.format_usd(info[:price]['request'], precision: 6)} per request" : ''}" : "#{info[:model].presence || '—'} · no live price, using manual/default values" %>
                   </span>
                 </label>
               <% end %>
@@ -278,7 +282,7 @@
               <% v = @result[mode][key] %>
               <% base_key = share_keys.include?(key) ? 'total' : margin_bases[key] %>
               <% base = base_key ? @result[mode][base_key].to_f : 0 %>
-              <td class="text-right"><%= kind == :money ? usd.call(v) : v %><% if base_key && !base.zero? %> <span class="text-slate-500">(<%= number_to_percentage(v.to_f / base * 100, precision: 1) %>)</span><% end %></td>
+              <td class="text-right"><%= kind == :money ? money.call(v) : v %><% if base_key && !base.zero? %> <span class="text-slate-500">(<%= number_to_percentage(v.to_f / base * 100, precision: 1) %>)</span><% end %></td>
             <% end %>
           </tr>
         <% end %>
@@ -299,7 +303,7 @@
               <td class="pr-3 align-top"><%= row[:label] %></td>
               <td class="pr-3 align-top text-slate-600"><%= row[:formula] %></td>
               <% %i[cycle credit].each do |mode| %>
-                <td class="text-right align-top whitespace-nowrap"><%= row[:kind] == :money ? usd.call(row[mode]) : row[mode] %></td>
+                <td class="text-right align-top whitespace-nowrap"><%= row[:kind] == :money ? money.call(row[mode]) : row[mode] %></td>
               <% end %>
             </tr>
           <% end %>
@@ -328,8 +332,11 @@
             <td><%= s.name %></td>
             <td><%= s.created_at.strftime('%Y-%m-%d %H:%M') %></td>
             <td class="text-right"><%= s.inputs['package_size'] %></td>
-            <td class="text-right"><%= usd.call(s.result.dig('cycle', 'total')) %></td>
-            <td class="text-right"><%= usd.call(s.result.dig('credit', 'total')) %></td>
+            <% factor = s.inputs['currency'].present? ? 1 : usd_rate %>
+            <% %w[cycle credit].each do |mode| %>
+              <% total = s.result.dig(mode, 'total') %>
+              <td class="text-right"><%= money.call(total && total.to_f * factor) %></td>
+            <% end %>
             <td class="text-right">
               <%= link_to 'Load', cost_calculator_super_admin_ai_packages_path(scenario_id: s.id) %>
               |

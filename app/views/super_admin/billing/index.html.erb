@@ -55,7 +55,7 @@
             </td>
             <td>
               <%= row[:package_label] %>
-              <div class="text-xs text-slate-500"><%= pkg ? "#{number_to_currency(pkg.price)}" : '—' %></div>
+              <div class="text-xs text-slate-500"><%= pkg ? SystemCurrency.format(pkg.price) : '—' %></div>
             </td>
             <td><%= quota[:mode] == 'credit' ? 'Credit' : 'Cycle' %></td>
             <td>
@@ -115,8 +115,8 @@
               <td><%= invoice.cycle_id ? "##{invoice.cycle_id}" : '—' %></td>
               <td><%= invoice.period_label %></td>
               <td><%= invoice.package_name || '—' %></td>
-              <td class="text-right"><%= number_to_currency(invoice.total, unit: invoice.currency) %></td>
-              <td class="text-right"><%= number_to_currency(invoice.amount_paid, unit: invoice.currency) %></td>
+              <td class="text-right"><%= SystemCurrency.format(invoice.total, currency: invoice.currency) %></td>
+              <td class="text-right"><%= SystemCurrency.format(invoice.amount_paid, currency: invoice.currency) %></td>
               <td><%= invoice.status %></td>
               <td><%= invoice.issued_on || invoice.created_at.to_date %></td>
               <td><%= link_to 'View', super_admin_billing_invoice_path(invoice), class: 'button button--small' %></td>
@@ -141,7 +141,7 @@
               <td><%= payment.account&.name %></td>
               <td><%= payment.payment_type %></td>
               <td><%= payment.invoice ? link_to(payment.invoice.invoice_number, super_admin_billing_invoice_path(payment.invoice)) : '—' %></td>
-              <td class="text-right"><%= number_to_currency(payment.amount, unit: payment.currency) %></td>
+              <td class="text-right"><%= SystemCurrency.format(payment.amount, currency: payment.currency) %></td>
               <td><%= payment.method %></td>
               <td><%= payment.reference || '—' %></td>
               <td><%= payment.status %></td>

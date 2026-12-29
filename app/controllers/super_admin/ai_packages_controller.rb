@@ -59,7 +59,8 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     scenario = AiToolsAiCostScenario.where('LOWER(name) = ?',
                                        name.downcase).order(:id).first || AiToolsAiCostScenario.new(created_by_id: current_super_admin&.id)
     updating = scenario.persisted?
-    scenario.assign_attributes(name: name, inputs: calculator.form_values.merge('pkg' => pkg_params), result: calculator.result)
+    scenario.assign_attributes(name: name, inputs: calculator.form_values.merge('pkg' => pkg_params, 'currency' => SystemCurrency.code),
+                               result: calculator.result)
     if scenario.save
       redirect_to cost_calculator_super_admin_ai_packages_path(scenario_id: scenario.id), notice: updating ? 'Scenario updated.' : 'Scenario saved.'
     else
@@ -414,7 +415,7 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   end
 
   def calculator_source(scenario)
-    return scenario.inputs if scenario
+    return Ai::CostCalculator.from_saved(scenario.inputs) if scenario
 
     calc = plain_hash(params.fetch(:calc, {}))
     package = AiToolsAiPackage.find_by(id: params[:package_id]) if params[:package_id].present? && (params[:calc].blank? || params[:load] == '1')
@@ -449,7 +450,7 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
   def gap_spend(account_id)
     scope = AiToolsAiUnansweredQuery.where(account_id: account_id)
     { analysis_cost_usd: scope.sum(:analysis_cost_usd).to_f, analyses_count: scope.where.not(analysed_at: nil).count,
-      credits_charged: scope.sum(:fix_credits_charged).to_i }
+      credits_charged: scope.sum(:fix_credits_charged).to_i, currency: SystemCurrency.client_payload }
   end
 
   def filtered_rows(rows)
@@ -486,17 +487,23 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
 
   def usage_report_csv
     require 'csv'
+    code = SystemCurrency.code
+    rate = SystemCurrency.usd_rate
+    money = ->(usd) { usd && (usd.to_f * rate).round(6) }
+    cost_headers = ['Reply LLM cost', 'Rerank/expansion cost', 'RAG index cost', 'Gap analysis cost', 'Gap tests cost',
+                    'Reply suggestion cost', 'Vision image cost', 'AI playground cost', 'Spoke AI generate cost', 'Total cost']
+    scenarios = %i[min avg max]
     CSV.generate do |csv|
       csv << ['Account ID', 'Account', 'Replies', 'Credits charged', 'Action credits', 'Gap suggest credits', 'Gap approve credits', 'Gap test credits', 'Spoke AI credits', 'Playground credits', 'LLM calls', 'Input tokens', 'Output tokens',
-              'Reply LLM cost USD', 'Rerank/expansion cost USD', 'RAG index cost USD', 'Gap analysis cost USD', 'Gap tests cost USD', 'Reply suggestion cost USD', 'Vision image cost USD', 'AI playground cost USD', 'Spoke AI generate cost USD', 'Total cost USD',
-              'Package credits', 'Package total cost min USD', 'Package total cost avg USD', 'Package total cost max USD']
+              *cost_headers.map { |h| "#{h} #{code}" },
+              'Package credits', "Package total cost min #{code}", "Package total cost avg #{code}", "Package total cost max #{code}"]
       (@report.rows + [@report.totals]).each do |r|
         csv << [r.account_id, r.account_name, r.replies, r.credits, r.action_credits_total, r.gap_suggest_credits, r.gap_approve_credits,
                 r.gap_test_credits, r.spoke_credits, r.playground_credits, r.llm_calls, r.input_tokens, r.output_tokens,
-                r.reply_cost.round(6), r.rerank_cost.round(6), r.rag_cost.round(6), r.gap_cost.round(6), r.gap_test_cost.round(6), r.reply_suggestion_cost.round(6), r.vision_cost.round(6), r.playground_cost.to_f.round(6),
-                r.spoke_cost.to_f.round(6), r.total_cost.round(6),
+                *[r.reply_cost, r.rerank_cost, r.rag_cost, r.gap_cost, r.gap_test_cost, r.reply_suggestion_cost, r.vision_cost,
+                  r.playground_cost, r.spoke_cost, r.total_cost].map(&money),
                 r.package_unlimited ? 'unlimited' : r.package_credits,
-                *%i[min avg max].map { |sc| r.package_total_cost(sc)&.round(6) }]
+                *scenarios.map { |sc| money.call(r.package_total_cost(sc)) }]
       end
     end
   end

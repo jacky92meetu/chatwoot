@@ -16,7 +16,7 @@ const isDetailLoading = ref(false);
 const formatNumber = value => Number(value || 0).toLocaleString();
 const formatDate = value =>
   value ? new Date(value).toLocaleDateString() : '—';
-const formatMoney = (value, currency = 'USD') =>
+const formatMoney = (value, currency) =>
   new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(
     Number(value || 0)
   );
@@ -342,7 +342,7 @@ onMounted(load);
                 {{ formatNumber(cycle.rag_tokens) }}
               </td>
               <td class="p-3 text-right">
-                {{ formatMoney(cycle.payment_total) }}
+                {{ formatMoney(cycle.payment_total, cycle.currency) }}
               </td>
               <td class="p-3 text-right" @click.stop>
                 <Button

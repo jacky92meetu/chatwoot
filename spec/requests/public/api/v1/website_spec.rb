@@ -9,7 +9,7 @@ RSpec.describe 'Public website API' do
 
       expect(response).to have_http_status(:ok)
       pkg = response.parsed_body['payload'].find { |p| p['slug'] == 'starter' }
-      expect(pkg.keys).to contain_exactly('name', 'slug', 'price', 'limits')
+      expect(pkg.keys).to contain_exactly('name', 'slug', 'price', 'currency', 'limits')
       expect(pkg['limits']).to include('spokes' => 3, 'ai_replies_month' => 1000)
     end
   end

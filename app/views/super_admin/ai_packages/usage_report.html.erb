@@ -2,7 +2,8 @@
   AI Usage &amp; Cost
 <% end %>
 
-<% usd = ->(v) { v.to_f.zero? ? '—' : format('$%.4f', v.to_f) } %>
+<% usd = ->(v) { v.to_f.zero? ? '—' : SystemCurrency.format_usd(v) } %>
+<% price_usd = @price && SystemCurrency.to_usd(@price) %>
 <% scenarios = { min: 'Min', avg: 'Avg', max: 'Max' } %>
 <% pkg_cost = lambda do |r, scenario|
      if r.account_id.nil? then usd.call(@report.package_total_sum(scenario))
@@ -27,23 +28,23 @@
 <section class="main-content__body">
   <%= form_with url: usage_report_super_admin_ai_packages_path, method: :get, local: true, class: 'flex flex-wrap items-end gap-3 pb-4' do %>
     <label class="text-sm">Month<br><input type="month" name="month" value="<%= @month %>"></label>
-    <label class="text-sm">Price per package (USD, optional)<br><input type="number" name="price" step="0.0001" min="0" value="<%= @price %>"></label>
+    <label class="text-sm">Price per package (<%= SystemCurrency.code %>, optional)<br><input type="number" name="price" step="0.0001" min="0" value="<%= @price %>"></label>
     <button type="submit" class="button">Show</button>
     <%= link_to 'Export CSV', usage_report_super_admin_ai_packages_path(format: :csv, month: @month), class: 'button' %>
   <% end %>
 
   <% totals = @report.totals %>
-  <div class="grid grid-cols-2 gap-3 pb-6 md:grid-cols-10">
-    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Total cost</div><div class="text-2xl"><%= usd.call(totals.total_cost) %></div></div>
-    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Reply LLM</div><div class="text-2xl"><%= usd.call(totals.reply_cost) %></div></div>
-    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">RAG index</div><div class="text-2xl"><%= usd.call(totals.rag_cost) %></div></div>
-    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Gap analysis</div><div class="text-2xl"><%= usd.call(totals.gap_cost) %></div></div>
-    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Gap tests</div><div class="text-2xl"><%= usd.call(totals.gap_test_cost) %></div></div>
-    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Vision image</div><div class="text-2xl"><%= usd.call(totals.vision_cost) %></div></div>
-    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">AI playground</div><div class="text-2xl"><%= usd.call(totals.playground_cost) %></div></div>
-    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Spoke AI generate</div><div class="text-2xl"><%= usd.call(totals.spoke_cost) %></div></div>
-    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Action credits</div><div class="text-2xl"><%= totals.action_credits_total %></div></div>
-    <div class="p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">AI responses</div><div class="text-2xl"><%= totals.replies %></div></div>
+  <div class="flex flex-wrap gap-3 pb-6">
+    <div class="flex-auto p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Total cost</div><div class="text-2xl"><%= usd.call(totals.total_cost) %></div></div>
+    <div class="flex-auto p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Reply LLM</div><div class="text-2xl"><%= usd.call(totals.reply_cost) %></div></div>
+    <div class="flex-auto p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">RAG index</div><div class="text-2xl"><%= usd.call(totals.rag_cost) %></div></div>
+    <div class="flex-auto p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Gap analysis</div><div class="text-2xl"><%= usd.call(totals.gap_cost) %></div></div>
+    <div class="flex-auto p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Gap tests</div><div class="text-2xl"><%= usd.call(totals.gap_test_cost) %></div></div>
+    <div class="flex-auto p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Vision image</div><div class="text-2xl"><%= usd.call(totals.vision_cost) %></div></div>
+    <div class="flex-auto p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">AI playground</div><div class="text-2xl"><%= usd.call(totals.playground_cost) %></div></div>
+    <div class="flex-auto p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Spoke AI generate</div><div class="text-2xl"><%= usd.call(totals.spoke_cost) %></div></div>
+    <div class="flex-auto p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">Action credits</div><div class="text-2xl"><%= totals.action_credits_total %></div></div>
+    <div class="flex-auto p-3 border border-slate-200 rounded"><div class="text-xs uppercase text-slate-500">AI responses</div><div class="text-2xl"><%= totals.replies %></div></div>
   </div>
 
   <div class="overflow-x-auto">
@@ -83,10 +84,10 @@
             <td class="text-right"><%= r.replies.positive? ? usd.call(r.total_cost / r.replies) : '—' %></td>
             <td class="text-right"><% scenarios.each_key do |sc| %><div><%= pkg_cost.call(r, sc) %></div><% end %></td>
             <% if @price %>
-              <% rev = r.account_id ? r.revenue(@price) : @report.package_revenue_sum(@price) %>
-              <% mars = scenarios.keys.map { |sc| r.account_id ? r.margin(@price, sc) : @report.package_margin_sum(@price, sc) } %>
-              <td class="text-right"><%= rev ? format('$%.2f', rev) : '—' %></td>
-              <td class="text-right"><% mars.each do |mar| %><div class="<%= mar&.negative? ? 'text-red-600' : 'text-green-700' %>"><%= mar ? format('$%.2f', mar) : '—' %></div><% end %></td>
+              <% rev = r.account_id ? r.revenue(price_usd) : @report.package_revenue_sum(price_usd) %>
+              <% mars = scenarios.keys.map { |sc| r.account_id ? r.margin(price_usd, sc) : @report.package_margin_sum(price_usd, sc) } %>
+              <td class="text-right"><%= rev ? SystemCurrency.format_usd(rev, precision: 2) : '—' %></td>
+              <td class="text-right"><% mars.each do |mar| %><div class="<%= mar&.negative? ? 'text-red-600' : 'text-green-700' %>"><%= mar ? SystemCurrency.format_usd(mar, precision: 2) : '—' %></div><% end %></td>
             <% end %>
           </tr>
           <% if r.account_id %>
@@ -119,7 +120,7 @@
                   </div>
                   <div><b>Package</b> <span class="text-slate-500">(breakdown at max rate)</span>
                     <div>Size: <%= r.package_unlimited ? 'Unlimited' : (r.package_credits.nil? ? '—' : "#{r.package_credits} credits") %></div>
-                    <div>Cost / credit (min / avg / max day): <%= [r.min_cost_per_credit, r.cost_per_credit, r.max_cost_per_credit].map { |v| v ? format('$%.5f', v) : '—' }.join(' / ') %></div>
+                    <div>Cost / credit (min / avg / max day): <%= [r.min_cost_per_credit, r.cost_per_credit, r.max_cost_per_credit].map { |v| v ? SystemCurrency.format_usd(v, precision: 5) : '—' }.join(' / ') %></div>
                     <% scale = r.package_credit_cost && r.credit_cost.positive? ? r.package_credit_cost / r.credit_cost : nil %>
                     <% if scale %>
                       <div>Reply LLM: <%= usd.call(r.reply_cost * scale) %></div>

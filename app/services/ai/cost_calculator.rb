@@ -30,6 +30,9 @@ module Ai
     MODEL_ROLES = %w[chat embedding intent gap deep rerank vision media suggest contextual].freeze
     RUN_COSTS = %w[gap_cost playground_cost spoke_cost suggest_cost].freeze
     EMBEDDING_QUERY_TOKENS = 500
+    # Provider costs and model prices come in USD and are calculated in the system currency; 'price' already is.
+    PROVIDER_MONEY_KEYS = %w[input_price output_price embedding_cost rag_price contextual_input_price contextual_output_price
+                             gap_cost playground_cost spoke_cost suggest_cost rerank_price rerank_request_price].freeze
 
     attr_reader :inputs, :models, :sources, :derived
 
@@ -37,9 +40,17 @@ module Ai
       # Defaults overridden by what this installation actually spent in the month covered by the report.
       # Real measurements replace the submitted values; fields without real data keep what the user typed.
       # `row` is one account's report row (or the totals); `peak` uses the most expensive run instead of the average.
-      def with_real_usage(params, row, peak: false)
+      def with_real_usage(params, row, peak: false, usd_rate: SystemCurrency.usd_rate)
         params = (params.respond_to?(:to_unsafe_h) ? params.to_unsafe_h : params.to_h).stringify_keys
-        params.merge(per_reply(row)).merge(per_run(row, peak)).merge(per_feature_tokens(row))
+        runs = per_run(row, peak).transform_values { |cost| (cost * usd_rate).round(6) }
+        params.merge(per_reply(row)).merge(runs).merge(per_feature_tokens(row))
+      end
+
+      # Inputs of a saved scenario. Scenarios saved before the system currency held USD provider costs.
+      def from_saved(inputs, usd_rate: SystemCurrency.usd_rate)
+        return inputs if inputs['currency'].present?
+
+        inputs.to_h { |key, value| [key, PROVIDER_MONEY_KEYS.include?(key) ? (value.to_f * usd_rate).round(8) : value] }
       end
 
       private
@@ -85,15 +96,13 @@ module Ai
 
     # `pricing` is Ai::ModelPricing.resolve output; model prices win over typed prices, which win over defaults.
     # Without pricing the calculator only uses the typed numbers and defaults.
-    def initialize(params = {}, defaults: DEFAULTS, pricing: {})
+    def initialize(params = {}, defaults: DEFAULTS, pricing: {}, usd_rate: SystemCurrency.usd_rate)
       params = (params.respond_to?(:to_unsafe_h) ? params.to_unsafe_h : params.to_h).stringify_keys
       @pricing = pricing.to_h
+      @usd_rate = usd_rate
       @sources = {}
       @derived = {}
-      @inputs = defaults.to_h do |key, default|
-        raw = params[key]
-        [key, raw.to_s.strip.empty? ? default : number(raw, default)]
-      end
+      @inputs = build_inputs(params, defaults)
       @models = MODEL_ROLES.index_with { |role| params["#{role}_model"].to_s.strip }
       @typed_runs = RUN_COSTS.reject { |key| params[key].to_s.strip.empty? }
       apply_model_prices
@@ -242,6 +251,14 @@ module Ai
 
     private
 
+    def build_inputs(params, defaults)
+      defaults.to_h do |key, default|
+        raw = params[key]
+        default = convert(default) if PROVIDER_MONEY_KEYS.include?(key)
+        [key, raw.to_s.strip.empty? ? default : number(raw, default)]
+      end
+    end
+
     def apply_model_prices
       price_from('chat', 'input_price' => 'input', 'output_price' => 'output')
       price_from('gap', 'gap_input_price' => 'input', 'gap_output_price' => 'output')
@@ -304,8 +321,12 @@ module Ai
     end
 
     def set_price(key, value, source)
-      @inputs[key] = value.to_f
+      @inputs[key] = convert(value)
       @sources[key] = source
+    end
+
+    def convert(usd)
+      (usd.to_f * @usd_rate).round(8)
     end
 
     def number(raw, default)

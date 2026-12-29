@@ -42,8 +42,9 @@ class Ai::UsageSummary
       features: features
     }
     # Provider cost is only ever exposed to SuperAdmin usage panels.
-    summary[:costs] = costs if @include_cost
-    summary
+    return summary unless @include_cost
+
+    summary.merge(costs: costs, currency: SystemCurrency.client_payload)
   end
 
   private

@@ -4,7 +4,7 @@ module AiTools
       class Error < StandardError; end
 
       def self.record!(account:, amount:, actor: nil, invoice: nil, cycle_id: nil, method: 'manual', reference: nil,
-                       payment_type: 'manual', paid_at: Time.current, notes: nil, currency: 'USD', status: 'completed')
+                       payment_type: 'manual', paid_at: Time.current, notes: nil, currency: SystemCurrency.code, status: 'completed')
         new(account: account, amount: amount, actor: actor, invoice: invoice, cycle_id: cycle_id, method: method,
             reference: reference, payment_type: payment_type, paid_at: paid_at, notes: notes, currency: currency,
             status: status).record!
@@ -22,7 +22,7 @@ module AiTools
         @payment_type = payment_type.to_s.presence || 'manual'
         @paid_at = paid_at
         @notes = notes.to_s.presence
-        @currency = currency.to_s.presence || 'USD'
+        @currency = currency.to_s.presence || SystemCurrency.code
         @status = status.to_s.presence || 'completed'
       end
 

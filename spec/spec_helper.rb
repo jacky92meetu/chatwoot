@@ -17,3 +17,6 @@ RSpec.configure do |config|
     ClimateControl.modify(options, &)
   end
 end
+
+# Specs assert USD amounts and must not fetch exchange rates; currency specs override this.
+ENV['SYSTEM_CURRENCY'] = 'USD'
