@@ -32,6 +32,13 @@ describe AiReplyListener do
     listener.message_created(event)
   end
 
+  it 'does not enqueue an AI reply when AI is disabled for the account' do
+    Ai::Availability.update!(account.id, enabled: false)
+
+    expect(Ai::HubReplyJob).not_to receive(:perform_later)
+    listener.message_created(event)
+  end
+
   it 'sends the quota handoff instead of enqueueing when quota is exhausted' do
     allow(AiTools::AiQuota).to receive(:available?).with(account.id).and_return(false)
 

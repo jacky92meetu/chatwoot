@@ -6,6 +6,7 @@ class Ai::GapFaqEntryIndexJob < ApplicationJob
   def perform(entry_id)
     entry = AiToolsAiGapFaqEntry.find_by(id: entry_id)
     return unless entry && !skip_if_account_suspended(entry.account_id)
+    return if skip_if_ai_disabled(entry.account_id)
 
     source = AiToolsRagSource.find_by(account_id: entry.account_id, name: Ai::GapFaqWriter::ENTRY_SOURCE_NAME)
     return unless source

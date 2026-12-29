@@ -1419,7 +1419,13 @@ export default {
         <div
           v-if="selectedTabKey === 'configuration'"
           class="mx-6"
-          :class="isAWebWidgetInbox ? 'max-w-7xl' : 'max-w-4xl'"
+          :class="
+            isAWebWidgetInbox
+              ? 'max-w-7xl'
+              : isPersonalWhatsappInbox
+                ? ''
+                : 'max-w-4xl'
+          "
         >
           <ConfigurationPage :inbox="inbox" />
         </div>
@@ -1448,7 +1454,7 @@ export default {
           <BotConfiguration v-if="isAgentBotsEnabled" :inbox="inbox" />
           <div
             v-if="isPersonalWhatsappInbox"
-            class="mx-6 max-w-4xl"
+            class="mx-6"
             :class="{ 'mt-6': isAgentBotsEnabled }"
           >
             <AiReplySettings :inbox="inbox" />

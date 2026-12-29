@@ -1,6 +1,7 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useAccount } from 'dashboard/composables/useAccount';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Input from 'dashboard/components-next/input/Input.vue';
 import { aiToolsAiPlaygroundAPI } from 'dashboard/api/aiToolsSettings';
@@ -9,8 +10,11 @@ import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 import { generateTestPhone } from './playgroundPhone';
 import { notifyAiUsageChanged } from './usageEvents';
 import AiUsagePanel from './AiUsagePanel.vue';
+import AiDisabledNotice from './AiDisabledNotice.vue';
 
 const { t } = useI18n();
+const { currentAccount } = useAccount();
+const aiDisabled = computed(() => currentAccount.value?.ai_enabled === false);
 
 const messages = ref([]);
 const input = ref('');
@@ -36,7 +40,9 @@ const phoneForRequest = () => {
   return customerPhone.value.trim();
 };
 
-const canSend = computed(() => input.value.trim() && !isLoading.value);
+const canSend = computed(
+  () => input.value.trim() && !isLoading.value && !aiDisabled.value
+);
 const examples = computed(() => [
   t('AI_TOOLS_SETTINGS.PLAYGROUND.EXAMPLE_HELLO'),
   t('AI_TOOLS_SETTINGS.PLAYGROUND.EXAMPLE_API'),
@@ -104,9 +110,10 @@ const clearChat = () => {
 </script>
 
 <template>
-  <SettingsLayout>
+  <SettingsLayout :class="{ 'ai-disabled': aiDisabled }">
     <template #header>
       <div class="flex flex-col gap-3 w-full">
+        <AiDisabledNotice />
         <BaseSettingsHeader
           :title="t('AI_TOOLS_SETTINGS.PLAYGROUND.TITLE')"
           :description="t('AI_TOOLS_SETTINGS.PLAYGROUND.DESCRIPTION')"
@@ -236,21 +243,27 @@ const clearChat = () => {
                       {{ message.trace.spoke_routing }}
                     </span>
                     <span v-if="message.trace.rag_rerank">
-                      RAG rerank{{ t('AI_TOOLS_SETTINGS.PLAYGROUND.SEPARATOR') }}
+                      RAG rerank{{
+                        t('AI_TOOLS_SETTINGS.PLAYGROUND.SEPARATOR')
+                      }}
                       {{ message.trace.rag_rerank }}
                       <template v-if="message.trace.rag_rerank_candidates">
                         ({{ message.trace.rag_rerank_candidates }})
                       </template>
                     </span>
                     <span v-if="message.trace.rag_best_score !== undefined">
-                      RAG confidence{{ t('AI_TOOLS_SETTINGS.PLAYGROUND.SEPARATOR') }}
+                      RAG confidence{{
+                        t('AI_TOOLS_SETTINGS.PLAYGROUND.SEPARATOR')
+                      }}
                       score {{ message.trace.rag_best_score }}
                       <template v-if="message.trace.rag_margin !== undefined">
                         · margin {{ message.trace.rag_margin }}
                       </template>
                     </span>
                     <span v-if="message.trace.rag_query_expanded">
-                      RAG query expansion{{ t('AI_TOOLS_SETTINGS.PLAYGROUND.SEPARATOR') }}yes
+                      RAG query expansion{{
+                        t('AI_TOOLS_SETTINGS.PLAYGROUND.SEPARATOR')
+                      }}yes
                     </span>
                     <span>
                       {{ t('AI_TOOLS_SETTINGS.PLAYGROUND.HANDOFF')
@@ -262,7 +275,10 @@ const clearChat = () => {
                       }}
                     </span>
                     <span>
-                      {{ t('AI_TOOLS_SETTINGS.PLAYGROUND.CUSTOMER_PHONE_PRESENT')
+                      {{
+                        t(
+                          'AI_TOOLS_SETTINGS.PLAYGROUND.CUSTOMER_PHONE_PRESENT'
+                        )
                       }}{{ t('AI_TOOLS_SETTINGS.PLAYGROUND.SEPARATOR') }}
                       {{
                         message.trace.customer_phone_present

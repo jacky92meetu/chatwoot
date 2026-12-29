@@ -11,11 +11,20 @@ defineProps({
     type: String,
     default: 'default',
   },
+  disabled: {
+    type: Boolean,
+    default: false,
+  },
 });
 </script>
 
 <template>
-  <div class="menu group text-n-slate-12 min-h-7 min-w-0" role="button">
+  <div
+    class="menu group text-n-slate-12 min-h-7 min-w-0"
+    :class="{ 'pointer-events-none opacity-50 cursor-not-allowed': disabled }"
+    role="button"
+    :aria-disabled="disabled"
+  >
     <fluent-icon
       v-if="variant === 'icon' && option.icon"
       :icon="option.icon"

@@ -52,6 +52,8 @@ class Ai::SpokeVerifyJob < ApplicationJob
   end
 
   def perform(account_id)
+    return if skip_if_ai_disabled(account_id)
+
     pending = AiToolsSpokeConfig.where(account_id: account_id).active.order(:name).reject(&:verified?)
     batch = pending.first(MAX_PER_RUN)
     state = { 'state' => 'running', 'started_at' => Time.current.iso8601, 'total' => batch.size,

@@ -20,4 +20,8 @@ class Api::BaseController < ApplicationController
   def check_admin_authorization?
     raise Pundit::NotAuthorizedError unless Current.account_user.administrator?
   end
+
+  def check_admin_or_superadmin_authorization?
+    raise Pundit::NotAuthorizedError unless Current.user.is_a?(SuperAdmin) || Current.account_user&.administrator?
+  end
 end

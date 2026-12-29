@@ -20,6 +20,15 @@ RSpec.describe Ai::HubReplyJob do
       .to have_enqueued_job(described_class)
   end
 
+  it 'does nothing when AI is disabled for the account' do
+    Ai::Availability.update!(account.id, enabled: false)
+
+    described_class.perform_now(account.id, 1, 1, 'hello')
+
+    expect(Ai::HubRouter).not_to have_received(:new)
+    expect(Ai::TypingIndicator).not_to have_received(:with_typing)
+  end
+
   it 'shows typing while the router is processing the reply' do
     expect { described_class.perform_now(account.id, 1, 1, 'hello') }
       .to have_enqueued_job(described_class)

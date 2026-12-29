@@ -244,6 +244,38 @@ RSpec.describe 'Super Admin AI packages', type: :request do
     expect(payload['accounts'].first).to include('account_name' => account.name, 'mode' => 'cycle')
   end
 
+  it 'shows the AI status column and toggles AI availability' do
+    sign_in(super_admin, scope: :super_admin)
+
+    get '/super_admin/ai_packages'
+    expect(response.body).to include('AI Status', 'Enabled')
+
+    expect do
+      post "/super_admin/ai_packages/#{account.id}/toggle_ai", params: { enabled: 'false' }
+    end.to change { Ai::Availability.enabled?(account.id) }.from(true).to(false)
+    expect(response).to redirect_to(super_admin_ai_packages_path)
+    expect(flash[:notice]).to include('disabled')
+
+    get '/super_admin/ai_packages'
+    expect(response.body).to include('Disabled')
+
+    post "/super_admin/ai_packages/#{account.id}/toggle_ai", params: { enabled: 'true' }
+    expect(Ai::Availability.enabled?(account.id)).to be(true)
+  end
+
+  it 'serves and updates AI availability through the AI Hub API' do
+    sign_in(super_admin, scope: :super_admin)
+
+    get "/super_admin/ai_packages/#{account.id}/ai_availability"
+    expect(response).to have_http_status(:success)
+    expect(response.parsed_body).to eq('ai_enabled' => true)
+
+    patch "/super_admin/ai_packages/#{account.id}/ai_availability", params: { enabled: false }, as: :json
+    expect(response).to have_http_status(:success)
+    expect(response.parsed_body).to eq('ai_enabled' => false)
+    expect(Ai::Availability.enabled?(account.id)).to be(false)
+  end
+
   it 'filters the account table by mode' do
     sign_in(super_admin, scope: :super_admin)
 

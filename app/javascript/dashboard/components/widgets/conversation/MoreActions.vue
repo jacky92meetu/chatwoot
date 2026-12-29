@@ -62,6 +62,7 @@ const actionMenuItems = computed(() => {
       label: t('CONVERSATION_SIDEBAR.ASSIGN_TO_AI'),
       action: 'assign_to_ai',
       value: 'assign_to_ai',
+      disabled: inbox.value?.ai_enabled === false,
     });
   }
 

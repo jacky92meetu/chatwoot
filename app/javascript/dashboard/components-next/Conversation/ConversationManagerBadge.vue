@@ -32,7 +32,8 @@ const isAiManaged = computed(
     isAiAssignee.value ||
     (props.conversation?.status === 'pending' &&
       !assignee.value.id &&
-      props.inbox?.ai_available === true)
+      props.inbox?.ai_available === true &&
+      props.inbox?.ai_enabled !== false)
 );
 
 const badge = computed(() => {

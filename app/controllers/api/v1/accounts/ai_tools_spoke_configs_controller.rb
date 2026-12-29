@@ -1,4 +1,6 @@
 class Api::V1::Accounts::AiToolsSpokeConfigsController < Api::V1::Accounts::AiToolsSettingsController
+  include AiAvailabilityGuard
+  before_action :ensure_ai_enabled!, only: %i[test verify verify_pending describe]
   before_action :check_spoke_limit, only: :create
   before_action :reject_while_describing, only: %i[update destroy bulk] # rubocop:disable Rails/LexicallyScopedActionFilter
   before_action :check_test_rate, only: %i[test verify describe]

@@ -295,6 +295,22 @@ class SuperAdmin::AiPackagesController < SuperAdmin::ApplicationController
     render json: { error: e.message }, status: :unprocessable_entity
   end
 
+  def toggle_ai
+    account = Account.find(params[:id])
+    enabled = Ai::Availability.update!(account.id, enabled: params[:enabled])
+    redirect_to super_admin_ai_packages_path,
+                notice: "AI #{enabled ? 'enabled' : 'disabled'} for #{account.name}."
+  end
+
+  def ai_availability
+    render json: Ai::Availability.payload(Account.find(params[:id]).id)
+  end
+
+  def update_ai_availability
+    enabled = Ai::Availability.update!(Account.find(params[:id]).id, enabled: params[:enabled])
+    render json: Ai::Availability.payload(Account.find(params[:id]).id)
+  end
+
   def ai_credits
     account = Account.find(params[:id])
     credit_params = params.require(:ai_credit).permit(:amount, :expires_in_days, :note)

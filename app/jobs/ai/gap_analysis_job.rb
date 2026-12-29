@@ -8,6 +8,10 @@ class Ai::GapAnalysisJob < ApplicationJob
     query = AiToolsAiUnansweredQuery.find_by(id: query_id)
     return unless query && query.fix_status == 'queued'
     return if skip_if_account_suspended(query.account_id)
+    if skip_if_ai_disabled(query.account_id, label: 'Ai::GapAnalysisJob')
+      query.update(fix_status: nil) if query.fix_status == 'queued'
+      return
+    end
 
     if fix_blocked?(query, auto)
       query.update!(fix_status: nil)

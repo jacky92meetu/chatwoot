@@ -3,6 +3,7 @@ class Api::V2::Accounts::ReportsController < Api::V1::Accounts::BaseController
   include Api::V2::Accounts::HeatmapHelper
 
   before_action :check_authorization
+  before_action :check_admin_or_superadmin_authorization?, only: :ai_usage
 
   def index
     builder = V2::Reports::Conversations::ReportBuilder.new(Current.account, report_params)

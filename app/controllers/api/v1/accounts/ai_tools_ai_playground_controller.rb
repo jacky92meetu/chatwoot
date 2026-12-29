@@ -1,5 +1,7 @@
 class Api::V1::Accounts::AiToolsAiPlaygroundController < Api::V1::Accounts::BaseController
+  include AiAvailabilityGuard
   before_action :check_admin_authorization?
+  before_action :ensure_ai_enabled!
   rescue_from Ai::ActionCharges::InsufficientCreditsError do |error|
     render json: { error: error.message }, status: :unprocessable_entity
   end

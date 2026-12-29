@@ -132,6 +132,7 @@ if resource.email?
 end
 
 json.ai_available AiToolsTenantRoute.exists?(account_id: resource.account_id, is_active: true)
+json.ai_enabled Ai::Availability.enabled?(resource.account_id)
 
 if resource.personal_whatsapp? && Current.account_user&.administrator?
   json.ai_reply_settings resource.ai_reply_settings

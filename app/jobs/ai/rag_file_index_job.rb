@@ -6,6 +6,7 @@ class Ai::RagFileIndexJob < ApplicationJob
 
   def perform(account_id, hub_config_id)
     return if skip_if_account_suspended(account_id)
+    return if skip_if_ai_disabled(account_id)
 
     account = Account.find_by(id: account_id)
     config = AiToolsRagSource.find_by(id: hub_config_id, account_id: account_id)

@@ -1,7 +1,7 @@
 <script>
 import { mapGetters } from 'vuex';
 import { useAlert } from 'dashboard/composables';
-import SettingsFieldSection from 'dashboard/components-next/Settings/SettingsFieldSection.vue';
+import SettingsToggleSection from 'dashboard/components-next/Settings/SettingsToggleSection.vue';
 import LoadingState from 'dashboard/components/widgets/LoadingState.vue';
 import NextButton from 'dashboard/components-next/button/Button.vue';
 import SelectInput from 'dashboard/components-next/select/Select.vue';
@@ -9,7 +9,7 @@ import SelectInput from 'dashboard/components-next/select/Select.vue';
 export default {
   components: {
     LoadingState,
-    SettingsFieldSection,
+    SettingsToggleSection,
     NextButton,
     SelectInput,
   },
@@ -84,23 +84,26 @@ export default {
 </script>
 
 <template>
-  <div class="mx-6 max-w-4xl">
+  <div class="mx-6">
     <LoadingState v-if="uiFlags.isFetching || uiFlags.isFetchingAgentBot" />
     <form v-else @submit.prevent="updateActiveAgentBot">
-      <SettingsFieldSection
-        :label="$t('AGENT_BOTS.BOT_CONFIGURATION.TITLE')"
-        :help-text="$t('AGENT_BOTS.BOT_CONFIGURATION.DESC')"
-        class="[&>div]:!items-start"
+      <SettingsToggleSection
+        hide-toggle
+        :header="$t('AGENT_BOTS.BOT_CONFIGURATION.TITLE')"
+        :description="$t('AGENT_BOTS.BOT_CONFIGURATION.DESC')"
       >
-        <SelectInput
-          v-model="selectedAgentBotId"
-          :placeholder="$t('AGENT_BOTS.BOT_CONFIGURATION.SELECT_PLACEHOLDER')"
-          :options="agentBots.map(bot => ({ value: bot.id, label: bot.name }))"
-        />
-        <template #extra>
-          <div class="grid grid-cols-1 lg:grid-cols-8 mt-3">
-            <div class="col-span-1 lg:col-span-2 invisible" />
-            <div class="col-span-1 lg:col-span-6 flex gap-2 mx-1">
+        <template #editor>
+          <div class="flex flex-col gap-3">
+            <SelectInput
+              v-model="selectedAgentBotId"
+              :placeholder="
+                $t('AGENT_BOTS.BOT_CONFIGURATION.SELECT_PLACEHOLDER')
+              "
+              :options="
+                agentBots.map(bot => ({ value: bot.id, label: bot.name }))
+              "
+            />
+            <div class="flex gap-2">
               <NextButton
                 type="submit"
                 :label="$t('AGENT_BOTS.BOT_CONFIGURATION.SUBMIT')"
@@ -119,7 +122,7 @@ export default {
             </div>
           </div>
         </template>
-      </SettingsFieldSection>
+      </SettingsToggleSection>
     </form>
   </div>
 </template>

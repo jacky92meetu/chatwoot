@@ -33,4 +33,16 @@ RSpec.describe 'AI usage report API', type: :request do
 
     expect(response).to have_http_status(:unauthorized)
   end
+
+  it 'rejects agents with report_manage permission' do
+    custom_role = create(:custom_role, account: account, permissions: ['report_manage'])
+    report_manager = create(:user, account: account, role: :agent)
+    account.account_users.find_by!(user_id: report_manager.id).update!(custom_role: custom_role)
+
+    get "/api/v2/accounts/#{account.id}/reports/ai_usage",
+        params: { since: 30.days.ago.to_i, until: Time.current.to_i },
+        headers: report_manager.create_new_auth_token
+
+    expect(response).to have_http_status(:unauthorized)
+  end
 end

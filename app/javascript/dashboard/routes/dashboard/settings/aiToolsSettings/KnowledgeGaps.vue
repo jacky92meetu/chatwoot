@@ -14,6 +14,7 @@ import {
 } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
+import { useAccount } from 'dashboard/composables/useAccount';
 import { useMapGetter } from 'dashboard/composables/store';
 import { useCountdown } from 'dashboard/composables/useCountdown';
 import {
@@ -37,8 +38,11 @@ import {
 import SettingsLayout from '../SettingsLayout.vue';
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 import AiUsagePanel from './AiUsagePanel.vue';
+import AiDisabledNotice from './AiDisabledNotice.vue';
 
 const { t, te } = useI18n();
+const { currentAccount } = useAccount();
+const aiDisabled = computed(() => currentAccount.value?.ai_enabled === false);
 const currentUser = useMapGetter('getCurrentUser');
 const currentAccountId = useMapGetter('getCurrentAccountId');
 const isSuperAdmin = computed(() => currentUser.value?.type === 'SuperAdmin');
@@ -226,7 +230,8 @@ const showAnalyse = record =>
   record.status === 'open' && record.analyzable && record.can_analyse;
 
 const apiError = error =>
-  error?.response?.data?.error || t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.UPDATE_ERROR');
+  error?.response?.data?.error ||
+  t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.UPDATE_ERROR');
 
 const formatDate = value => (value ? new Date(value).toLocaleString() : '—');
 
@@ -577,7 +582,9 @@ const approvedFixLines = record => {
         `: ${analysis.approved_rule || '—'}`
     );
   } else if (analysis.approved_rule) {
-    const keywords = Array(analysis.approved_keywords || analysis.approved_keyword)
+    const keywords = Array(
+      analysis.approved_keywords || analysis.approved_keyword
+    )
       .filter(Boolean)
       .join(', ');
     lines.push(
@@ -736,13 +743,16 @@ const saveRule = async () => {
     return;
   isSavingRule.value = true;
   try {
-    await aiToolsAiUnansweredQueriesAPI.addIntentKeyword(reviewRecord.value.id, {
-      keywords,
-      name: ruleId.value ? '' : ruleName.value.trim(),
-      description: ruleId.value ? '' : ruleDescription.value.trim(),
-      rule_id: ruleId.value,
-      reply: ruleReply.value,
-    });
+    await aiToolsAiUnansweredQueriesAPI.addIntentKeyword(
+      reviewRecord.value.id,
+      {
+        keywords,
+        name: ruleId.value ? '' : ruleName.value.trim(),
+        description: ruleId.value ? '' : ruleDescription.value.trim(),
+        rule_id: ruleId.value,
+        reply: ruleReply.value,
+      }
+    );
     useAlert(t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.SAVED'));
     closeReview();
     await fetchRecords({ silent: true });
@@ -910,12 +920,14 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
 
 <template>
   <SettingsLayout
+    :class="{ 'ai-disabled': aiDisabled }"
     :is-loading="isLoading"
     :loading-message="t('AI_TOOLS_SETTINGS.LOADING')"
     :no-records-found="!isLoading && !records.length"
     :no-records-message="t('AI_TOOLS_SETTINGS.NO_RECORDS')"
   >
     <template #header>
+      <AiDisabledNotice />
       <BaseSettingsHeader
         v-model:search-query="searchQuery"
         :title="t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.TITLE')"
@@ -941,7 +953,9 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                   <div v-if="meta.daily_analysis?.limit > 0">
                     <div class="flex items-center justify-between text-xs">
                       <span>
-                        {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_LABEL') }}
+                        {{
+                          t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_LABEL')
+                        }}
                       </span>
                       <span
                         :class="
@@ -949,10 +963,13 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                         "
                       >
                         {{
-                          t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_COUNTER', {
-                            used: meta.daily_analysis.used || 0,
-                            limit: meta.daily_analysis.limit,
-                          })
+                          t(
+                            'AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_COUNTER',
+                            {
+                              used: meta.daily_analysis.used || 0,
+                              limit: meta.daily_analysis.limit,
+                            }
+                          )
                         }}
                       </span>
                     </div>
@@ -977,7 +994,9 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                     </div>
                     <p class="mt-1 mb-0 text-xs">
                       {{
-                        t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_RESET_HINT')
+                        t(
+                          'AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.DAILY_RESET_HINT'
+                        )
                       }}
                       <template
                         v-if="
@@ -1007,15 +1026,20 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                   >
                     <span>
                       {{
-                        t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVAL_CREDITS')
+                        t(
+                          'AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVAL_CREDITS'
+                        )
                       }}
                     </span>
                     <span class="font-medium whitespace-nowrap text-n-slate-12">
                       {{
-                        t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVAL_VALUE', {
-                          month: meta.fix_credits_month || 0,
-                          total: meta.fix_credits_total || 0,
-                        })
+                        t(
+                          'AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.APPROVAL_VALUE',
+                          {
+                            month: meta.fix_credits_month || 0,
+                            total: meta.fix_credits_total || 0,
+                          }
+                        )
                       }}
                     </span>
                   </div>
@@ -1028,7 +1052,11 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                     class="flex items-center justify-between gap-2"
                   >
                     <span>
-                      {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.SUGGEST_CREDITS') }}
+                      {{
+                        t(
+                          'AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.SUGGEST_CREDITS'
+                        )
+                      }}
                     </span>
                     <span class="font-medium whitespace-nowrap text-n-slate-12">
                       {{
@@ -1296,7 +1324,9 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                 "
                 class="mt-1 mb-0 text-xs text-n-amber-11 [overflow-wrap:anywhere]"
               >
-                {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.VERIFICATION_FAILED') }}
+                {{
+                  t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.VERIFICATION_FAILED')
+                }}
                 <span v-if="record.ai_analysis.verification.error">
                   {{ record.ai_analysis.verification.error }}
                 </span>
@@ -1327,7 +1357,9 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                 />
                 <Button
                   v-if="record.fix_status === 'approved'"
-                  v-tooltip.top="t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.REVERT')"
+                  v-tooltip.top="
+                    t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.REVERT')
+                  "
                   icon="i-lucide-undo-2"
                   slate
                   sm
@@ -1586,7 +1618,10 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                 ? t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_LIMIT_REACHED', {
                     limit: spokeTests.limit,
                   })
-                : t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_COUNTER', spokeTests)
+                : t(
+                    'AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_COUNTER',
+                    spokeTests
+                  )
             }}
           </span>
           <span class="text-xs text-n-slate-11">
@@ -1702,7 +1737,10 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                 ? t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_LIMIT_REACHED', {
                     limit: draftTests.limit,
                   })
-                : t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_COUNTER', draftTests)
+                : t(
+                    'AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.TEST_COUNTER',
+                    draftTests
+                  )
             }}
           </span>
           <span class="text-xs text-n-slate-11">
@@ -1759,7 +1797,9 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             <p class="mt-1 mb-0 text-xs text-n-slate-11">
               {{
                 keywordRuleDraft
-                  ? t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.KEYWORD_CARD_SUGGESTED')
+                  ? t(
+                      'AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.KEYWORD_CARD_SUGGESTED'
+                    )
                   : t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.KEYWORD_CARD_HINT')
               }}
             </p>
@@ -1792,7 +1832,9 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
           <input
             v-model="ruleName"
             type="text"
-            :placeholder="t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.NAME_HINT')"
+            :placeholder="
+              t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.NAME_HINT')
+            "
           />
         </label>
         <div class="flex flex-col gap-1">
@@ -1816,7 +1858,9 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
                 "
                 @click="removeRuleKeyword(index)"
               >
-                {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REMOVE_SYMBOL') }}
+                {{
+                  t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REMOVE_SYMBOL')
+                }}
               </button>
             </span>
             <input
@@ -1824,7 +1868,9 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
               type="text"
               class="flex-1 min-w-[12rem] !mb-0 !border-0 !p-0 !shadow-none !bg-transparent"
               :placeholder="
-                t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.KEYWORD_PLACEHOLDER')
+                t(
+                  'AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.KEYWORD_PLACEHOLDER'
+                )
               "
               @keydown.enter.prevent="addRuleKeyword"
             />
@@ -1832,7 +1878,9 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
               faded
               slate
               sm
-              :label="t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.ADD_KEYWORD')"
+              :label="
+                t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.ADD_KEYWORD')
+              "
               @click="addRuleKeyword"
             />
           </div>
@@ -1846,26 +1894,29 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             v-model="ruleDescription"
             rows="2"
             :placeholder="
-              t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.DESCRIPTION_PLACEHOLDER')
+              t(
+                'AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.DESCRIPTION_PLACEHOLDER'
+              )
             "
           />
         </label>
         <label class="text-xs text-n-slate-11">
           {{
             liveRecord?.ai_analysis?.verdict === 'content_missing'
-              ? t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_REQUIRED_LABEL')
+              ? t(
+                  'AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_REQUIRED_LABEL'
+                )
               : t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_OPTIONAL')
           }}
           <textarea
             v-model="ruleReply"
             rows="3"
-            :placeholder="t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_HINT')"
+            :placeholder="
+              t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_HINT')
+            "
           />
         </label>
-        <p
-          v-if="keywordRuleNeedsReply"
-          class="mb-0 text-xs text-n-amber-11"
-        >
+        <p v-if="keywordRuleNeedsReply" class="mb-0 text-xs text-n-amber-11">
           {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.RULE.REPLY_REQUIRED') }}
         </p>
         <p class="mb-0 text-xs text-n-amber-11">

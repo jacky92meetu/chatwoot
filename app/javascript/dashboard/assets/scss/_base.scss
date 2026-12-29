@@ -40,6 +40,21 @@ dl:not(.reset-base) {
   @apply mb-0;
 }
 
+.ai-disabled {
+  button:not(.reset-base),
+  input[type='submit'],
+  input[type='checkbox'],
+  select,
+  textarea,
+  input[type='text'],
+  input[type='number'],
+  input[type='search'] {
+    pointer-events: none !important;
+    opacity: 0.5 !important;
+    cursor: not-allowed !important;
+  }
+}
+
 // Button base
 button {
   font-family: inherit;

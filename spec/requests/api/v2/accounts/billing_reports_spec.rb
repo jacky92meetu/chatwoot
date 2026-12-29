@@ -34,4 +34,16 @@ RSpec.describe 'Account billing reports', type: :request do
     get "/api/v2/accounts/#{account.id}/reports/billing_cycles"
     expect(response).to have_http_status(:unauthorized)
   end
+
+  it 'rejects agents and custom report managers' do
+    agent = create(:user, account: account, role: :agent)
+    get "/api/v2/accounts/#{account.id}/reports/billing_cycles", headers: agent.create_new_auth_token
+    expect(response).to have_http_status(:unauthorized)
+
+    custom_role = create(:custom_role, account: account, permissions: ['report_manage'])
+    report_manager = create(:user, account: account, role: :agent)
+    account.account_users.find_by!(user_id: report_manager.id).update!(custom_role: custom_role)
+    get "/api/v2/accounts/#{account.id}/reports/billing_cycles", headers: report_manager.create_new_auth_token
+    expect(response).to have_http_status(:unauthorized)
+  end
 end

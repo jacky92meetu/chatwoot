@@ -5,11 +5,12 @@ import { useStore } from 'vuex';
 import { useAlert } from 'dashboard/composables';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Input from 'dashboard/components-next/input/Input.vue';
-import SettingsFieldSection from 'dashboard/components-next/Settings/SettingsFieldSection.vue';
 import SettingsToggleSection from 'dashboard/components-next/Settings/SettingsToggleSection.vue';
 import TagMultiSelectComboBox from 'dashboard/components-next/combobox/TagMultiSelectComboBox.vue';
 import WhatsappChannelAPI from 'dashboard/api/channel/whatsappChannel';
 import { getHelpUrlForFeature } from 'dashboard/helper/featureHelper';
+import { useAccount } from 'dashboard/composables/useAccount';
+import AiDisabledNotice from 'dashboard/routes/dashboard/settings/aiToolsSettings/AiDisabledNotice.vue';
 import Icon from 'dashboard/components-next/icon/Icon.vue';
 
 const props = defineProps({
@@ -18,6 +19,8 @@ const props = defineProps({
 
 const { t } = useI18n();
 const store = useStore();
+const { currentAccount } = useAccount();
+const aiDisabled = computed(() => currentAccount.value?.ai_enabled === false);
 const replyDocsUrl = getHelpUrlForFeature('ai_replies');
 const humanTakeoverDocsUrl = getHelpUrlForFeature('ai_human_takeover');
 const audience = ref({ contacts: [], groups: [] });
@@ -105,14 +108,18 @@ const resetForm = () => {
 const loadAudience = async () => {
   isLoadingGroups.value = true;
   try {
-    const { data } = await WhatsappChannelAPI.getWhatsappAudience(props.inbox.id);
+    const { data } = await WhatsappChannelAPI.getWhatsappAudience(
+      props.inbox.id
+    );
     audience.value = {
       contacts: data.contacts || [],
       groups: data.groups || [],
     };
   } catch {
     try {
-      const { data } = await WhatsappChannelAPI.getWhatsappGroups(props.inbox.id);
+      const { data } = await WhatsappChannelAPI.getWhatsappGroups(
+        props.inbox.id
+      );
       audience.value = { contacts: [], groups: data.groups || [] };
     } catch {
       audience.value = { contacts: [], groups: [] };
@@ -164,160 +171,131 @@ onMounted(() => {
 </script>
 
 <template>
-  <SettingsFieldSection
+  <SettingsToggleSection
     v-if="inbox.personal_whatsapp"
-    :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.TITLE')"
-    :help-text="t('INBOX_MGMT.AI_REPLY_SETTINGS.DESCRIPTION')"
+    :class="{ 'ai-disabled': aiDisabled }"
+    hide-toggle
+    :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.TITLE')"
+    :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.DESCRIPTION')"
     :docs-url="replyDocsUrl"
     :docs-label="t('INBOX_MGMT.AI_REPLY_SETTINGS.LEARN_MORE')"
   >
-    <div class="flex flex-col gap-3">
-      <SettingsToggleSection
-        v-model="form.inbound_selected"
-        :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.TITLE')"
-        :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.DESCRIPTION')"
-      />
-
-      <div v-if="form.inbound_selected" class="flex flex-col gap-2">
-        <TagMultiSelectComboBox
-          v-model="form.inbound_chat_ids"
-          :options="inboundOptions"
-          :placeholder="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.PLACEHOLDER')"
-          :search-placeholder="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.SEARCH')"
-          :empty-state="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.EMPTY')"
+    <template #editor>
+      <div class="flex flex-col gap-3">
+        <AiDisabledNotice class="mb-0" />
+        <SettingsToggleSection
+          v-model="form.inbound_selected"
+          :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.TITLE')"
+          :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.DESCRIPTION')"
         />
-        <div class="flex items-center gap-2">
-          <Button
-            size="sm"
-            faded
-            slate
-            :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.REFRESH')"
-            :is-loading="isLoadingGroups"
-            @click="loadAudience"
+
+        <div v-if="form.inbound_selected" class="flex flex-col gap-2">
+          <TagMultiSelectComboBox
+            v-model="form.inbound_chat_ids"
+            :options="inboundOptions"
+            :placeholder="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.PLACEHOLDER')"
+            :search-placeholder="
+              t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.SEARCH')
+            "
+            :empty-state="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.EMPTY')"
           />
-          <span class="text-xs text-n-slate-11">
-            {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.HINT') }}
-          </span>
+          <div class="flex items-center gap-2">
+            <Button
+              size="sm"
+              faded
+              slate
+              :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.REFRESH')"
+              :is-loading="isLoadingGroups"
+              @click="loadAudience"
+            />
+            <span class="text-xs text-n-slate-11">
+              {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.INBOUND.HINT') }}
+            </span>
+          </div>
         </div>
-      </div>
 
-      <SettingsToggleSection
-        v-model="form.reply_in_direct"
-        :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.DIRECT.TITLE')"
-        :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.DIRECT.DESCRIPTION')"
-      />
-
-      <SettingsToggleSection
-        v-model="form.reply_in_groups"
-        :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.TITLE')"
-        :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.DESCRIPTION')"
-      />
-
-      <div v-if="form.reply_in_groups" class="flex flex-col gap-2">
-        <TagMultiSelectComboBox
-          v-model="form.group_ids"
-          :options="groupOptions"
-          :placeholder="t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.PLACEHOLDER')"
-          :search-placeholder="t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.SEARCH')"
-          :empty-state="t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.EMPTY')"
+        <SettingsToggleSection
+          v-model="form.reply_in_direct"
+          :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.DIRECT.TITLE')"
+          :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.DIRECT.DESCRIPTION')"
         />
-        <div class="flex items-center gap-2">
-          <Button
-            size="sm"
-            faded
-            slate
-            :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.REFRESH')"
-            :is-loading="isLoadingGroups"
-            @click="loadAudience"
+
+        <SettingsToggleSection
+          v-model="form.reply_in_groups"
+          :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.TITLE')"
+          :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.DESCRIPTION')"
+        />
+
+        <div v-if="form.reply_in_groups" class="flex flex-col gap-2">
+          <TagMultiSelectComboBox
+            v-model="form.group_ids"
+            :options="groupOptions"
+            :placeholder="t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.PLACEHOLDER')"
+            :search-placeholder="
+              t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.SEARCH')
+            "
+            :empty-state="t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.EMPTY')"
           />
-          <span class="text-xs text-n-slate-11">
-            {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.HINT') }}
+          <div class="flex items-center gap-2">
+            <Button
+              size="sm"
+              faded
+              slate
+              :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.REFRESH')"
+              :is-loading="isLoadingGroups"
+              @click="loadAudience"
+            />
+            <span class="text-xs text-n-slate-11">
+              {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.GROUPS.HINT') }}
+            </span>
+          </div>
+        </div>
+
+        <Input
+          v-model="form.keyword"
+          :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.KEYWORD.TITLE')"
+          :placeholder="t('INBOX_MGMT.AI_REPLY_SETTINGS.KEYWORD.PLACEHOLDER')"
+          :message="t('INBOX_MGMT.AI_REPLY_SETTINGS.KEYWORD.DESCRIPTION')"
+        />
+
+        <SettingsToggleSection
+          v-model="form.reply_to_customer"
+          :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.QUOTE.TITLE')"
+          :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.QUOTE.DESCRIPTION')"
+        />
+
+        <SettingsToggleSection
+          v-model="form.followup_after_keyword"
+          :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.FOLLOWUP.TITLE')"
+          :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.FOLLOWUP.DESCRIPTION')"
+        />
+
+        <SettingsToggleSection
+          v-model="form.reply_to_self"
+          :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.SELF_CHAT.TITLE')"
+          :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.SELF_CHAT.DESCRIPTION')"
+        />
+
+        <div class="flex flex-col gap-2">
+          <span class="text-sm font-medium text-n-slate-12">
+            {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.TITLE') }}
           </span>
-        </div>
-      </div>
-
-      <Input
-        v-model="form.keyword"
-        :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.KEYWORD.TITLE')"
-        :placeholder="t('INBOX_MGMT.AI_REPLY_SETTINGS.KEYWORD.PLACEHOLDER')"
-        :message="t('INBOX_MGMT.AI_REPLY_SETTINGS.KEYWORD.DESCRIPTION')"
-      />
-
-      <SettingsToggleSection
-        v-model="form.reply_to_customer"
-        :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.QUOTE.TITLE')"
-        :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.QUOTE.DESCRIPTION')"
-      />
-
-      <SettingsToggleSection
-        v-model="form.followup_after_keyword"
-        :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.FOLLOWUP.TITLE')"
-        :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.FOLLOWUP.DESCRIPTION')"
-      />
-
-      <SettingsToggleSection
-        v-model="form.reply_to_self"
-        :header="t('INBOX_MGMT.AI_REPLY_SETTINGS.SELF_CHAT.TITLE')"
-        :description="t('INBOX_MGMT.AI_REPLY_SETTINGS.SELF_CHAT.DESCRIPTION')"
-      />
-
-      <div class="flex flex-col gap-2">
-        <span class="text-sm font-medium text-n-slate-12">
-          {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.TITLE') }}
-        </span>
-        <span class="text-xs text-n-slate-11">
-          {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.DESCRIPTION') }}
-        </span>
-        <a
-          :href="humanTakeoverDocsUrl"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center w-fit gap-1 text-sm font-medium text-n-blue-11 hover:underline"
-        >
-          {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.LEARN_MORE') }}
-          <Icon
-            icon="i-lucide-chevron-right"
-            class="flex-shrink-0 text-n-blue-11 size-4"
-          />
-        </a>
-        <select v-model="form.human_takeover_mode" class="!mb-0">
-          <option value="default">
-            {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MODE_DEFAULT') }}
-          </option>
-          <option value="on">
-            {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MODE_ON') }}
-          </option>
-          <option value="off">
-            {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MODE_OFF') }}
-          </option>
-        </select>
-        <div v-if="form.human_takeover_mode !== 'off'" class="flex gap-3">
-          <Input
-            v-model="form.human_takeover_minutes"
-            type="number"
-            :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MINUTES')"
-            :placeholder="
-              t(
-                'INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MINUTES_PLACEHOLDER'
-              )
-            "
-          />
-          <Input
-            v-model="form.human_takeover_resume_keyword"
-            :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.KEYWORD')"
-            :placeholder="
-              t(
-                'INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.KEYWORD_PLACEHOLDER'
-              )
-            "
-          />
-        </div>
-        <label
-          v-if="form.human_takeover_mode !== 'off'"
-          class="block mt-3 text-sm"
-        >
-          {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.AUTO_RETURN') }}
-          <select v-model="form.human_takeover_auto_return" class="!mb-0">
+          <span class="text-xs text-n-slate-11">
+            {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.DESCRIPTION') }}
+          </span>
+          <a
+            :href="humanTakeoverDocsUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center w-fit gap-1 text-sm font-medium text-n-blue-11 hover:underline"
+          >
+            {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.LEARN_MORE') }}
+            <Icon
+              icon="i-lucide-chevron-right"
+              class="flex-shrink-0 text-n-blue-11 size-4"
+            />
+          </a>
+          <select v-model="form.human_takeover_mode" class="!mb-0">
             <option value="default">
               {{
                 t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MODE_DEFAULT')
@@ -330,22 +308,64 @@ onMounted(() => {
               {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MODE_OFF') }}
             </option>
           </select>
-          <span class="block mt-1 text-xs text-n-slate-11">
-            {{
-              t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.AUTO_RETURN_HINT')
-            }}
-          </span>
-        </label>
-      </div>
+          <div v-if="form.human_takeover_mode !== 'off'" class="flex gap-3">
+            <Input
+              v-model="form.human_takeover_minutes"
+              type="number"
+              :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MINUTES')"
+              :placeholder="
+                t(
+                  'INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MINUTES_PLACEHOLDER'
+                )
+              "
+            />
+            <Input
+              v-model="form.human_takeover_resume_keyword"
+              :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.KEYWORD')"
+              :placeholder="
+                t(
+                  'INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.KEYWORD_PLACEHOLDER'
+                )
+              "
+            />
+          </div>
+          <label
+            v-if="form.human_takeover_mode !== 'off'"
+            class="block mt-3 text-sm"
+          >
+            {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.AUTO_RETURN') }}
+            <select v-model="form.human_takeover_auto_return" class="!mb-0">
+              <option value="default">
+                {{
+                  t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MODE_DEFAULT')
+                }}
+              </option>
+              <option value="on">
+                {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MODE_ON') }}
+              </option>
+              <option value="off">
+                {{ t('INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.MODE_OFF') }}
+              </option>
+            </select>
+            <span class="block mt-1 text-xs text-n-slate-11">
+              {{
+                t(
+                  'INBOX_MGMT.AI_REPLY_SETTINGS.HUMAN_TAKEOVER.AUTO_RETURN_HINT'
+                )
+              }}
+            </span>
+          </label>
+        </div>
 
-      <div class="flex justify-end">
-        <Button
-          size="sm"
-          :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.SAVE')"
-          :is-loading="isSaving"
-          @click="save"
-        />
+        <div class="flex justify-end">
+          <Button
+            size="sm"
+            :label="t('INBOX_MGMT.AI_REPLY_SETTINGS.SAVE')"
+            :is-loading="isSaving"
+            @click="save"
+          />
+        </div>
       </div>
-    </div>
-  </SettingsFieldSection>
+    </template>
+  </SettingsToggleSection>
 </template>

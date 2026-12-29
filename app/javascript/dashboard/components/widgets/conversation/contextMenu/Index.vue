@@ -242,6 +242,10 @@ export default {
       // Don't show snooze if the conversation is already snoozed/resolved/pending
       return this.status === wootConstants.STATUS_TYPE.OPEN;
     },
+    inboxAiEnabled() {
+      const inbox = this.$store.getters['inboxes/getInbox'](this.inboxId);
+      return inbox?.ai_enabled !== false;
+    },
     showAssignToAi() {
       const inbox = this.$store.getters['inboxes/getInbox'](this.inboxId);
       if (!inbox?.ai_available) return false;
@@ -368,7 +372,8 @@ export default {
       <MenuItem
         :option="assignToAiOption"
         variant="icon"
-        @click.stop="$emit('assignToAi')"
+        :disabled="!inboxAiEnabled"
+        @click.stop="inboxAiEnabled && $emit('assignToAi')"
       />
       <hr class="m-1 rounded border-b border-n-weak dark:border-n-weak" />
     </template>

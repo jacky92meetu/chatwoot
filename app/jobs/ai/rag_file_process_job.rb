@@ -8,6 +8,10 @@ class Ai::RagFileProcessJob < ApplicationJob
     upload = AiToolsRagUpload.find_by(id: upload_id)
     return unless upload
     return if upload.account&.suspended?
+    if skip_if_ai_disabled(upload.account_id)
+      upload.update(status: 'failed', stage: 'failed', error: Ai::Availability::DISABLED_MESSAGE, finished_at: Time.current)
+      return
+    end
 
     AiTools::RagReindexQuota.ensure_available!(
       upload.account_id, message: 'Not enough AI credits to process this file. Please top up AI credits and try again.'

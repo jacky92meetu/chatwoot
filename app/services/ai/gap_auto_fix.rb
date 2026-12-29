@@ -18,6 +18,7 @@ module Ai
 
     def self.startable?(record)
       return false unless record
+      return false if Ai::Availability.disabled?(record.account_id)
       if record.question_occurrences >= STOP_AFTER_REPEATS
         stop_auto_fix!(record)
         return false

@@ -22,6 +22,7 @@ import RateLimitSettingsPanel from './RateLimitSettingsPanel.vue';
 import DebugSettingsPanel from './DebugSettingsPanel.vue';
 import AiActionChargesPanel from './AiActionChargesPanel.vue';
 import AiUsagePanel from './AiUsagePanel.vue';
+import AiAvailabilityPanel from './AiAvailabilityPanel.vue';
 
 defineProps({
   showDateFilter: { type: Boolean, default: false },
@@ -50,6 +51,7 @@ const onTabChange = tab => {
 
 <template>
   <div>
+    <AiAvailabilityPanel />
     <div class="mb-3 overflow-x-auto">
       <TabBar
         :tabs="tabs"

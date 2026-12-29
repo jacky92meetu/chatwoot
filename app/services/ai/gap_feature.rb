@@ -19,7 +19,7 @@ class Ai::GapFeature
 
   class << self
     def fix_enabled?(account_id)
-      read(account_id, FIX)
+      Ai::Availability.enabled?(account_id) && read(account_id, FIX)
     end
 
     def auto_fix_enabled?(account_id)

@@ -19,6 +19,7 @@ class AiTools::RagIndexer
   def start!(fresh: false)
     fresh = ActiveModel::Type::Boolean.new.cast(fresh) == true
     raise Error.new('Account is suspended.', status: :forbidden) if @account.suspended?
+    raise Error.new(Ai::Availability::DISABLED_MESSAGE, status: :forbidden) if Ai::Availability.disabled?(@account.id)
 
     AiToolsRagRun.expire_stale!(@account.id, batch: batch_embeddings?)
     discard_paused_run! if fresh

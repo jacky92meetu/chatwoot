@@ -12,6 +12,7 @@ module Ai
     end
 
     def perform(account_id)
+      return if skip_if_ai_disabled(account_id)
       return unless Ai::SpokeRouting.enabled?(account_id)
 
       Ai::SpokeEmbedder.call(account_id)

@@ -453,6 +453,7 @@
     "BILLING_REPORTS": "Billing Reports"
   },
   "AI_TOOLS_SETTINGS": {
+    "AI_DISABLED_NOTICE": "AI is disabled for this account. AI features are paused until your administrator re-enables them.",
     "TABS": {
       "USAGE": "Usage",
       "ASSISTANT_BEHAVIOUR": "Assistant & behaviour",
@@ -470,6 +471,18 @@
       "CLEAR": "Clear selection",
       "SELECT_ALL": "Select all {count} matching records",
       "CONFIRM_DELETE": "Delete {count} selected records? This cannot be undone."
+    },
+    "AI_AVAILABILITY": {
+      "TITLE": "AI service availability",
+      "DESCRIPTION": "Disable AI to pause all AI replies, RAG indexing, suggestions, playground, gap fixes and API-spoke processing for this account. Chatwoot continues to work normally. Existing settings and usage are kept.",
+      "LABEL": "AI status",
+      "ENABLED": "Enabled",
+      "DISABLED": "Disabled",
+      "SAVE": "Save AI status",
+      "SAVED": "AI status saved.",
+      "DISABLE_CONFIRM": "Disable AI for this account? All AI replies, RAG indexing, suggestions, playground, gap fixes and API-spoke processing will pause until re-enabled.",
+      "ENABLE_CONFIRM": "Enable AI for this account? AI features will resume using the existing configuration.",
+      "ERROR": "Could not update AI status."
     },
     "AI_HUB": {
       "TITLE": "AI configuration",

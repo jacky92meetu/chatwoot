@@ -96,6 +96,9 @@ class Api::V1::Accounts::ConversationsController < Api::V1::Accounts::BaseContro
   end
 
   def assign_to_ai
+    if Ai::Availability.disabled?(Current.account.id)
+      return render json: { error: Ai::Availability::DISABLED_MESSAGE }, status: :unprocessable_entity
+    end
     unless AiToolsTenantRoute.exists?(account_id: Current.account.id, is_active: true)
       return render json: { error: 'AI service is not available for this account.' }, status: :unprocessable_entity
     end

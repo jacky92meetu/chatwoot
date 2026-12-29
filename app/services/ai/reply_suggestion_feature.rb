@@ -24,7 +24,7 @@ class Ai::ReplySuggestionFeature
     end
 
     def active?(account_id)
-      enabled?(account_id) && account_enabled?(account_id)
+      Ai::Availability.enabled?(account_id) && enabled?(account_id) && account_enabled?(account_id)
     end
 
     def max_per_day(account_id)
@@ -48,12 +48,19 @@ class Ai::ReplySuggestionFeature
         reply_suggestion_charge: Ai::ActionCharges.amount_for(account_id, ACTION) }
     end
 
+    def configured?(account_id)
+      enabled?(account_id) && account_enabled?(account_id)
+    end
+
     # What the agent dashboard needs to show the button and its meter.
     def agent_payload(account_id)
-      payload(account_id).merge(available: active?(account_id))
+      payload(account_id).merge(available: active?(account_id),
+                                configured: configured?(account_id),
+                                ai_enabled: Ai::Availability.enabled?(account_id))
     end
 
     def check!(account_id)
+      raise DisabledError, Ai::Availability::DISABLED_MESSAGE if Ai::Availability.disabled?(account_id)
       raise DisabledError, 'AI reply suggestions are turned off for this account.' unless active?(account_id)
 
       current = status(account_id)

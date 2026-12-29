@@ -31,6 +31,11 @@ const meta = {
   permissions: ['administrator', 'report_manage'],
 };
 
+const adminOnlyMeta = {
+  ...meta,
+  permissions: ['administrator'],
+};
+
 const oldReportRoutes = [
   {
     path: 'agent',
@@ -157,13 +162,13 @@ export default {
         {
           path: 'ai-usage',
           name: 'ai_usage_reports',
-          meta,
+          meta: adminOnlyMeta,
           component: AiUsageReports,
         },
         {
           path: 'billing-cycles',
           name: 'billing_reports',
-          meta,
+          meta: adminOnlyMeta,
           component: BillingReports,
         },
       ],

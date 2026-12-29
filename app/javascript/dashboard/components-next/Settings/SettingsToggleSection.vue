@@ -1,5 +1,6 @@
 <script setup>
 import ToggleSwitch from 'dashboard/components-next/switch/Switch.vue';
+import Icon from 'dashboard/components-next/icon/Icon.vue';
 
 defineProps({
   header: {
@@ -17,6 +18,14 @@ defineProps({
   hideToggle: {
     type: Boolean,
     default: false,
+  },
+  docsUrl: {
+    type: String,
+    default: '',
+  },
+  docsLabel: {
+    type: String,
+    default: '',
   },
 });
 
@@ -42,6 +51,19 @@ const modelValue = defineModel({ type: Boolean, default: false });
       <span v-if="description" class="text-body-main text-n-slate-11 px-4">
         {{ description }}
       </span>
+      <a
+        v-if="docsUrl && docsLabel"
+        :href="docsUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex items-center w-fit gap-1 px-4 text-sm font-medium text-n-blue-11 hover:underline"
+      >
+        {{ docsLabel }}
+        <Icon
+          icon="i-lucide-chevron-right"
+          class="flex-shrink-0 text-n-blue-11 size-4"
+        />
+      </a>
       <slot />
     </div>
     <div

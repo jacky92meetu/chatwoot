@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Button from 'dashboard/components-next/button/Button.vue';
-import SettingsFieldSection from 'dashboard/components-next/Settings/SettingsFieldSection.vue';
+import SettingsToggleSection from 'dashboard/components-next/Settings/SettingsToggleSection.vue';
 import WhatsappChannelAPI from 'dashboard/api/channel/whatsappChannel';
 import { useAlert } from 'dashboard/composables';
 
@@ -125,86 +125,98 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
 </script>
 
 <template>
-  <SettingsFieldSection
+  <SettingsToggleSection
     v-if="isAvailable"
-    :label="t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.TITLE')"
-    :help-text="t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.SETTINGS_DESCRIPTION')"
+    hide-toggle
+    :header="t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.TITLE')"
+    :description="t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.SETTINGS_DESCRIPTION')"
   >
-    <div class="flex flex-col w-full gap-4">
-      <p class="mb-0 text-sm text-n-slate-11">
-        {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.STATUS') }}:
-        <strong class="text-n-slate-12">
-          {{
-            connectionStatus ||
-            t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.STATUS_UNKNOWN')
-          }}
-        </strong>
-      </p>
-
-      <p v-if="connection?.phone_number" class="mb-0 text-sm text-n-slate-11">
-        {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.PHONE_NUMBER_DETECTED') }}:
-        <strong class="text-n-slate-12">{{ connection.phone_number }}</strong>
-      </p>
-      <p v-else class="mb-0 text-sm text-n-slate-11">
-        {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.PHONE_NUMBER_PENDING') }}
-      </p>
-      <p v-if="lastChecked" class="mb-0 text-sm text-n-slate-11">
-        {{
-          t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.LAST_CHECKED', {
-            time: formatDate(lastChecked),
-          })
-        }}
-      </p>
-
-      <div v-if="recentEvents.length" class="flex flex-col gap-2">
-        <p class="mb-0 text-sm font-medium text-n-slate-12">
-          {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.HISTORY') }}
+    <template #editor>
+      <div class="flex flex-col w-full gap-4">
+        <p class="mb-0 text-sm text-n-slate-11">
+          {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.STATUS') }}:
+          <strong class="text-n-slate-12">
+            {{
+              connectionStatus ||
+              t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.STATUS_UNKNOWN')
+            }}
+          </strong>
         </p>
-        <ul class="flex flex-col gap-1 mb-0 text-sm text-n-slate-11">
-          <li
-            v-for="event in recentEvents"
-            :key="`${event.id}-${event.created_at}`"
+
+        <p v-if="connection?.phone_number" class="mb-0 text-sm text-n-slate-11">
+          {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.PHONE_NUMBER_DETECTED') }}:
+          <strong class="text-n-slate-12">{{ connection.phone_number }}</strong>
+        </p>
+        <p v-else class="mb-0 text-sm text-n-slate-11">
+          {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.PHONE_NUMBER_PENDING') }}
+        </p>
+        <p v-if="lastChecked" class="mb-0 text-sm text-n-slate-11">
+          {{
+            t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.LAST_CHECKED', {
+              time: formatDate(lastChecked),
+            })
+          }}
+        </p>
+
+        <div v-if="recentEvents.length" class="flex flex-col gap-2">
+          <p class="mb-0 text-sm font-medium text-n-slate-12">
+            {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.HISTORY') }}
+          </p>
+          <ul
+            class="flex flex-col gap-1 pl-0 mb-0 text-sm list-none text-n-slate-11"
           >
-            {{ eventLabel(event) }} · {{ formatDate(event.created_at) }}
-          </li>
-        </ul>
+            <li
+              v-for="event in recentEvents"
+              :key="`${event.id}-${event.created_at}`"
+              class="flex items-start gap-2"
+            >
+              <span
+                class="w-1.5 h-1.5 mt-1.5 rounded-full bg-n-slate-11 flex-shrink-0"
+              />
+              <span>
+                {{ eventLabel(event) }} ·
+                {{ formatDate(event.created_at) }}
+              </span>
+            </li>
+          </ul>
+        </div>
+
+        <div
+          v-if="qrSrc"
+          class="flex items-center justify-center p-4 bg-white rounded-xl"
+        >
+          <img :src="qrSrc" alt="WhatsApp QR code" class="w-56 h-56" />
+        </div>
+        <p v-else class="mb-0 text-sm text-n-amber-11">
+          {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.NO_QR') }}
+        </p>
+
+        <p v-if="qr?.pairingCode" class="mb-0 text-sm text-n-slate-11">
+          {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.PAIRING_CODE') }}:
+          <strong class="text-n-slate-12">{{ qr.pairingCode }}</strong>
+        </p>
+
+        <p v-if="error" class="mb-0 text-sm text-n-ruby-11">{{ error }}</p>
+
+        <div class="flex flex-wrap gap-2">
+          <Button
+            faded
+            slate
+            :label="refreshLabel"
+            :is-loading="isRefreshing"
+            :disabled="isRefreshing"
+            @click="refreshConnection"
+          />
+          <Button
+            ruby
+            faded
+            :label="t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.DISCONNECT')"
+            :is-loading="isLoading"
+            :disabled="isLoading || !connection?.id"
+            @click="disconnectConnection"
+          />
+        </div>
       </div>
-
-      <div
-        v-if="qrSrc"
-        class="flex items-center justify-center p-4 bg-white rounded-xl"
-      >
-        <img :src="qrSrc" alt="WhatsApp QR code" class="w-56 h-56" />
-      </div>
-      <p v-else class="mb-0 text-sm text-n-amber-11">
-        {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.NO_QR') }}
-      </p>
-
-      <p v-if="qr?.pairingCode" class="mb-0 text-sm text-n-slate-11">
-        {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.PAIRING_CODE') }}:
-        <strong class="text-n-slate-12">{{ qr.pairingCode }}</strong>
-      </p>
-
-      <p v-if="error" class="mb-0 text-sm text-n-ruby-11">{{ error }}</p>
-
-      <div class="flex flex-wrap gap-2">
-        <Button
-          faded
-          slate
-          :label="refreshLabel"
-          :is-loading="isRefreshing"
-          :disabled="isRefreshing"
-          @click="refreshConnection"
-        />
-        <Button
-          ruby
-          faded
-          :label="t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.DISCONNECT')"
-          :is-loading="isLoading"
-          :disabled="isLoading || !connection?.id"
-          @click="disconnectConnection"
-        />
-      </div>
-    </div>
-  </SettingsFieldSection>
+    </template>
+  </SettingsToggleSection>
 </template>

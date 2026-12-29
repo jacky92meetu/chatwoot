@@ -28,7 +28,13 @@ const charge = computed(
   () => Number(status.value?.reply_suggestion_charge) || 0
 );
 const limitReached = computed(() => !!daily.value.reached);
-const visible = computed(() => !!status.value?.available);
+const aiDisabled = computed(() => status.value?.ai_enabled === false);
+const visible = computed(
+  () =>
+    status.value?.configured === true ||
+    (status.value?.available === true && status.value?.configured !== false)
+);
+const disabled = computed(() => aiDisabled.value || limitReached.value);
 const remaining = computed(() =>
   Math.max((daily.value.limit || 0) - (daily.value.used || 0), 0)
 );
@@ -67,7 +73,7 @@ const generate = async () => {
 };
 
 const onButtonClick = () => {
-  if (isLoading.value) return;
+  if (isLoading.value || disabled.value) return;
   isOpen.value = !isOpen.value;
 };
 
@@ -97,16 +103,18 @@ onMounted(loadStatus);
   >
     <NextButton
       v-tooltip.top-end="
-        limitReached
-          ? t('CONVERSATION.REPLYBOX.AI_SUGGESTION.LIMIT_REACHED')
-          : t('CONVERSATION.REPLYBOX.AI_SUGGESTION.TOOLTIP')
+        aiDisabled
+          ? t('CONVERSATION.REPLYBOX.AI_SUGGESTION.AI_DISABLED')
+          : limitReached
+            ? t('CONVERSATION.REPLYBOX.AI_SUGGESTION.LIMIT_REACHED')
+            : t('CONVERSATION.REPLYBOX.AI_SUGGESTION.TOOLTIP')
       "
       icon="i-ph-magic-wand"
       slate
       faded
       sm
       :is-loading="isLoading"
-      :disabled="limitReached"
+      :disabled="disabled"
       @click="onButtonClick"
     />
     <div
@@ -154,7 +162,7 @@ onMounted(loadStatus);
               sm
               slate
               faded
-              :disabled="limitReached"
+              :disabled="disabled"
               :label="
                 suggestion
                   ? t('CONVERSATION.REPLYBOX.AI_SUGGESTION.REGENERATE')

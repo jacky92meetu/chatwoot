@@ -8,6 +8,7 @@ class Ai::GapFixIndexJob < ApplicationJob
     query = AiToolsAiUnansweredQuery.find_by(id: query_id)
     return unless query && query.fix_status == 'approved'
     return if skip_if_account_suspended(query.account_id)
+    return if skip_if_ai_disabled(query.account_id)
 
     alias_generation_error = index_faq_source_with_quota(query) if index_faq
     record_verification(query, verified_result(query, index_faq, intent_rule, alias_generation_error))

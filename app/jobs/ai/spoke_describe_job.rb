@@ -39,6 +39,12 @@ class Ai::SpokeDescribeJob < ApplicationJob
   end
 
   def perform(account_id, import_id) # rubocop:disable Metrics/AbcSize
+    if skip_if_ai_disabled(account_id)
+      self.class.save_progress(account_id, { 'state' => 'stopped', 'import_id' => import_id,
+                                             'error' => Ai::Availability::DISABLED_MESSAGE })
+      return
+    end
+
     spokes = AiToolsSpokeConfig.where(account_id: account_id, import_id: import_id).active.order(:name).to_a
     state = { 'state' => 'running', 'import_id' => import_id, 'started_at' => Time.current.iso8601,
               'total' => spokes.size, 'done' => 0, 'failed' => 0 }

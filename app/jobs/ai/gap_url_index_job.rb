@@ -11,6 +11,7 @@ class Ai::GapUrlIndexJob < ApplicationJob
     query = AiToolsAiUnansweredQuery.find_by(id: query_id)
     return unless query && query.fix_status == 'approved'
     return if skip_if_account_suspended(query.account_id)
+    return if skip_if_ai_disabled(query.account_id)
 
     if full_run_active?(query.account_id)
       return record_failure(query, 'A full re-index kept running; try the test again later.') if attempt >= MAX_ATTEMPTS

@@ -14,6 +14,7 @@ const { t } = useI18n();
 
 const gaps = ref([]);
 const canApprove = ref(false);
+const aiEnabled = ref(true);
 const isOpen = ref(false);
 const savingId = ref(null);
 const drafts = ref({});
@@ -23,8 +24,9 @@ const visible = computed(() => gaps.value.length > 0);
 const load = async () => {
   try {
     const { data } = await aiGapFixesAPI.list(props.conversationId);
-    gaps.value = data.enabled ? data.gaps : [];
-    canApprove.value = !!data.can_approve;
+    aiEnabled.value = data.ai_enabled !== false;
+    gaps.value = data.enabled || !aiEnabled.value ? data.gaps : [];
+    canApprove.value = !!data.can_approve && aiEnabled.value;
     drafts.value = Object.fromEntries(
       gaps.value.map(gap => [gap.id, gap.faq_answer || ''])
     );
@@ -71,11 +73,16 @@ onMounted(load);
     class="relative"
   >
     <NextButton
-      v-tooltip.top-end="t('CONVERSATION.REPLYBOX.AI_GAP_FIX.TOOLTIP')"
+      v-tooltip.top-end="
+        aiEnabled
+          ? t('CONVERSATION.REPLYBOX.AI_GAP_FIX.TOOLTIP')
+          : t('CONVERSATION.REPLYBOX.AI_GAP_FIX.AI_DISABLED')
+      "
       icon="i-ph-lightbulb"
       slate
       faded
       sm
+      :disabled="!aiEnabled"
       @click="isOpen = !isOpen"
     />
     <div
@@ -109,7 +116,7 @@ onMounted(load);
           v-if="canApprove"
           sm
           :is-loading="savingId === gap.id"
-          :disabled="!drafts[gap.id]"
+          :disabled="!drafts[gap.id] || !aiEnabled"
           :label="t('CONVERSATION.REPLYBOX.AI_GAP_FIX.APPROVE')"
           @click="approve(gap)"
         />

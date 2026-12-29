@@ -27,6 +27,16 @@ RSpec.describe Ai::HubPlayground do
     expect(Ai::HubRouter).to have_received(:new).with(hash_including(customer_phone: '+60123456789'))
   end
 
+  it 'rejects when AI is disabled for the account' do
+    allow(Ai::Availability).to receive(:ensure!)
+      .and_raise(Ai::Availability::DisabledError, Ai::Availability::DISABLED_MESSAGE)
+
+    expect do
+      described_class.new(account: account, message: 'hello', limited: false).call
+    end.to raise_error(Ai::Availability::DisabledError, Ai::Availability::DISABLED_MESSAGE)
+    expect(Ai::HubRouter).not_to have_received(:new)
+  end
+
   it 'passes the playground session id through to the router' do
     described_class.new(account: account, message: 'check my order', session_id: 'session-123', limited: false).call
 

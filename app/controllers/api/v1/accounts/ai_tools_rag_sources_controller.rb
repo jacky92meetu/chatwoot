@@ -1,6 +1,8 @@
 require 'base64'
 
 class Api::V1::Accounts::AiToolsRagSourcesController < Api::V1::Accounts::AiToolsSettingsController
+  include AiAvailabilityGuard
+  before_action :ensure_ai_enabled!, only: %i[create update]
   MAX_SOURCES = 10
   EDITABLE_TEXT_BYTES = 200_000
   SOURCE_TYPES = AiToolsRagSource::SOURCE_TYPES

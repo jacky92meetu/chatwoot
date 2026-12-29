@@ -79,6 +79,7 @@ module Ai
     # Replaces only one file source's rows in ai_tools_docs. Website/URL sources are
     # refreshed by the normal re-index; uploads are the manual refresh for files.
     def index_file(hub_config, force: false, on_progress: nil)
+      ensure_ai_enabled!
       config = hub_config.value.presence || hub_config.default_value
       return false unless (config['source_type'].presence || 'website') == 'file'
 
@@ -146,6 +147,7 @@ module Ai
     end
 
     def index_entry(source, key, text)
+      ensure_ai_enabled!
       config = source.value.presence || source.default_value
       record = build_page_records([{ site: key, url: key, selector: config['selector'], text: text }]).first
       docs = docs_for_record(record)
@@ -173,6 +175,7 @@ module Ai
     # Re-fetches and replaces only one URL source's docs, without a full re-index run.
     # Callers must not run this while a full run is active: its swap would replace these docs.
     def index_url_source(hub_config)
+      ensure_ai_enabled!
       config = hub_config.value.presence || hub_config.default_value
       return false unless config['source_type'].to_s == 'url' && config['enabled'] != false && config['reindex_enabled'] != false
 
@@ -207,6 +210,7 @@ module Ai
 
     def perform
       return if @account.suspended?
+      ensure_ai_enabled!
 
       @resume = @run.reindex_pages.exists?
       @resume ? resume_run : start_run
@@ -219,6 +223,12 @@ module Ai
     end
 
     private
+
+    def ensure_ai_enabled!
+      return if Ai::Availability.enabled?(@account_id)
+
+      raise Error.new(Ai::Availability::DISABLED_MESSAGE, status: :forbidden)
+    end
 
     def verify_migration_digest!
       return unless @run
@@ -307,6 +317,7 @@ module Ai
     def process_pages
       tasks = @run.reindex_pages.order(:id).to_a
       tasks.each_with_index do |task, index|
+        ensure_ai_enabled!
         next if task.status == 'success'
 
         if task.status == 'reused'
@@ -1443,6 +1454,7 @@ module Ai
     end
 
     def embed_vectors(docs)
+      ensure_ai_enabled!
       model = @rag['embeddingModel']
       result = []
       total_tokens = 0

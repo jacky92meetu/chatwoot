@@ -7,6 +7,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
+import { useAccount } from 'dashboard/composables/useAccount';
 
 import BaseSettingsHeader from '../components/BaseSettingsHeader.vue';
 import SettingsLayout from '../SettingsLayout.vue';
@@ -45,6 +46,7 @@ import AssistantSettingsPanel from './AssistantSettingsPanel.vue';
 import RagIndexPanel from './RagIndexPanel.vue';
 import AiSettingsPanel from './AiSettingsPanel.vue';
 import AiHubPanels from './AiHubPanels.vue';
+import AiDisabledNotice from './AiDisabledNotice.vue';
 import GapFaqEntriesModal from './GapFaqEntriesModal.vue';
 import TabBar from 'dashboard/components-next/tabbar/TabBar.vue';
 import { RESOURCE_CONFIGS } from './resourceConfig';
@@ -68,6 +70,7 @@ const props = defineProps({
 
 const route = props.resource ? null : useRoute();
 const { t } = useI18n();
+const { currentAccount } = useAccount();
 
 const initialKey = props.resource || route?.meta?.aiToolsResource || '';
 // Kept-alive instances still see route changes; ignore routes that are not ai_tools resources.
@@ -106,6 +109,9 @@ const uploadMaxBytes = ref(null);
 const uploadPanel = ref(null);
 
 const isHubConfigs = computed(() => resourceKey.value === 'hubConfigs');
+const aiDisabled = computed(
+  () => !isHubConfigs.value && currentAccount.value?.ai_enabled === false
+);
 const isSpokeConfigs = computed(() => resourceKey.value === 'spokeConfigs');
 const isGlobalVars = computed(() => resourceKey.value === 'globalVars');
 const isRag = computed(() => resourceKey.value === 'ragSources');
@@ -566,6 +572,7 @@ onMounted(() => {
   <AiHubPanels v-if="isHubConfigs" :show-date-filter="showUsageDateFilter" />
   <SettingsLayout
     v-else
+    :class="{ 'ai-disabled': aiDisabled }"
     :is-loading="isLoading"
     :loading-message="t('AI_TOOLS_SETTINGS.LOADING')"
     :no-records-found="showList && !isLoading && !records.length"
@@ -589,6 +596,7 @@ onMounted(() => {
       <PlaygroundLimitPanel v-if="isHubConfigs" />
       <GapFeaturePanel v-if="isHubConfigs" />
       <AiOnlyModePanel v-if="isHubConfigs" />
+      <AiDisabledNotice />
       <BaseSettingsHeader
         v-model:search-query="searchQuery"
         :title="t(resourceConfig.title)"

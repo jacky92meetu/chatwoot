@@ -14,6 +14,15 @@ RSpec.describe Ai::ReplySuggestionFeature do
     expect(described_class.active?(account.id)).to be(false)
   end
 
+  it 'is unavailable when AI is disabled for the account' do
+    Ai::Availability.update!(account.id, enabled: false)
+
+    expect(described_class.active?(account.id)).to be(false)
+    expect(described_class.agent_payload(account.id)).to include(available: false, configured: true, ai_enabled: false)
+    expect { described_class.check!(account.id) }
+      .to raise_error(described_class::DisabledError, Ai::Availability::DISABLED_MESSAGE)
+  end
+
   it 'blocks suggestions once the daily limit of chat calls is used' do
     described_class.update!(account.id, max_per_day: 1)
     AiToolsAiLlmUsage.create!(account_id: account.id, source: described_class::SOURCE, kind: 'embedding', model: 'm')

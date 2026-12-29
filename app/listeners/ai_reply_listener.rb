@@ -5,9 +5,14 @@ class AiReplyListener < BaseListener
     message = extract_message_and_account(event)[0]
     guard = Ai::SelfChatGuard.new(message)
     self_chat = guard.eligible?
-    return record_human_reply(message) if message&.outgoing? && !self_chat
+    if message&.outgoing? && !self_chat
+      return record_human_reply(message) if message && Ai::Availability.enabled?(message.account_id)
+
+      return
+    end
 
     return unless message&.incoming? || self_chat
+    return if Ai::Availability.disabled?(message.account_id)
     return if message.private?
     return if message.content_attributes.to_h['ai_generated'].present?
 

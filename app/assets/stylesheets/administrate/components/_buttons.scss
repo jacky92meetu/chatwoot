@@ -48,3 +48,25 @@ input[type='submit']:not(.reset-base),
   color: $blue;
   margin-bottom: $base-spacing;
 }
+
+.button.button--success,
+input[type='submit'].button--success {
+  background-color: $success-color;
+  color: $white;
+
+  &:hover {
+    background-color: darken($success-color, 12%);
+    color: $white;
+  }
+}
+
+.button.button--danger,
+input[type='submit'].button--danger {
+  background-color: $alert-color;
+  color: $white;
+
+  &:hover {
+    background-color: darken($alert-color, 12%);
+    color: $white;
+  }
+}

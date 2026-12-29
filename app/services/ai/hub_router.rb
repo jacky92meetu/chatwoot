@@ -49,6 +49,7 @@ module Ai
     end
 
     def call
+      Ai::Availability.ensure!(@account_id)
       quota_available = timed(:setup) { prepare_call }
       unless quota_available
         @question = @question_raw

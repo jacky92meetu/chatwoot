@@ -1,9 +1,13 @@
 # Knowledge gap fixes of this conversation that have a suggested answer waiting for approval.
 class Api::V1::Accounts::Conversations::AiGapFixesController < Api::V1::Accounts::Conversations::BaseController
+  include AiAvailabilityGuard
   before_action :check_admin_authorization?, only: :approve
+  before_action :ensure_ai_enabled!, only: :approve
 
   def index
-    render json: { enabled: Ai::GapFeature.fix_enabled?(Current.account.id), can_approve: Current.account_user&.administrator? == true,
+    render json: { enabled: Ai::GapFeature.fix_enabled?(Current.account.id),
+                   ai_enabled: Ai::Availability.enabled?(Current.account.id),
+                   can_approve: Current.account_user&.administrator? == true,
                    gaps: pending.map { |gap| serialize(gap) } }
   end
 

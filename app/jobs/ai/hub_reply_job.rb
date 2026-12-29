@@ -21,6 +21,7 @@ class Ai::HubReplyJob < ApplicationJob
   def perform(account_id, conversation_id, inbox_id, question, custom_attributes = {}, source_message_id = nil,
               customer_phone = nil)
     return if skip_if_account_suspended(account_id)
+    return if skip_if_ai_disabled(account_id)
 
     log_job_time(account_id, conversation_id, source_message_id) do
       with_conversation_lock(account_id, conversation_id) do

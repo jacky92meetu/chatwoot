@@ -37,6 +37,10 @@ class AiToolsSettingsAPI extends ApiClient {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_cache`;
     }
 
+    if (this.resource === 'ai_availability') {
+      return `/super_admin/ai_packages/${this.superAdminAccountId}/ai_availability`;
+    }
+
     if (this.resource === 'reindex_schedule') {
       return `/super_admin/ai_packages/${this.superAdminAccountId}/reindex_schedule`;
     }
@@ -310,6 +314,20 @@ class AiToolsGapFeatureAPI extends AiToolsSettingsAPI {
     return axios.patch(this.url, settings);
   }
 }
+
+class AiToolsAiAvailabilityAPI extends AiToolsGapFeatureAPI {
+  getSettings() {
+    return axios.get(this.url);
+  }
+
+  updateSettings(enabled) {
+    return axios.patch(this.url, { enabled });
+  }
+}
+
+export const aiToolsAiAvailabilityAPI = new AiToolsAiAvailabilityAPI(
+  'ai_availability'
+);
 
 export const aiToolsModelProvidersAPI = new AiToolsGapFeatureAPI(
   'model_providers'

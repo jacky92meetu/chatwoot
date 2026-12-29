@@ -22,6 +22,7 @@ module Ai
     end
 
     def call
+      Ai::Availability.ensure!(@account.id)
       return run_with_optional_source unless @limited
 
       Ai::PlaygroundLimit.check!(@account.id)

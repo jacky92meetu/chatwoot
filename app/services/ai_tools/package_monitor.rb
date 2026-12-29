@@ -19,8 +19,13 @@ module AiTools
 
     Row = Struct.new(
       :account, :mode, :ai_quota, :rag_quota, :limits, :alert_codes, :last_renewal,
-      :expires_at, :package_snapshot, :credit_top_up_amount, :credit_manual_target, keyword_init: true
+      :expires_at, :package_snapshot, :credit_top_up_amount, :credit_manual_target, :ai_enabled,
+      keyword_init: true
     ) do
+      def ai_enabled?
+        ai_enabled != false
+      end
+
       def alerts
         alert_codes.map { |code| ALERT_LABELS.fetch(code, code.to_s) }
       end
@@ -111,6 +116,7 @@ module AiTools
           account_id: account.id,
           account_name: account.name,
           account_status: account.status,
+          ai_enabled: ai_enabled?,
           mode: mode,
           ai_quota: ai_quota,
           rag_quota: rag_quota,
@@ -179,7 +185,8 @@ module AiTools
         expires_at: expires_at,
         package_snapshot: AiTools::Limits.setting_values(account.id),
         credit_top_up_amount: credit_top_up_amount(account.id),
-        credit_manual_target: credit_manual_target(account.id)
+        credit_manual_target: credit_manual_target(account.id),
+        ai_enabled: Ai::Availability.enabled?(account.id)
       )
     end
 

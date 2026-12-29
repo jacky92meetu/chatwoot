@@ -7,6 +7,7 @@ import {
   aiQuotaAPI,
   aiCreditsAPI,
   aiToolsAiCacheAPI,
+  aiToolsAiAvailabilityAPI,
   aiToolsAiHandoffAPI,
   aiToolsGapFeatureAPI,
   aiToolsActionChargesAPI,
@@ -46,6 +47,7 @@ aiToolsHubConfigsAPI.setSuperAdminAccount(props.componentData.accountId);
 aiQuotaAPI.setSuperAdminAccount(props.componentData.accountId);
 aiCreditsAPI.setSuperAdminAccount(props.componentData.accountId);
 aiToolsAiCacheAPI.setSuperAdminAccount(props.componentData.accountId);
+aiToolsAiAvailabilityAPI.setSuperAdminAccount(props.componentData.accountId);
 aiToolsAiHandoffAPI.setSuperAdminAccount(props.componentData.accountId);
 aiToolsGapFeatureAPI.setSuperAdminAccount(props.componentData.accountId);
 aiToolsActionChargesAPI.setSuperAdminAccount(props.componentData.accountId);
@@ -86,6 +88,7 @@ onBeforeUnmount(() => {
   aiQuotaAPI.setSuperAdminAccount(null);
   aiCreditsAPI.setSuperAdminAccount(null);
   aiToolsAiCacheAPI.setSuperAdminAccount(null);
+  aiToolsAiAvailabilityAPI.setSuperAdminAccount(null);
   aiToolsAiHandoffAPI.setSuperAdminAccount(null);
   aiToolsGapFeatureAPI.setSuperAdminAccount(null);
   aiToolsActionChargesAPI.setSuperAdminAccount(null);

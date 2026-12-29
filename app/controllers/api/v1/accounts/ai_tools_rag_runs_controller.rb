@@ -1,5 +1,7 @@
 class Api::V1::Accounts::AiToolsRagRunsController < Api::V1::Accounts::BaseController
+  include AiAvailabilityGuard
   before_action :check_admin_authorization?
+  before_action :ensure_ai_enabled!, only: :create
 
   RUN_LIMIT = 10
   PAGE_PREVIEW_LIMIT = 20

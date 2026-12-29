@@ -1,5 +1,7 @@
 # Status (switches, daily meter) and generation of the AI reply suggestion shown in the conversation reply box.
 class Api::V1::Accounts::Conversations::AiReplySuggestionsController < Api::V1::Accounts::Conversations::BaseController
+  include AiAvailabilityGuard
+  before_action :ensure_ai_enabled!, only: :create
   rescue_from Ai::ActionCharges::InsufficientCreditsError do |error|
     render json: { error: error.message }, status: :unprocessable_entity
   end

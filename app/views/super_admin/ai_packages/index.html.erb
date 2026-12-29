@@ -70,6 +70,7 @@
           <th>Account</th>
           <th>Package</th>
           <th>Mode</th>
+          <th>AI Status</th>
           <th>AI usage</th>
           <th>LLM cost (cycle)</th>
           <th>Credits</th>
@@ -105,6 +106,19 @@
               <% end %>
             </td>
             <td><%= row.credit_mode? ? 'Credit' : 'Cycle' %></td>
+            <td>
+              <%= form_with url: toggle_ai_super_admin_ai_package_path(row.account), method: :post, local: true,
+                            html: { data: { confirm: if row.ai_enabled?
+                                                     "Disable AI for #{row.account.name}? All AI replies, RAG indexing, suggestions, playground, gap fixes and API-spoke processing will pause until re-enabled."
+                                                   else
+                                                     "Enable AI for #{row.account.name}? AI features will resume using the existing configuration."
+                                                   end } } do %>
+                <%= hidden_field_tag :enabled, (!row.ai_enabled?).to_s %>
+                <%= submit_tag row.ai_enabled? ? 'Enabled' : 'Disabled',
+                               class: "button button--small #{row.ai_enabled? ? 'button--success' : 'button--danger'}",
+                               aria: { label: "AI status for #{row.account.name}" } %>
+              <% end %>
+            </td>
             <td>
               <% if row.credit_mode? %>
                 Balance: <strong><%= quota[:remaining].to_i %></strong>

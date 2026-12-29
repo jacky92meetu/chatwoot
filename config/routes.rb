@@ -866,6 +866,9 @@ Rails.application.routes.draw do
         delete 'cost_scenarios/:scenario_id', on: :collection, action: :destroy_cost_scenario, as: :destroy_cost_scenario
         post :renew, on: :member
         post :set_credits, on: :member
+        post :toggle_ai, on: :member
+        get :ai_availability, on: :member
+        patch :ai_availability, on: :member, action: :update_ai_availability
         get :ai_hub, on: :member
         get :ai_quota, on: :member
         get :ai_usage, on: :member

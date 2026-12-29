@@ -26,6 +26,7 @@ if resource.custom_attributes.present?
   end
 end
 json.domain @account.domain
+json.ai_enabled Ai::Availability.enabled?(@account.id)
 features = @account.enabled_features
 features.delete(Shopify::FeatureGate::ACCOUNT_FEATURE) unless Shopify::FeatureGate.enabled?(account: @account)
 json.features features

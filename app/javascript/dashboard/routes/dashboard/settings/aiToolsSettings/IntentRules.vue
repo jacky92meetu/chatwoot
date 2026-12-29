@@ -4,6 +4,7 @@
 import { computed, onActivated, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
+import { useAccount } from 'dashboard/composables/useAccount';
 import Button from 'dashboard/components-next/button/Button.vue';
 import {
   BaseTable,
@@ -20,8 +21,11 @@ import { notifyAiUsageChanged } from './usageEvents';
 import BulkActionBar from './BulkActionBar.vue';
 import { useAiSettingsUpdates } from './useAiSettingsUpdates';
 import { useBulkSelection } from './useBulkSelection';
+import AiDisabledNotice from './AiDisabledNotice.vue';
 
 const { t } = useI18n();
+const { currentAccount } = useAccount();
+const aiDisabled = computed(() => currentAccount.value?.ai_enabled === false);
 
 const KEYWORD_PREVIEW = 6;
 
@@ -82,7 +86,11 @@ const allVisibleSelected = computed(
     pagedItems.value.every(record => isSelected(record.id))
 );
 const bulkActions = computed(() => [
-  { key: 'activate', label: 'AI_TOOLS_SETTINGS.ACTIVE', icon: 'i-lucide-check' },
+  {
+    key: 'activate',
+    label: 'AI_TOOLS_SETTINGS.ACTIVE',
+    icon: 'i-lucide-check',
+  },
   {
     key: 'deactivate',
     label: 'AI_TOOLS_SETTINGS.INACTIVE',
@@ -254,12 +262,14 @@ onActivated(() => {
 
 <template>
   <SettingsLayout
+    :class="{ 'ai-disabled': aiDisabled }"
     :is-loading="isLoading"
     :loading-message="t('AI_TOOLS_SETTINGS.LOADING')"
     :no-records-found="!isLoading && !records.length"
     :no-records-message="t('AI_TOOLS_SETTINGS.NO_RECORDS')"
   >
     <template #header>
+      <AiDisabledNotice />
       <BaseSettingsHeader
         v-model:search-query="searchQuery"
         :title="t('AI_TOOLS_SETTINGS.INTENTS.TITLE')"

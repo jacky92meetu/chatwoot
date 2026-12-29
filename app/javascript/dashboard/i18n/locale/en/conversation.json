@@ -309,6 +309,7 @@
     "REPLYBOX": {
       "AI_SUGGESTION": {
         "TOOLTIP": "Suggest a reply with AI",
+        "AI_DISABLED": "AI is disabled for this account",
         "LIMIT_REACHED": "Daily AI reply suggestion limit reached",
         "GENERATING": "Drafting a reply...",
         "GENERATE": "Generate",
@@ -321,6 +322,7 @@
       },
       "AI_GAP_FIX": {
         "TOOLTIP": "AI learned an answer from this conversation",
+        "AI_DISABLED": "AI is disabled for this account",
         "HELP": "The AI could not answer these questions. Review the suggested answers and approve them to teach the AI.",
         "FROM_AGENT": "Learned from the agent replies in this conversation.",
         "APPROVE": "Approve answer",
@@ -516,6 +518,7 @@
     "ASSIGNEE_LABEL": "Assigned Agent",
     "SELF_ASSIGN": "Assign to me",
     "ASSIGN_TO_AI": "Assign back to AI",
+    "AI_DISABLED": "AI is disabled for this account",
     "ASSIGNED_TO_AI": "Conversation assigned back to AI.",
     "ASSIGN_TO_AI_FAILED": "Could not assign back to AI.",
     "TEAM_LABEL": "Assigned Team",

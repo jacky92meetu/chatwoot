@@ -78,6 +78,9 @@ export default {
       if (!this.inbox?.ai_available) return false;
       return !!this.assignedAgent || this.currentChat?.status !== 'pending';
     },
+    aiEnabled() {
+      return this.inbox?.ai_enabled !== false;
+    },
     hasAnAssignedTeam() {
       return !!this.currentChat?.meta?.team;
     },
@@ -257,11 +260,17 @@ export default {
           <div class="flex items-center gap-2">
             <NextButton
               v-if="showAssignToAi"
+              v-tooltip.top="
+                !aiEnabled
+                  ? $t('CONVERSATION_SIDEBAR.AI_DISABLED')
+                  : $t('CONVERSATION_SIDEBAR.ASSIGN_TO_AI')
+              "
               link
               xs
               icon="i-lucide-bot"
               class="!gap-1"
               :label="$t('CONVERSATION_SIDEBAR.ASSIGN_TO_AI')"
+              :disabled="!aiEnabled"
               @click="onAssignToAi"
             />
             <NextButton

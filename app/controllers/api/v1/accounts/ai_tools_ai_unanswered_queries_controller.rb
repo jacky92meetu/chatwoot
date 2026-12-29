@@ -1,5 +1,8 @@
 class Api::V1::Accounts::AiToolsAiUnansweredQueriesController < Api::V1::Accounts::BaseController
+  include AiAvailabilityGuard
   before_action :check_admin_authorization?
+  before_action :ensure_ai_enabled!, only: [:analyze, :approve, :manual_fix, :revert, :approve_spoke, :test_spoke, :test_faq,
+                                            :test_draft, :add_intent_keyword, :duplicates]
   rescue_from Ai::ActionCharges::InsufficientCreditsError do |error|
     render json: { error: error.message }, status: :unprocessable_entity
   end

@@ -1,5 +1,7 @@
 class Api::V1::Accounts::AiToolsAiGapFaqEntriesController < Api::V1::Accounts::BaseController
+  include AiAvailabilityGuard
   before_action :check_admin_authorization?
+  before_action :ensure_ai_enabled!, only: %i[create update]
   before_action :fetch_entry, only: [:update, :destroy]
 
   def index
