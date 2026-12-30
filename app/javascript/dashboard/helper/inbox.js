@@ -39,6 +39,22 @@ export const VOICE_CALL_PROVIDERS = {
   WHATSAPP: 'whatsapp',
 };
 
+export const whatsappHealthState = status => {
+  switch (status) {
+    case 'open':
+    case 'connected':
+      return 'connected';
+    case 'connecting':
+      return 'connecting';
+    case 'close':
+    case 'closed':
+    case 'disconnected':
+      return 'disconnected';
+    default:
+      return 'unknown';
+  }
+};
+
 export const getVoiceCallProvider = inbox => {
   if (!inbox) return null;
 

@@ -5,6 +5,8 @@ import { useRouter } from 'vue-router';
 import Button from 'dashboard/components-next/button/Button.vue';
 import WhatsappChannelAPI from 'dashboard/api/channel/whatsappChannel';
 import { parseAPIErrorResponse } from 'dashboard/store/utils/api';
+import { whatsappHealthState } from 'dashboard/helper/inbox';
+import WhatsappConnectionStatus from 'dashboard/routes/dashboard/settings/inbox/components/WhatsappConnectionStatus.vue';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -27,9 +29,15 @@ const qrSrc = computed(() => {
 const connectionStatus = computed(
   () => connection.value?.status || qr.value?.status || ''
 );
-const isDisconnected = computed(
-  () => connectionStatus.value === 'disconnected'
+const connectionState = computed(() =>
+  whatsappHealthState(connectionStatus.value)
 );
+const connectionHealth = computed(() => ({
+  state: connectionState.value,
+  needs_attention: connectionState.value !== 'connected',
+  last_checked_at: connection.value?.updated_at || null,
+}));
+const isDisconnected = computed(() => connectionState.value === 'disconnected');
 const refreshLabel = computed(() =>
   isDisconnected.value
     ? t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.RECONNECT')
@@ -63,7 +71,7 @@ const createConnection = async () => {
   } finally {
     isLoading.value = false;
     clearTimeout(pollTimer);
-    if (connectionStatus.value === 'connecting') {
+    if (connectionState.value === 'connecting') {
       // eslint-disable-next-line no-use-before-define
       pollTimer = setTimeout(refreshConnection, 3000);
     }
@@ -85,7 +93,7 @@ const refreshConnection = async () => {
   } finally {
     isRefreshing.value = false;
     clearTimeout(pollTimer);
-    if (connectionStatus.value === 'connecting') {
+    if (connectionState.value === 'connecting') {
       pollTimer = setTimeout(refreshConnection, 3000);
     }
   }
@@ -187,15 +195,10 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
         </p>
       </div>
 
-      <p class="mb-0 text-sm text-n-slate-11">
-        {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.STATUS') }}:
-        <strong class="text-n-slate-12">
-          {{
-            connectionStatus ||
-            t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.STATUS_UNKNOWN')
-          }}
-        </strong>
-      </p>
+      <div class="flex items-center gap-2 text-sm text-n-slate-11">
+        <span>{{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.STATUS') }}:</span>
+        <WhatsappConnectionStatus :health="connectionHealth" />
+      </div>
 
       <p v-if="connection?.phone_number" class="mb-0 text-sm text-n-slate-11">
         {{ t('INBOX_MGMT.ADD.WHATSAPP.EVOLUTION.PHONE_NUMBER_DETECTED') }}:

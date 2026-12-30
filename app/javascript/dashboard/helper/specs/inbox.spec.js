@@ -8,9 +8,26 @@ import {
   getInboxWarningIconClass,
   getVoiceCallIcon,
   searchInboxes,
+  whatsappHealthState,
 } from '../inbox';
 
 describe('#Inbox Helpers', () => {
+  describe('whatsappHealthState', () => {
+    it.each([
+      ['open', 'connected'],
+      ['connected', 'connected'],
+      ['connecting', 'connecting'],
+      ['close', 'disconnected'],
+      ['closed', 'disconnected'],
+      ['disconnected', 'disconnected'],
+      ['unknown-state', 'unknown'],
+      ['', 'unknown'],
+      [undefined, 'unknown'],
+    ])('maps %s to %s', (status, expected) => {
+      expect(whatsappHealthState(status)).toBe(expected);
+    });
+  });
+
   describe('getInboxIdentifier', () => {
     it.each([
       [
