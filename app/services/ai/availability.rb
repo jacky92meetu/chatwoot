@@ -4,7 +4,7 @@ module Ai
   class Availability
     NAME = 'aiAccountEnabled'.freeze
     DESCRIPTION = 'Master switch for all AI features and background processing for this account.'.freeze
-    DISABLED_MESSAGE = 'AI is disabled for this account.'.freeze
+    DISABLED_MESSAGE = 'AI features are currently disabled for this account. Please contact your administrator for assistance.'.freeze
 
     class DisabledError < StandardError; end
 

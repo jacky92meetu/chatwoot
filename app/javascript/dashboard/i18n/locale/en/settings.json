@@ -453,7 +453,7 @@
     "BILLING_REPORTS": "Billing Reports"
   },
   "AI_TOOLS_SETTINGS": {
-    "AI_DISABLED_NOTICE": "AI is disabled for this account. AI features are paused until your administrator re-enables them.",
+    "AI_DISABLED_NOTICE": "AI features are currently disabled for this account. Please contact your administrator for assistance.",
     "TABS": {
       "USAGE": "Usage",
       "ASSISTANT_BEHAVIOUR": "Assistant & behaviour",
