@@ -298,7 +298,12 @@ const clearChat = () => {
                     <span class="sm:col-span-2">
                       {{ t('AI_TOOLS_SETTINGS.PLAYGROUND.RAG_SOURCES')
                       }}{{ t('AI_TOOLS_SETTINGS.PLAYGROUND.SEPARATOR') }}
-                      {{ (message.trace.rag_sources || []).join(', ') || '—' }}
+                      {{
+                        (message.trace.rag_source_labels?.length
+                          ? message.trace.rag_source_labels
+                          : message.trace.rag_sources || []
+                        ).join(', ') || '—'
+                      }}
                     </span>
                   </div>
                   <p

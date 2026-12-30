@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { aiToolsBuiltinIntentSettingsAPI } from 'dashboard/api/aiToolsSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
 
 const { t } = useI18n();
 const intents = ref([]);
@@ -88,11 +89,13 @@ onMounted(load);
         class="p-3 border rounded-lg border-n-slate-3 bg-n-alpha-black1"
       >
         <div class="flex items-center justify-between gap-3 mb-2">
-          <code class="text-xs font-medium text-n-slate-12">{{ intent.name }}</code>
-          <label class="flex items-center gap-2 text-xs text-n-slate-11">
-            <input v-model="intent.is_active" type="checkbox" class="!mb-0" />
-            {{ t('AI_TOOLS_SETTINGS.BUILTIN_INTENTS.ACTIVE') }}
-          </label>
+          <code class="text-xs font-medium text-n-slate-12">{{
+            intent.name
+          }}</code>
+          <div class="flex items-center gap-2 text-xs text-n-slate-11">
+            <Switch v-model="intent.is_active" />
+            <span>{{ t('AI_TOOLS_SETTINGS.BUILTIN_INTENTS.ACTIVE') }}</span>
+          </div>
         </div>
         <label class="flex flex-col gap-1 mb-2 text-xs text-n-slate-11">
           {{ t('AI_TOOLS_SETTINGS.BUILTIN_INTENTS.DESCRIPTION_LABEL') }}

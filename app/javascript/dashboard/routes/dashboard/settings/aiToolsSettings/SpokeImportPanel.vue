@@ -5,6 +5,7 @@ import { useAlert } from 'dashboard/composables';
 import { aiToolsSpokeImportsAPI } from 'dashboard/api/aiToolsSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
 import Input from 'dashboard/components-next/input/Input.vue';
+import Select from 'dashboard/components-next/select/Select.vue';
 import Switch from 'dashboard/components-next/switch/Switch.vue';
 import TextArea from 'dashboard/components-next/textarea/TextArea.vue';
 import { notifyAiUsageChanged } from './usageEvents';
@@ -38,6 +39,36 @@ const form = reactive({
   auth_global_var_name: '',
   auth_token: '',
 });
+
+const specTypeOptions = computed(() => [
+  {
+    value: 'openapi',
+    label: t('AI_TOOLS_SETTINGS.IMPORTS.OPENAPI3'),
+  },
+  {
+    value: 'swagger',
+    label: t('AI_TOOLS_SETTINGS.IMPORTS.SWAGGER2'),
+  },
+]);
+
+const authTypeOptions = computed(() => [
+  {
+    value: 'none',
+    label: t('AI_TOOLS_SETTINGS.IMPORTS.AUTH_NONE'),
+  },
+  {
+    value: 'header',
+    label: t('AI_TOOLS_SETTINGS.IMPORTS.AUTH_HEADER'),
+  },
+  {
+    value: 'query',
+    label: t('AI_TOOLS_SETTINGS.IMPORTS.AUTH_QUERY'),
+  },
+  {
+    value: 'body',
+    label: t('AI_TOOLS_SETTINGS.IMPORTS.AUTH_BODY'),
+  },
+]);
 
 const isEditing = computed(() => editingId.value !== null);
 const suggestedGlobalVarName = computed(() => {
@@ -508,11 +539,11 @@ onMounted(async () => {
     </div>
     <woot-modal v-model:show="showForm" contained :on-close="resetForm">
       <form
-        class="grid grid-cols-1 gap-3 px-8 pb-8 md:grid-cols-2"
+        class="grid grid-cols-1 w-full gap-3 px-8 pb-8 md:grid-cols-2 !self-stretch"
         @submit.prevent="save"
       >
         <woot-modal-header
-          class="md:col-span-2 !px-0"
+          class="md:col-span-2 !px-0 !pt-0"
           :header-title="
             t(
               isEditing
@@ -523,22 +554,16 @@ onMounted(async () => {
           :header-content="t('AI_TOOLS_SETTINGS.IMPORTS.DESCRIPTION')"
         />
         <Input v-model="form.name" :label="t('AI_TOOLS_SETTINGS.FIELDS.NAME')" />
-        <label class="flex flex-col gap-1 text-xs text-n-slate-11">
-          {{ t('AI_TOOLS_SETTINGS.IMPORTS.TYPE') }}
-          <div class="relative">
-            <select
-              v-model="form.spec_type"
-              class="w-full pl-3 py-2 pr-9 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-            >
-              <option value="openapi">
-                {{ t('AI_TOOLS_SETTINGS.IMPORTS.OPENAPI3') }}
-              </option>
-              <option value="swagger">
-                {{ t('AI_TOOLS_SETTINGS.IMPORTS.SWAGGER2') }}
-              </option>
-            </select>
-          </div>
-        </label>
+        <div class="flex flex-col min-w-0 gap-1">
+          <label class="mb-0.5 text-heading-3 text-n-slate-12">
+            {{ t('AI_TOOLS_SETTINGS.IMPORTS.TYPE') }}
+          </label>
+          <Select
+            v-model="form.spec_type"
+            class="!w-full [&>select]:!w-full [&>select]:!h-10 [&>select]:!py-2.5 [&>select]:!bg-n-alpha-black2"
+            :options="specTypeOptions"
+          />
+        </div>
         <div class="flex items-end gap-2 md:col-span-2">
           <Input
             v-model="form.url"
@@ -563,40 +588,28 @@ onMounted(async () => {
           </p>
           <Switch v-model="form.is_active" />
         </div>
-        <label
-          class="flex items-center gap-2 text-sm md:col-span-2 text-n-slate-12"
+        <div
+          class="flex items-center justify-between gap-4 text-sm md:col-span-2 text-n-slate-12"
         >
-          <input v-model="form.auto_describe" type="checkbox" class="!mb-0" />
-          {{ t('AI_TOOLS_SETTINGS.IMPORTS.AUTO_DESCRIBE') }}
-        </label>
+          <span>{{ t('AI_TOOLS_SETTINGS.IMPORTS.AUTO_DESCRIBE') }}</span>
+          <Switch v-model="form.auto_describe" />
+        </div>
         <section
           class="flex flex-col gap-3 p-3 border rounded-lg border-n-weak md:col-span-2"
         >
           <h3 class="mb-0 text-sm font-medium text-n-slate-12">
             {{ t('AI_TOOLS_SETTINGS.IMPORTS.AUTH') }}
           </h3>
-          <label class="flex flex-col gap-1 text-xs text-n-slate-11">
-            {{ t('AI_TOOLS_SETTINGS.IMPORTS.AUTH_TYPE') }}
-            <div class="relative">
-              <select
-                v-model="form.auth_type"
-                class="w-full pl-3 py-2 pr-9 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-              >
-                <option value="none">
-                  {{ t('AI_TOOLS_SETTINGS.IMPORTS.AUTH_NONE') }}
-                </option>
-                <option value="header">
-                  {{ t('AI_TOOLS_SETTINGS.IMPORTS.AUTH_HEADER') }}
-                </option>
-                <option value="query">
-                  {{ t('AI_TOOLS_SETTINGS.IMPORTS.AUTH_QUERY') }}
-                </option>
-                <option value="body">
-                  {{ t('AI_TOOLS_SETTINGS.IMPORTS.AUTH_BODY') }}
-                </option>
-              </select>
-            </div>
-          </label>
+          <div class="flex flex-col min-w-0 gap-1">
+            <label class="mb-0.5 text-heading-3 text-n-slate-12">
+              {{ t('AI_TOOLS_SETTINGS.IMPORTS.AUTH_TYPE') }}
+            </label>
+            <Select
+              v-model="form.auth_type"
+              class="!w-full [&>select]:!w-full [&>select]:!h-10 [&>select]:!py-2.5 [&>select]:!bg-n-alpha-black2"
+              :options="authTypeOptions"
+            />
+          </div>
           <p class="mb-0 text-xs text-n-slate-11">
             {{ t('AI_TOOLS_SETTINGS.IMPORTS.AUTH_AUTO_HINT') }}
           </p>

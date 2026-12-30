@@ -252,7 +252,7 @@ const submit = () => {
 </script>
 
 <template>
-  <div class="flex flex-col w-full max-h-full">
+  <div class="flex flex-col self-start w-full max-h-full">
     <woot-modal-header
       :header-title="
         t(
@@ -265,7 +265,7 @@ const submit = () => {
     />
 
     <form
-      class="flex flex-col w-full gap-5 px-8 pb-6 overflow-y-auto"
+      class="flex flex-col w-full gap-5 px-8 pb-6 overflow-y-auto !self-stretch"
       @submit.prevent="submit"
     >
       <template v-for="field in visibleFields" :key="field.key">

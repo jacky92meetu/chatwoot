@@ -1258,11 +1258,16 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
             </BaseTableCell>
             <BaseTableCell class="align-top">
               <div
-                v-if="record.rag_sources?.length"
+                v-if="
+                  (record.rag_source_labels?.length ??
+                    record.rag_sources?.length)
+                "
                 class="flex flex-col gap-1"
               >
                 <span
-                  v-for="source in record.rag_sources"
+                  v-for="source in record.rag_source_labels?.length
+                    ? record.rag_source_labels
+                    : record.rag_sources"
                   :key="source"
                   class="text-xs text-n-slate-11 [overflow-wrap:anywhere]"
                 >
@@ -1426,13 +1431,13 @@ onBeforeUnmount(() => clearTimeout(pollTimer));
 
   <woot-modal
     :show="!!reviewRecord"
+    full-width
     contained
     :on-close="closeReview"
-    size="!w-[64rem] !max-w-[95vw]"
   >
     <div
       v-if="reviewRecord"
-      class="flex flex-col gap-5 p-6 max-h-[90vh] overflow-y-auto"
+      class="flex flex-col self-start w-full gap-5 p-6 max-h-[90vh] overflow-y-auto"
     >
       <header class="flex items-start justify-between gap-4">
         <div>

@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { aiToolsAiCacheAPI } from 'dashboard/api/aiToolsSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
 
 const { t } = useI18n();
 
@@ -66,7 +67,9 @@ const clearCache = async () => {
   try {
     const { data } = await aiToolsAiCacheAPI.clear();
     apply(data);
-    useAlert(t('AI_TOOLS_SETTINGS.AI_CACHE.CLEARED', { count: data.cleared || 0 }));
+    useAlert(
+      t('AI_TOOLS_SETTINGS.AI_CACHE.CLEARED', { count: data.cleared || 0 })
+    );
   } catch (error) {
     useAlert(apiError(error));
   } finally {
@@ -89,10 +92,10 @@ onMounted(load);
       {{ t('AI_TOOLS_SETTINGS.AI_CACHE.DESCRIPTION') }}
     </p>
     <div class="flex flex-wrap items-end gap-4">
-      <label class="flex items-center gap-2 text-sm text-n-slate-12">
-        <input v-model="enabled" type="checkbox" class="!mb-0" />
-        {{ t('AI_TOOLS_SETTINGS.AI_CACHE.ENABLED') }}
-      </label>
+      <div class="flex items-center gap-2 text-sm text-n-slate-12">
+        <Switch v-model="enabled" />
+        <span>{{ t('AI_TOOLS_SETTINGS.AI_CACHE.ENABLED') }}</span>
+      </div>
       <label class="text-xs text-n-slate-11">
         {{ t('AI_TOOLS_SETTINGS.AI_CACHE.EXPIRY_HOURS') }}
         <input

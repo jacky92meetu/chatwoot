@@ -323,12 +323,14 @@ class Api::V1::Accounts::AiToolsAiUnansweredQueriesController < Api::V1::Account
     existing_display_ids = Conversation.where(account_id: Current.account.id, display_id: conversation_ids)
                                        .pluck(:display_id).to_set
     similar_gaps = Ai::GapClusterer.new(Current.account.id).similar_for(records)
+    source_labels = Ai::RagSourceLabels.new(Current.account.id)
     records.map do |record|
       record.as_json(only: %i[id origin conversation_id inbox_id source_message_id question reason outcome intent route source
                               model attempts context_count rag_sources handoff_requested status resolved_at created_at
                               fix_status ai_analysis analysed_at fix_approved_at fix_credits_charged fix_auto
                               fix_analysis_count])
             .merge('conversation_display_id' => existing_display_ids.include?(record.conversation_id) ? record.conversation_id : nil,
+                   'rag_source_labels' => source_labels.labels_for(record.rag_sources),
                    'occurrences' => occurrences.fetch(record.question_normalized, 1),
                    'similar_gaps' => similar_gaps.fetch(record.id, []),
                    'test_counts' => { 'faq' => question_tests_for(record, 'faq_tests'), 'draft' => question_tests_for(record, 'draft_tests') },

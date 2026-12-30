@@ -84,7 +84,11 @@ class DeviseOverrides::SessionsController < DeviseTokenAuth::SessionsController
     @token = @resource.create_token(lifespan: @impersonation ? 2.days.to_i : nil)
     @resource.save!
 
-    sign_in(:user, @resource, store: false, bypass: false)
+    if @impersonation
+      bypass_sign_in(@resource)
+    else
+      sign_in(:user, @resource, store: false, bypass: false)
+    end
     # invalidate the token after the user is signed in
     @resource.invalidate_sso_auth_token(params[:sso_auth_token])
   end

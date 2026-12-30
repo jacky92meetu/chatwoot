@@ -1198,6 +1198,7 @@
       "REMOVE": "Remove",
       "VALUE_PLACEHOLDER": "Fixed value, or blank to ask AI",
       "ADVANCED": "AI response settings",
+      "AI_INSTRUCTIONS": "AI instructions",
       "ALL_SOURCES": "All sources",
       "MANUAL": "Manual",
       "IMPORTED": "Imported",
@@ -1214,6 +1215,7 @@
         "BADGE_DISABLED": "Disabled"
       },
       "AI": {
+        "TITLE": "AI instructions assistant",
         "NO_REQUEST": "AI data request instruction left empty: this API needs no values from the customer.",
         "GENERATE": "Generate all AI instructions",
         "GENERATE_CHARGED": "Generate all AI instructions ({count} credit(s))",

@@ -6,6 +6,7 @@ import {
   aiToolsAiUnansweredQueriesAPI,
   aiToolsReplySuggestionAccountAPI,
 } from 'dashboard/api/aiToolsSettings';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
 
 const { t } = useI18n();
 const gapFeature = ref({});
@@ -44,7 +45,8 @@ const saveGapSettings = async (changes, key, value) => {
   gapSettings.value = { ...gapSettings.value, [key]: value };
   isSavingGapSettings.value = true;
   try {
-    const { data } = await aiToolsAiUnansweredQueriesAPI.updateSettings(changes);
+    const { data } =
+      await aiToolsAiUnansweredQueriesAPI.updateSettings(changes);
     gapSettings.value = data.settings || {};
     useAlert(t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.SETTINGS_SAVED'));
   } catch (error) {
@@ -55,29 +57,26 @@ const saveGapSettings = async (changes, key, value) => {
   }
 };
 
-const toggleAutoFix = event =>
-  saveGapSettings(
-    { autoFix: event.target.checked },
-    'autoFix',
-    event.target.checked
-  );
-const toggleAutoApprove = event =>
-  saveGapSettings(
-    { autoApprove: event.target.checked },
-    'autoApprove',
-    event.target.checked
-  );
+const toggleAutoFix = value => {
+  const next = !!value;
+  saveGapSettings({ autoFix: next }, 'autoFix', next);
+};
+const toggleAutoApprove = value => {
+  const next = !!value;
+  saveGapSettings({ autoApprove: next }, 'autoApprove', next);
+};
 
-const toggleReplySuggestion = async event => {
+const toggleReplySuggestion = async value => {
+  const next = !!value;
   const previous = replySuggestion.value.reply_suggestion_account_enabled;
   replySuggestion.value = {
     ...replySuggestion.value,
-    reply_suggestion_account_enabled: event.target.checked,
+    reply_suggestion_account_enabled: next,
   };
   isSavingReplySuggestion.value = true;
   try {
     const { data } = await aiToolsReplySuggestionAccountAPI.updateSettings({
-      reply_suggestion_account_enabled: event.target.checked,
+      reply_suggestion_account_enabled: next,
     });
     replySuggestion.value = data;
     useAlert(t('AI_TOOLS_SETTINGS.REPLY_SUGGESTION.SAVED'));
@@ -108,31 +107,27 @@ onMounted(load);
         {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.DESCRIPTION') }}
       </p>
       <div class="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <label
-          class="flex items-center gap-2 text-sm text-n-slate-12 cursor-pointer"
-        >
-          <input
-            type="checkbox"
-            class="!mb-0"
-            :checked="!!gapSettings.autoFix"
+        <div class="flex items-center gap-2 text-sm text-n-slate-12">
+          <Switch
+            :model-value="!!gapSettings.autoFix"
             :disabled="isSavingGapSettings || isLoading"
-            @change="toggleAutoFix"
+            @update:model-value="toggleAutoFix"
           />
-          {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.AUTO_FIX') }}
-        </label>
-        <label
+          <span>{{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.AUTO_FIX') }}</span>
+        </div>
+        <div
           v-if="gapFeature.gap_auto_approve_enabled && gapSettings.autoFix"
-          class="flex items-center gap-2 text-sm text-n-slate-12 cursor-pointer"
+          class="flex items-center gap-2 text-sm text-n-slate-12"
         >
-          <input
-            type="checkbox"
-            class="!mb-0"
-            :checked="!!gapSettings.autoApprove"
+          <Switch
+            :model-value="!!gapSettings.autoApprove"
             :disabled="isSavingGapSettings || isLoading"
-            @change="toggleAutoApprove"
+            @update:model-value="toggleAutoApprove"
           />
-          {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.AUTO_APPROVE') }}
-        </label>
+          <span>{{
+            t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.AUTO_APPROVE')
+          }}</span>
+        </div>
       </div>
     </section>
 
@@ -146,18 +141,14 @@ onMounted(load);
       <p class="mb-3 text-xs text-n-slate-11">
         {{ t('AI_TOOLS_SETTINGS.REPLY_SUGGESTION.DESCRIPTION') }}
       </p>
-      <label
-        class="flex items-center gap-2 text-sm text-n-slate-12 cursor-pointer"
-      >
-        <input
-          type="checkbox"
-          class="!mb-0"
-          :checked="!!replySuggestion.reply_suggestion_account_enabled"
+      <div class="flex items-center gap-2 text-sm text-n-slate-12">
+        <Switch
+          :model-value="!!replySuggestion.reply_suggestion_account_enabled"
           :disabled="isSavingReplySuggestion || isLoading"
-          @change="toggleReplySuggestion"
+          @update:model-value="toggleReplySuggestion"
         />
-        {{ t('AI_TOOLS_SETTINGS.REPLY_SUGGESTION.ENABLED') }}
-      </label>
+        <span>{{ t('AI_TOOLS_SETTINGS.REPLY_SUGGESTION.ENABLED') }}</span>
+      </div>
     </section>
   </div>
 </template>

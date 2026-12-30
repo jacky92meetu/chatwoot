@@ -22,6 +22,10 @@ class Api::V1::Accounts::AiToolsAiPlaygroundController < Api::V1::Accounts::Base
       customer_phone: params[:customer_phone],
       session_id: params[:session_id]
     ).call
+    trace = result[:trace]
+    if trace.is_a?(Hash)
+      trace[:rag_source_labels] = Ai::RagSourceLabels.new(Current.account.id).labels_for(trace[:rag_sources])
+    end
     render json: result
   rescue Ai::OpenRouter::RateLimitError => e
     render json: { error: e.message, retry_after: e.retry_after }, status: :too_many_requests

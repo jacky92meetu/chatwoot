@@ -11,6 +11,7 @@ import Input from 'dashboard/components-next/input/Input.vue';
 import Select from 'dashboard/components-next/select/Select.vue';
 import Switch from 'dashboard/components-next/switch/Switch.vue';
 import TextArea from 'dashboard/components-next/textarea/TextArea.vue';
+import VerticalTabs from 'dashboard/components-next/vertical-tabs/VerticalTabs.vue';
 
 const props = defineProps({
   record: { type: Object, default: null },
@@ -23,6 +24,35 @@ const METHOD_OPTIONS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map(value => ({
   value,
   label: value,
 }));
+
+const activeTab = ref('ai');
+const tabs = computed(() => [
+  {
+    id: 'ai',
+    icon: 'i-lucide-sparkles',
+    label: t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI_INSTRUCTIONS'),
+  },
+  {
+    id: 'basic',
+    icon: 'i-lucide-settings',
+    label: t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.BASIC'),
+  },
+  {
+    id: 'request',
+    icon: 'i-lucide-send',
+    label: t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.REQUEST'),
+  },
+  {
+    id: 'parameters',
+    icon: 'i-lucide-sliders-horizontal',
+    label: t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.PARAMETERS'),
+  },
+  {
+    id: 'test',
+    icon: 'i-lucide-shield-check',
+    label: t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.TITLE'),
+  },
+]);
 
 const form = reactive({
   name: '',
@@ -59,6 +89,7 @@ const valueText = value => {
 
 const reset = () => {
   const record = props.record || {};
+  activeTab.value = 'ai';
   form.name = record.name || '';
   form.description = record.description || '';
   form.ai_intent_instruction = record.ai_intent_instruction || '';
@@ -170,6 +201,7 @@ watch(
 const runTest = async () => {
   if (!form.api_url.trim()) {
     errors.api_url = t('AI_TOOLS_SETTINGS.VALIDATION.REQUIRED');
+    activeTab.value = 'request';
     return;
   }
   isTesting.value = true;
@@ -301,6 +333,7 @@ const generateWithAI = async () => {
     });
     describeNote.value = filledAny;
     describeNoRequest.value = !data.suggestions?.ai_data_request_instruction;
+    if (filledAny) activeTab.value = 'ai';
     notifyAiUsageChanged();
   } catch (error) {
     const body = error?.response?.data || {};
@@ -316,10 +349,14 @@ const canSubmit = computed(() => !props.isSaving);
 
 const submit = () => {
   Object.keys(errors).forEach(key => delete errors[key]);
-  if (!form.name.trim())
+  if (!form.name.trim()) {
     errors.name = t('AI_TOOLS_SETTINGS.VALIDATION.REQUIRED');
-  if (!form.api_url.trim())
+    activeTab.value = 'basic';
+  }
+  if (!form.api_url.trim()) {
     errors.api_url = t('AI_TOOLS_SETTINGS.VALIDATION.REQUIRED');
+    if (!errors.name) activeTab.value = 'request';
+  }
   if (Object.keys(errors).length) return;
 
   const apiHeaders = buildApiHeaders();
@@ -346,7 +383,7 @@ const submit = () => {
 </script>
 
 <template>
-  <div class="flex flex-col w-full max-h-full">
+  <div class="flex flex-col self-start w-full max-h-full">
     <woot-modal-header
       :header-title="
         t(
@@ -358,421 +395,473 @@ const submit = () => {
       "
     />
     <form
-      class="grid w-full grid-cols-1 gap-x-8 gap-y-5 px-8 pb-6 overflow-y-auto lg:grid-cols-2"
+      class="flex flex-col flex-1 w-full min-h-0 !self-stretch !p-0"
       @submit.prevent="submit"
     >
-      <div class="flex flex-col min-w-0 gap-5">
-        <section class="flex flex-col gap-3">
-          <div class="flex items-center justify-between gap-4">
-            <h3 class="mb-0 text-sm font-medium text-n-slate-12">
-              {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.BASIC') }}
-            </h3>
-            <div class="flex items-center gap-2">
-              <span class="text-sm text-n-slate-12">
-                {{ t('AI_TOOLS_SETTINGS.FIELDS.IS_ACTIVE') }}
-              </span>
-              <Switch v-model="form.is_active" />
-            </div>
-          </div>
-          <div
-            class="flex items-start justify-between gap-4 p-3 border rounded-lg border-n-weak"
-          >
-            <div class="flex flex-col gap-1">
-              <span class="text-sm font-medium text-n-slate-12">
-                {{ t('AI_TOOLS_SETTINGS.FIELDS.IS_DESTRUCTIVE') }}
-              </span>
-              <span class="text-xs text-n-slate-11">
-                {{ t('AI_TOOLS_SETTINGS.HINTS.IS_DESTRUCTIVE') }}
-              </span>
-            </div>
-            <Switch
-              v-model="form.is_destructive"
-              :disabled="form.api_method === 'DELETE'"
-            />
-          </div>
-          <Input
-            v-model="form.name"
-            :label="t('AI_TOOLS_SETTINGS.FIELDS.NAME')"
-            :message="errors.name || t('AI_TOOLS_SETTINGS.HINTS.SPOKE_NAME')"
-            :message-type="errors.name ? 'error' : 'info'"
-          />
-          <TextArea
-            v-model="form.description"
-            :label="t('AI_TOOLS_SETTINGS.FIELDS.DESCRIPTION')"
-            :message="t('AI_TOOLS_SETTINGS.HINTS.SPOKE_DESCRIPTION')"
-            message-type="info"
-            auto-height
-            min-height="4rem"
-            max-height="12rem"
-          />
-          <TextArea
-            v-model="form.ai_intent_instruction"
-            :label="t('AI_TOOLS_SETTINGS.FIELDS.AI_INTENT_INSTRUCTION')"
-            :message="
-              fieldMessage(
-                'ai_intent_instruction',
-                'AI_TOOLS_SETTINGS.HINTS.SPOKE_AI_INTENT'
-              )
-            "
-            :message-type="
-              fieldOverLimit('ai_intent_instruction') ? 'error' : 'info'
-            "
-            auto-height
-            min-height="4rem"
-            max-height="12rem"
-          />
-          <div
-            v-if="describeStatus?.spoke_ai_describe_enabled"
-            class="flex flex-col gap-1"
-          >
-            <div>
-              <Button
-                type="button"
-                sm
-                faded
-                icon="i-lucide-sparkles"
-                :label="generateLabel"
-                :is-loading="isDescribing"
-                :disabled="!canGenerate"
-                @click="generateWithAI"
-              />
-            </div>
-            <p class="mb-0 text-xs text-n-slate-11">
-              {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.HINT') }}
-            </p>
-            <p class="mb-0 text-xs font-medium text-n-slate-12">
-              {{
-                describeStatus.spoke_ai_describe_daily.limit
-                  ? t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.USED', {
-                      used: describeStatus.spoke_ai_describe_daily.used,
-                      limit: describeStatus.spoke_ai_describe_daily.limit,
-                    })
-                  : t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.USED_UNLIMITED', {
-                      used: describeStatus.spoke_ai_describe_daily.used,
-                    })
-              }}
-            </p>
-            <p v-if="!hasVerifyResponse" class="mb-0 text-xs text-n-amber-11">
-              {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.NEED_VERIFY') }}
-            </p>
-            <p v-if="dailyReached" class="mb-0 text-xs text-n-amber-11">
-              {{
-                t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.LIMIT_REACHED', {
-                  limit: describeStatus.spoke_ai_describe_daily.limit,
-                })
-              }}
-            </p>
-            <p v-if="describeNote" class="mb-0 text-xs text-n-teal-11">
-              {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.REVIEW') }}
-            </p>
-            <p
-              v-if="describeNoRequest && describeNote"
-              class="mb-0 text-xs text-n-slate-11"
-            >
-              {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.NO_REQUEST') }}
-            </p>
-            <p v-if="describeError" class="mb-0 text-xs text-n-ruby-11">
-              {{ describeError }}
-            </p>
-          </div>
-        </section>
-
-        <section class="flex flex-col gap-3">
-          <h3 class="mb-0 text-sm font-medium text-n-slate-12">
-            {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.REQUEST') }}
-          </h3>
-          <div class="grid grid-cols-1 gap-3 md:grid-cols-[10rem_1fr]">
-            <div class="flex flex-col gap-1">
-              <label class="text-sm font-medium text-n-slate-12">
-                {{ t('AI_TOOLS_SETTINGS.FIELDS.API_METHOD') }}
-              </label>
-              <Select v-model="form.api_method" :options="METHOD_OPTIONS" />
-            </div>
-            <Input
-              v-model="form.api_url"
-              :label="t('AI_TOOLS_SETTINGS.FIELDS.API_URL')"
-              :message="errors.api_url || t('AI_TOOLS_SETTINGS.HINTS.API_URL')"
-              :message-type="errors.api_url ? 'error' : 'info'"
-              placeholder="https://api.example.com/v1/items/{id}"
-            />
-          </div>
-
-          <div class="flex flex-col gap-2">
-            <p class="mb-0 text-sm font-medium text-n-slate-12">
-              {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.HEADERS') }}
-            </p>
-            <p class="mb-0 text-xs text-n-slate-11">
-              {{ t('AI_TOOLS_SETTINGS.HINTS.SPOKE_HEADERS') }}
-            </p>
-            <div
-              v-for="(header, index) in headers"
-              :key="`header-${index}`"
-              class="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto]"
-            >
-              <input
-                v-model="header.name"
-                :readonly="isAuthHeader(header)"
-                class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-                :class="{
-                  'opacity-60 cursor-not-allowed': isAuthHeader(header),
-                }"
-                :placeholder="
-                  t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AUTH_HEADER_PLACEHOLDER')
-                "
-              />
-              <p
-                v-if="isAuthHeader(header)"
-                class="flex items-center m-0 px-3 py-2 text-xs rounded-lg bg-n-alpha-black2 text-n-slate-11 md:col-span-2"
-              >
-                {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AUTH_LOCKED_HINT') }}
-              </p>
-              <input
-                v-else
-                v-model="header.value"
-                class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-                :placeholder="
-                  t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AUTH_VALUE_PLACEHOLDER')
-                "
-              />
-              <button
-                v-if="!isAuthHeader(header)"
-                type="button"
-                class="px-2 text-xs text-n-ruby-11"
-                @click="removeHeader(index)"
-              >
-                {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.REMOVE') }}
-              </button>
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              faded
-              slate
-              icon="i-lucide-plus"
-              :label="t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.ADD_HEADER')"
-              @click="addHeader"
-            />
-          </div>
-
-          <TextArea
-            v-model="form.api_body"
-            :label="t('AI_TOOLS_SETTINGS.FIELDS.API_BODY')"
-            :message="t('AI_TOOLS_SETTINGS.HINTS.API_BODY')"
-            message-type="info"
-            auto-height
-            min-height="5rem"
-            max-height="14rem"
-            custom-text-area-class="font-mono"
-          />
-        </section>
-      </div>
-
-      <div class="flex flex-col min-w-0 gap-5">
-        <section class="flex flex-col gap-3">
-          <h3 class="mb-0 text-sm font-medium text-n-slate-12">
-            {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.PARAMETERS') }}
-          </h3>
-          <p class="mb-0 text-xs text-n-slate-11">
-            {{ t('AI_TOOLS_SETTINGS.HINTS.SPOKE_PARAMETERS') }}
-          </p>
-          <p class="mb-0 text-xs text-n-slate-11">
-            {{
-              t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.CUSTOMER_PHONE_HINT', {
-                customer_phone: '{customer_phone}',
-                phone_number: '{phone_number}',
-                whatsapp_phone: '{whatsapp_phone}',
-              })
-            }}
-          </p>
-          <div
-            v-for="(param, index) in params"
-            :key="`param-${index}`"
-            class="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto_auto] md:items-center"
-          >
-            <input
-              v-model="param.name"
-              class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-              :placeholder="
-                t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.PARAM_NAME_PLACEHOLDER')
-              "
-            />
-            <input
-              v-model="param.value"
-              class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-              :placeholder="
-                t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.VALUE_PLACEHOLDER')
-              "
-            />
-            <label
-              class="flex items-center gap-1 text-xs text-n-slate-11 whitespace-nowrap"
-            >
-              <input v-model="param.required" type="checkbox" />
-              {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.REQUIRED') }}
-            </label>
-            <button
-              type="button"
-              class="px-2 text-xs text-n-ruby-11"
-              @click="removeParam(index)"
-            >
-              {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.REMOVE') }}
-            </button>
-          </div>
-          <Button
-            type="button"
-            size="sm"
-            faded
-            slate
-            icon="i-lucide-plus"
-            :label="t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.ADD_PARAMETER')"
-            @click="addParam"
-          />
-          <TextArea
-            v-model="form.ai_data_request_instruction"
-            :label="t('AI_TOOLS_SETTINGS.FIELDS.AI_DATA_REQUEST_INSTRUCTION')"
-            :message="
-              fieldMessage(
-                'ai_data_request_instruction',
-                'AI_TOOLS_SETTINGS.HINTS.AI_DATA_REQUEST'
-              )
-            "
-            :message-type="
-              fieldOverLimit('ai_data_request_instruction') ? 'error' : 'info'
-            "
-            auto-height
-            min-height="4rem"
-            max-height="12rem"
-          />
-        </section>
-
-        <section class="flex flex-col gap-3">
-          <h3 class="mb-0 text-sm font-medium text-n-slate-12">
-            {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.ADVANCED') }}
-          </h3>
-          <TextArea
-            v-model="form.output_template"
-            :label="t('AI_TOOLS_SETTINGS.FIELDS.OUTPUT_TEMPLATE')"
-            :message="t('AI_TOOLS_SETTINGS.HINTS.OUTPUT_TEMPLATE')"
-            message-type="info"
-            auto-height
-            min-height="4rem"
-            max-height="12rem"
-            custom-text-area-class="font-mono"
-          />
-          <TextArea
-            v-model="form.ai_output_instruction"
-            :label="t('AI_TOOLS_SETTINGS.FIELDS.AI_OUTPUT_INSTRUCTION')"
-            :message="
-              fieldMessage(
-                'ai_output_instruction',
-                'AI_TOOLS_SETTINGS.HINTS.AI_OUTPUT'
-              )
-            "
-            :message-type="
-              fieldOverLimit('ai_output_instruction') ? 'error' : 'info'
-            "
-            auto-height
-            min-height="4rem"
-            max-height="12rem"
-          />
-        </section>
-
-        <section
-          class="flex flex-col gap-3 p-3 border rounded-lg border-n-weak"
+      <div class="flex-1 min-h-0 px-8 py-5 overflow-y-auto">
+        <VerticalTabs
+          v-model="activeTab"
+          :tabs="tabs"
+          content-class="max-w-3xl"
         >
-          <h3 class="mb-0 text-sm font-medium text-n-slate-12">
-            {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.TITLE') }}
-          </h3>
-          <p class="mb-0 text-xs text-n-slate-11">
-            {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.DESCRIPTION') }}
-          </p>
-          <p v-if="record?.import_id" class="mb-0 text-xs text-n-slate-11">
-            {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.IMPORT_AUTH') }}
-          </p>
-          <p class="mb-0 text-xs text-n-slate-11">
-            {{
-              inputRows.length
-                ? t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.INPUTS')
-                : t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.NO_INPUTS')
-            }}
-          </p>
-          <div
-            v-for="row in inputRows"
-            :key="`test-${row.name}`"
-            class="grid grid-cols-1 gap-2 md:grid-cols-[10rem_1fr] items-center"
-          >
-            <span class="text-sm font-mono text-n-slate-12">{{
-              row.name
-            }}</span>
-            <input
-              v-model="testInputs[row.name]"
-              class="w-full px-3 py-2 text-sm rounded-lg outline outline-1 outline-n-weak bg-n-alpha-black2"
-            />
-          </div>
-          <div>
-            <Button
-              type="button"
-              sm
-              :label="
-                isTesting
-                  ? t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.RUNNING')
-                  : t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.RUN')
-              "
-              :is-loading="isTesting"
-              @click="runTest"
-            />
-          </div>
-          <div v-if="testResult" class="flex flex-col gap-2">
-            <p
-              class="mb-0 text-sm font-medium"
-              :class="testResult.ok ? 'text-n-teal-11' : 'text-n-ruby-11'"
-            >
-              {{
-                testResult.ok
-                  ? t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.PASSED', {
-                      status: testResult.status,
-                      ms: testResult.ms,
-                      bytes: testResult.bytes,
-                      tokens: testResult.estimated_tokens,
-                    })
-                  : t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.FAILED', {
-                      error: testResult.error,
-                    })
-              }}
-            </p>
-            <p
-              v-if="
-                testResult.ok &&
-                testResult.estimated_tokens > testResult.max_llm_input_tokens
-              "
-              class="mb-0 text-xs text-n-amber-11"
-            >
-              {{
-                t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.TOO_BIG', {
-                  max: testResult.max_llm_input_tokens,
-                })
-              }}
-            </p>
-            <template v-if="testResult.preview">
-              <p class="mb-0 text-xs text-n-slate-11">
-                {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.RESPONSE') }}
-              </p>
-              <code
-                class="block p-2 overflow-auto text-xs whitespace-pre-wrap rounded-lg max-h-48 bg-n-alpha-black2 text-n-slate-11 [overflow-wrap:anywhere]"
+          <template #ai>
+            <div class="flex flex-col gap-4">
+              <div
+                v-if="describeStatus?.spoke_ai_describe_enabled"
+                class="flex flex-col gap-3 p-3 border rounded-lg border-n-strong bg-n-solid-2 shadow-sm"
               >
-                {{ testResult.preview }}
-              </code>
-            </template>
-          </div>
-          <p
-            v-if="!verificationToken && !record?.verified_at"
-            class="mb-0 text-xs text-n-amber-11"
-          >
-            {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.SAVE_PENDING') }}
-          </p>
-        </section>
+                <div class="flex flex-wrap items-start justify-between gap-3">
+                  <div class="flex flex-col gap-1">
+                    <h3 class="mb-0 text-sm font-medium text-n-slate-12">
+                      {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.TITLE') }}
+                    </h3>
+                    <p class="mb-0 text-xs text-n-slate-11">
+                      {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.HINT') }}
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    sm
+                    faded
+                    icon="i-lucide-sparkles"
+                    :label="generateLabel"
+                    :is-loading="isDescribing"
+                    :disabled="!canGenerate"
+                    @click="generateWithAI"
+                  />
+                </div>
+                <div class="flex flex-wrap gap-x-4 gap-y-1">
+                  <p class="mb-0 text-xs font-medium text-n-slate-12">
+                    {{
+                      describeStatus.spoke_ai_describe_daily.limit
+                        ? t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.USED', {
+                            used: describeStatus.spoke_ai_describe_daily.used,
+                            limit: describeStatus.spoke_ai_describe_daily.limit,
+                          })
+                        : t(
+                            'AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.USED_UNLIMITED',
+                            {
+                              used: describeStatus.spoke_ai_describe_daily.used,
+                            }
+                          )
+                    }}
+                  </p>
+                  <p
+                    v-if="!hasVerifyResponse"
+                    class="mb-0 text-xs text-n-amber-11"
+                  >
+                    {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.NEED_VERIFY') }}
+                  </p>
+                  <p v-if="dailyReached" class="mb-0 text-xs text-n-amber-11">
+                    {{
+                      t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.LIMIT_REACHED', {
+                        limit: describeStatus.spoke_ai_describe_daily.limit,
+                      })
+                    }}
+                  </p>
+                  <p v-if="describeNote" class="mb-0 text-xs text-n-teal-11">
+                    {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.REVIEW') }}
+                  </p>
+                  <p
+                    v-if="describeNoRequest && describeNote"
+                    class="mb-0 text-xs text-n-slate-11"
+                  >
+                    {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AI.NO_REQUEST') }}
+                  </p>
+                  <p v-if="describeError" class="mb-0 text-xs text-n-ruby-11">
+                    {{ describeError }}
+                  </p>
+                </div>
+              </div>
+              <TextArea
+                v-model="form.ai_intent_instruction"
+                :label="t('AI_TOOLS_SETTINGS.FIELDS.AI_INTENT_INSTRUCTION')"
+                :message="
+                  fieldMessage(
+                    'ai_intent_instruction',
+                    'AI_TOOLS_SETTINGS.HINTS.SPOKE_AI_INTENT'
+                  )
+                "
+                :message-type="
+                  fieldOverLimit('ai_intent_instruction') ? 'error' : 'info'
+                "
+                auto-height
+                min-height="4rem"
+                max-height="12rem"
+              />
+              <TextArea
+                v-model="form.ai_data_request_instruction"
+                :label="
+                  t('AI_TOOLS_SETTINGS.FIELDS.AI_DATA_REQUEST_INSTRUCTION')
+                "
+                :message="
+                  fieldMessage(
+                    'ai_data_request_instruction',
+                    'AI_TOOLS_SETTINGS.HINTS.AI_DATA_REQUEST'
+                  )
+                "
+                :message-type="
+                  fieldOverLimit('ai_data_request_instruction')
+                    ? 'error'
+                    : 'info'
+                "
+                auto-height
+                min-height="4rem"
+                max-height="12rem"
+              />
+              <TextArea
+                v-model="form.ai_output_instruction"
+                :label="t('AI_TOOLS_SETTINGS.FIELDS.AI_OUTPUT_INSTRUCTION')"
+                :message="
+                  fieldMessage(
+                    'ai_output_instruction',
+                    'AI_TOOLS_SETTINGS.HINTS.AI_OUTPUT'
+                  )
+                "
+                :message-type="
+                  fieldOverLimit('ai_output_instruction') ? 'error' : 'info'
+                "
+                auto-height
+                min-height="4rem"
+                max-height="12rem"
+              />
+              <TextArea
+                v-model="form.output_template"
+                :label="t('AI_TOOLS_SETTINGS.FIELDS.OUTPUT_TEMPLATE')"
+                :message="t('AI_TOOLS_SETTINGS.HINTS.OUTPUT_TEMPLATE')"
+                message-type="info"
+                auto-height
+                min-height="4rem"
+                max-height="12rem"
+                custom-text-area-class="font-mono"
+              />
+            </div>
+          </template>
+
+          <template #basic>
+            <div class="flex flex-col gap-4">
+              <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <div
+                  class="flex items-start justify-between gap-4 p-3 border rounded-lg border-n-weak"
+                >
+                  <div class="flex flex-col gap-1">
+                    <span class="text-sm font-medium text-n-slate-12">
+                      {{ t('AI_TOOLS_SETTINGS.FIELDS.IS_ACTIVE') }}
+                    </span>
+                  </div>
+                  <Switch v-model="form.is_active" />
+                </div>
+                <div
+                  class="flex items-start justify-between gap-4 p-3 border rounded-lg border-n-weak"
+                >
+                  <div class="flex flex-col gap-1">
+                    <span class="text-sm font-medium text-n-slate-12">
+                      {{ t('AI_TOOLS_SETTINGS.FIELDS.IS_DESTRUCTIVE') }}
+                    </span>
+                    <span class="text-xs text-n-slate-11">
+                      {{ t('AI_TOOLS_SETTINGS.HINTS.IS_DESTRUCTIVE') }}
+                    </span>
+                  </div>
+                  <Switch
+                    v-model="form.is_destructive"
+                    :disabled="form.api_method === 'DELETE'"
+                  />
+                </div>
+              </div>
+              <Input
+                v-model="form.name"
+                :label="t('AI_TOOLS_SETTINGS.FIELDS.NAME')"
+                :message="
+                  errors.name || t('AI_TOOLS_SETTINGS.HINTS.SPOKE_NAME')
+                "
+                :message-type="errors.name ? 'error' : 'info'"
+              />
+              <TextArea
+                v-model="form.description"
+                :label="t('AI_TOOLS_SETTINGS.FIELDS.DESCRIPTION')"
+                :message="t('AI_TOOLS_SETTINGS.HINTS.SPOKE_DESCRIPTION')"
+                message-type="info"
+                auto-height
+                min-height="4rem"
+                max-height="12rem"
+              />
+            </div>
+          </template>
+
+          <template #request>
+            <div class="flex flex-col gap-4">
+              <div class="grid grid-cols-1 gap-3 md:grid-cols-[10rem_1fr]">
+                <div class="flex flex-col min-w-0 gap-1">
+                  <label class="mb-0.5 text-heading-3 text-n-slate-12">
+                    {{ t('AI_TOOLS_SETTINGS.FIELDS.API_METHOD') }}
+                  </label>
+                  <Select
+                    v-model="form.api_method"
+                    class="!w-full [&>select]:!w-full [&>select]:!h-10 [&>select]:!py-2.5"
+                    :options="METHOD_OPTIONS"
+                  />
+                </div>
+                <Input
+                  v-model="form.api_url"
+                  :label="t('AI_TOOLS_SETTINGS.FIELDS.API_URL')"
+                  :message="
+                    errors.api_url || t('AI_TOOLS_SETTINGS.HINTS.API_URL')
+                  "
+                  :message-type="errors.api_url ? 'error' : 'info'"
+                  placeholder="https://api.example.com/v1/items/{id}"
+                />
+              </div>
+
+              <div class="flex flex-col gap-3">
+                <div>
+                  <p class="mb-0 text-sm font-medium text-n-slate-12">
+                    {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.HEADERS') }}
+                  </p>
+                  <p class="mb-0 text-xs text-n-slate-11">
+                    {{ t('AI_TOOLS_SETTINGS.HINTS.SPOKE_HEADERS') }}
+                  </p>
+                </div>
+                <div
+                  v-for="(header, index) in headers"
+                  :key="`header-${index}`"
+                  class="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto]"
+                >
+                  <input
+                    v-model="header.name"
+                    :readonly="isAuthHeader(header)"
+                    class="w-full h-10 px-3 py-2.5 text-sm rounded-lg outline outline-1 outline-offset-[-1px] outline-n-weak bg-n-alpha-black2"
+                    :class="{
+                      'opacity-60 cursor-not-allowed': isAuthHeader(header),
+                    }"
+                    :placeholder="
+                      t(
+                        'AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AUTH_HEADER_PLACEHOLDER'
+                      )
+                    "
+                  />
+                  <p
+                    v-if="isAuthHeader(header)"
+                    class="flex items-center m-0 px-3 py-2 text-xs rounded-lg bg-n-alpha-black2 text-n-slate-11 md:col-span-2"
+                  >
+                    {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AUTH_LOCKED_HINT') }}
+                  </p>
+                  <input
+                    v-else
+                    v-model="header.value"
+                    class="w-full h-10 px-3 py-2.5 text-sm rounded-lg outline outline-1 outline-offset-[-1px] outline-n-weak bg-n-alpha-black2"
+                    :placeholder="
+                      t(
+                        'AI_TOOLS_SETTINGS.SPOKE_CONFIGS.AUTH_VALUE_PLACEHOLDER'
+                      )
+                    "
+                  />
+                  <button
+                    v-if="!isAuthHeader(header)"
+                    type="button"
+                    class="px-2 text-xs text-n-ruby-11"
+                    @click="removeHeader(index)"
+                  >
+                    {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.REMOVE') }}
+                  </button>
+                </div>
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    faded
+                    slate
+                    icon="i-lucide-plus"
+                    :label="t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.ADD_HEADER')"
+                    @click="addHeader"
+                  />
+                </div>
+              </div>
+
+              <TextArea
+                v-model="form.api_body"
+                :label="t('AI_TOOLS_SETTINGS.FIELDS.API_BODY')"
+                :message="t('AI_TOOLS_SETTINGS.HINTS.API_BODY')"
+                message-type="info"
+                auto-height
+                min-height="5rem"
+                max-height="14rem"
+                custom-text-area-class="font-mono"
+              />
+            </div>
+          </template>
+
+          <template #parameters>
+            <div class="flex flex-col gap-4">
+              <div
+                class="flex flex-col gap-3 p-3 border rounded-lg border-n-weak"
+              >
+                <div class="flex flex-col gap-1">
+                  <p class="mb-0 text-xs text-n-slate-11">
+                    {{ t('AI_TOOLS_SETTINGS.HINTS.SPOKE_PARAMETERS') }}
+                  </p>
+                  <p class="mb-0 text-xs text-n-slate-11">
+                    {{
+                      t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.CUSTOMER_PHONE_HINT', {
+                        customer_phone: '{customer_phone}',
+                        phone_number: '{phone_number}',
+                        whatsapp_phone: '{whatsapp_phone}',
+                      })
+                    }}
+                  </p>
+                </div>
+                <div
+                  v-for="(param, index) in params"
+                  :key="`param-${index}`"
+                  class="grid grid-cols-1 gap-2 md:grid-cols-[1fr_1fr_auto_auto] md:items-center"
+                >
+                  <input
+                    v-model="param.name"
+                    class="w-full h-10 px-3 py-2.5 text-sm rounded-lg outline outline-1 outline-offset-[-1px] outline-n-weak bg-n-alpha-black2"
+                    :placeholder="
+                      t(
+                        'AI_TOOLS_SETTINGS.SPOKE_CONFIGS.PARAM_NAME_PLACEHOLDER'
+                      )
+                    "
+                  />
+                  <input
+                    v-model="param.value"
+                    class="w-full h-10 px-3 py-2.5 text-sm rounded-lg outline outline-1 outline-offset-[-1px] outline-n-weak bg-n-alpha-black2"
+                    :placeholder="
+                      t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.VALUE_PLACEHOLDER')
+                    "
+                  />
+                  <div
+                    class="flex items-center gap-1 text-xs text-n-slate-11 whitespace-nowrap"
+                  >
+                    <Switch v-model="param.required" />
+                    <span>{{
+                      t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.REQUIRED')
+                    }}</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="px-2 text-xs text-n-ruby-11"
+                    @click="removeParam(index)"
+                  >
+                    {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.REMOVE') }}
+                  </button>
+                </div>
+                <div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    faded
+                    slate
+                    icon="i-lucide-plus"
+                    :label="t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.ADD_PARAMETER')"
+                    @click="addParam"
+                  />
+                </div>
+              </div>
+            </div>
+          </template>
+
+          <template #test>
+            <div class="flex flex-col gap-3">
+              <h3 class="mb-0 text-sm font-medium text-n-slate-12">
+                {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.TITLE') }}
+              </h3>
+              <p class="mb-0 text-xs text-n-slate-11">
+                {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.DESCRIPTION') }}
+              </p>
+              <p v-if="record?.import_id" class="mb-0 text-xs text-n-slate-11">
+                {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.IMPORT_AUTH') }}
+              </p>
+              <p class="mb-0 text-xs text-n-slate-11">
+                {{
+                  inputRows.length
+                    ? t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.INPUTS')
+                    : t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.NO_INPUTS')
+                }}
+              </p>
+              <div
+                v-for="row in inputRows"
+                :key="`test-${row.name}`"
+                class="grid grid-cols-1 gap-2 md:grid-cols-[10rem_1fr] md:items-center"
+              >
+                <span class="text-sm font-mono text-n-slate-12">{{
+                  row.name
+                }}</span>
+                <input
+                  v-model="testInputs[row.name]"
+                  class="w-full h-10 px-3 py-2.5 text-sm rounded-lg outline outline-1 outline-offset-[-1px] outline-n-weak bg-n-alpha-black2"
+                />
+              </div>
+              <div>
+                <Button
+                  type="button"
+                  sm
+                  :label="
+                    isTesting
+                      ? t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.RUNNING')
+                      : t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.RUN')
+                  "
+                  :is-loading="isTesting"
+                  @click="runTest"
+                />
+              </div>
+              <div v-if="testResult" class="flex flex-col gap-2">
+                <p
+                  class="mb-0 text-sm font-medium"
+                  :class="testResult.ok ? 'text-n-teal-11' : 'text-n-ruby-11'"
+                >
+                  {{
+                    testResult.ok
+                      ? t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.PASSED', {
+                          status: testResult.status,
+                          ms: testResult.ms,
+                          bytes: testResult.bytes,
+                          tokens: testResult.estimated_tokens,
+                        })
+                      : t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.FAILED', {
+                          error: testResult.error,
+                        })
+                  }}
+                </p>
+                <p
+                  v-if="
+                    testResult.ok &&
+                    testResult.estimated_tokens >
+                      testResult.max_llm_input_tokens
+                  "
+                  class="mb-0 text-xs text-n-amber-11"
+                >
+                  {{
+                    t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.TOO_BIG', {
+                      max: testResult.max_llm_input_tokens,
+                    })
+                  }}
+                </p>
+                <template v-if="testResult.preview">
+                  <p class="mb-0 text-xs text-n-slate-11">
+                    {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.RESPONSE') }}
+                  </p>
+                  <code
+                    class="block p-2 overflow-auto text-xs whitespace-pre-wrap rounded-lg max-h-48 bg-n-alpha-black2 text-n-slate-11 [overflow-wrap:anywhere]"
+                  >
+                    {{ testResult.preview }}
+                  </code>
+                </template>
+              </div>
+              <p
+                v-if="!verificationToken && !record?.verified_at"
+                class="mb-0 text-xs text-n-amber-11"
+              >
+                {{ t('AI_TOOLS_SETTINGS.SPOKE_CONFIGS.TEST.SAVE_PENDING') }}
+              </p>
+            </div>
+          </template>
+        </VerticalTabs>
       </div>
 
-      <div class="flex justify-end gap-2 pt-2 lg:col-span-2">
+      <div
+        class="flex justify-end gap-2 px-8 py-4 border-t shrink-0 border-n-weak"
+      >
         <Button
           type="button"
           faded

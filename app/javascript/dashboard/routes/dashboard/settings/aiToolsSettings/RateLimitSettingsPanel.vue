@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { aiToolsRateLimitSettingsAPI } from 'dashboard/api/aiToolsSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
 
 const { t } = useI18n();
 const enabled = ref(true);
@@ -78,10 +79,10 @@ onMounted(load);
         @click="save"
       />
     </div>
-    <label class="flex items-center gap-2 mb-3 text-xs text-n-slate-11">
-      <input v-model="enabled" type="checkbox" class="!mb-0" />
-      {{ t('AI_TOOLS_SETTINGS.RATE_LIMIT.ENABLED') }}
-    </label>
+    <div class="flex items-center gap-2 mb-3 text-xs text-n-slate-11">
+      <Switch v-model="enabled" />
+      <span>{{ t('AI_TOOLS_SETTINGS.RATE_LIMIT.ENABLED') }}</span>
+    </div>
     <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
       <label class="flex flex-col gap-1 text-xs text-n-slate-11">
         {{ t('AI_TOOLS_SETTINGS.RATE_LIMIT.RPM') }}

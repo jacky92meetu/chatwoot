@@ -4,10 +4,16 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { aiToolsHumanTakeoverAPI } from 'dashboard/api/aiToolsSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
 
 const { t } = useI18n();
 
-const values = ref({ enabled: true, minutes: 60, keyword: '/ai', auto_return: false });
+const values = ref({
+  enabled: true,
+  minutes: 60,
+  keyword: '/ai',
+  auto_return: false,
+});
 const isLoading = ref(false);
 const isSaving = ref(false);
 
@@ -53,14 +59,18 @@ onMounted(load);
     <p class="mb-3 text-xs text-n-slate-11">
       {{ t('AI_TOOLS_SETTINGS.HUMAN_TAKEOVER.DESCRIPTION') }}
     </p>
-    <label class="flex items-center gap-2 mb-3 text-sm text-n-slate-12">
-      <input v-model="values.enabled" type="checkbox" class="!mb-0" />
-      {{ t('AI_TOOLS_SETTINGS.HUMAN_TAKEOVER.ENABLED') }}
-    </label>
-    <label class="flex items-center gap-2 mb-3 text-sm text-n-slate-12">
-      <input v-model="values.auto_return" type="checkbox" class="!mb-0" />
-      {{ t('AI_TOOLS_SETTINGS.HUMAN_TAKEOVER.AUTO_RETURN') }}
-    </label>
+    <div class="flex items-center justify-between gap-4 mb-3">
+      <span class="text-sm text-n-slate-12">
+        {{ t('AI_TOOLS_SETTINGS.HUMAN_TAKEOVER.ENABLED') }}
+      </span>
+      <Switch v-model="values.enabled" />
+    </div>
+    <div class="flex items-center justify-between gap-4 mb-3">
+      <span class="text-sm text-n-slate-12">
+        {{ t('AI_TOOLS_SETTINGS.HUMAN_TAKEOVER.AUTO_RETURN') }}
+      </span>
+      <Switch v-model="values.auto_return" />
+    </div>
     <div class="flex flex-wrap items-end gap-4">
       <label class="text-xs text-n-slate-11">
         {{ t('AI_TOOLS_SETTINGS.HUMAN_TAKEOVER.MINUTES') }}

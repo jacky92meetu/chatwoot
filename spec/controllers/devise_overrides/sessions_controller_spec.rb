@@ -387,6 +387,16 @@ RSpec.describe DeviseOverrides::SessionsController, type: :controller do
       expect(token_entry['expiry']).to be < (3.days.from_now).to_i
     end
 
+    it 'allows impersonation of an unconfirmed user' do
+      unconfirmed_user = create(:user, skip_confirmation: false)
+      sso_token = unconfirmed_user.generate_sso_auth_token(impersonation: true)
+
+      post :create, params: { email: unconfirmed_user.email, sso_auth_token: sso_token }
+
+      expect(response).to have_http_status(:success)
+      expect(unconfirmed_user.reload.tokens).not_to be_empty
+    end
+
     it 'creates a normal UserSession row for regular SSO login' do
       sso_token = user.generate_sso_auth_token
 

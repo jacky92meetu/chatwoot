@@ -2,6 +2,8 @@ class SuperAdmin::UsersController < SuperAdmin::ApplicationController
   # Overwrite any of the RESTful controller actions to implement custom behavior
   # For example, you may want to send an email after a foo is updated.
 
+  rescue_from ActiveRecord::RecordNotFound, with: :redirect_to_users_index
+
   def create
     resource = resource_class.new(resource_params)
     authorize_resource(resource)
@@ -76,5 +78,9 @@ class SuperAdmin::UsersController < SuperAdmin::ApplicationController
   # for more information
   def find_resource(param)
     super.becomes(User)
+  end
+
+  def redirect_to_users_index
+    redirect_to super_admin_users_path, alert: 'User not found.'
   end
 end

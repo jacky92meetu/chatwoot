@@ -10,6 +10,7 @@ import { AI_USAGE_CHANGED } from './usageEvents';
 import AiUsageSummary from './AiUsageSummary.vue';
 import { formatProviderCost } from './providerCost';
 import Button from 'dashboard/components-next/button/Button.vue';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
 
 const { t } = useI18n();
 
@@ -111,19 +112,14 @@ onMounted(() => {
       {{ t('AI_TOOLS_SETTINGS.GAP_FEATURE.DESCRIPTION') }}
     </p>
     <section class="flex flex-wrap items-end gap-x-6 gap-y-3">
-      <label class="flex items-center gap-2 text-sm text-n-slate-12">
-        <input v-model="fixEnabled" type="checkbox" class="!mb-0" />
-        {{ t('AI_TOOLS_SETTINGS.GAP_FEATURE.FIX_ENABLED') }}
-      </label>
-      <label class="flex items-center gap-2 text-sm text-n-slate-12">
-        <input
-          v-model="autoFixEnabled"
-          type="checkbox"
-          class="!mb-0"
-          :disabled="!fixEnabled"
-        />
-        {{ t('AI_TOOLS_SETTINGS.GAP_FEATURE.AUTO_FIX_ENABLED') }}
-      </label>
+      <div class="flex items-center gap-2 text-sm text-n-slate-12">
+        <Switch v-model="fixEnabled" />
+        <span>{{ t('AI_TOOLS_SETTINGS.GAP_FEATURE.FIX_ENABLED') }}</span>
+      </div>
+      <div class="flex items-center gap-2 text-sm text-n-slate-12">
+        <Switch v-model="autoFixEnabled" :disabled="!fixEnabled" />
+        <span>{{ t('AI_TOOLS_SETTINGS.GAP_FEATURE.AUTO_FIX_ENABLED') }}</span>
+      </div>
     </section>
     <p v-if="spend" class="mt-3 mb-0 text-xs text-n-slate-11">
       {{
@@ -209,26 +205,22 @@ onMounted(() => {
             class="!mb-0 w-32"
           />
         </label>
-        <label class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
-          <input
-            v-model="fix.draftTestSkipIntent"
-            type="checkbox"
-            class="!mb-0"
-          />
-          {{ t('AI_TOOLS_SETTINGS.GAP_FEATURE.DRAFT_SKIP_INTENT') }}
-        </label>
-        <label class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
-          <input v-model="fix.fullVerify" type="checkbox" class="!mb-0" />
-          {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.FULL_VERIFY') }}
-        </label>
-        <label class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
-          <input
-            v-model="fix.llmKeywordRuleSimilarity"
-            type="checkbox"
-            class="!mb-0"
-          />
-          {{ t('AI_TOOLS_SETTINGS.GAP_FEATURE.LLM_SIMILARITY') }}
-        </label>
+        <div class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
+          <Switch v-model="fix.draftTestSkipIntent" />
+          <span>{{
+            t('AI_TOOLS_SETTINGS.GAP_FEATURE.DRAFT_SKIP_INTENT')
+          }}</span>
+        </div>
+        <div class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
+          <Switch v-model="fix.fullVerify" />
+          <span>{{
+            t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.FULL_VERIFY')
+          }}</span>
+        </div>
+        <div class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
+          <Switch v-model="fix.llmKeywordRuleSimilarity" />
+          <span>{{ t('AI_TOOLS_SETTINGS.GAP_FEATURE.LLM_SIMILARITY') }}</span>
+        </div>
       </div>
     </section>
     <section class="pt-3 mt-4 border-t border-n-slate-3">
@@ -236,10 +228,12 @@ onMounted(() => {
         {{ t('AI_TOOLS_SETTINGS.GAP_FEATURE.SECTION_DEEP') }}
       </h4>
       <div class="flex flex-wrap items-end gap-3">
-        <label class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
-          <input v-model="fix.deepResearch" type="checkbox" class="!mb-0" />
-          {{ t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.DEEP_RESEARCH') }}
-        </label>
+        <div class="flex items-center gap-2 pb-2 text-xs text-n-slate-11">
+          <Switch v-model="fix.deepResearch" />
+          <span>{{
+            t('AI_TOOLS_SETTINGS.KNOWLEDGE_GAPS.FIX.DEEP_RESEARCH')
+          }}</span>
+        </div>
       </div>
     </section>
     <Button

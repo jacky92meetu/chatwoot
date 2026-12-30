@@ -27,14 +27,41 @@ const showSpokeCharge = computed(
 );
 const ragUsage = ref(null);
 const reindexDaily = ref(null);
-const isLoading = ref(false);
+const isLoading = ref(true);
 const describe = ref(null);
 
-const visible = computed(() =>
-  limits.value.filter(
+const fallbackLabel = key => {
+  switch (key) {
+    case 'spokes':
+      return t('AI_TOOLS_SETTINGS.LIMITS.KEYS.spokes');
+    case 'rag_sources':
+      return t('AI_TOOLS_SETTINGS.LIMITS.KEYS.rag_sources');
+    case 'rag_pages':
+      return t('AI_TOOLS_SETTINGS.LIMITS.KEYS.rag_pages');
+    case 'keyword_rules':
+      return t('AI_TOOLS_SETTINGS.LIMITS.KEYS.keyword_rules');
+    case 'ai_replies_month':
+      return t('AI_TOOLS_SETTINGS.LIMITS.KEYS.ai_replies_month');
+    default:
+      return key;
+  }
+};
+
+const visible = computed(() => {
+  const matched = limits.value.filter(
     limit => props.keys.includes(limit.key) && !limit.unlimited
-  )
-);
+  );
+  if (matched.length || !isLoading.value) return matched;
+
+  return props.keys.map(key => ({
+    key,
+    label: fallbackLabel(key),
+    used: 0,
+    limit: 0,
+    remaining: null,
+    loading: true,
+  }));
+});
 
 const describeDaily = computed(() =>
   props.showDescribe && describe.value?.spoke_ai_describe_enabled
@@ -55,15 +82,17 @@ const percent = limit => {
 };
 
 const isCredit = limit => limit.mode === 'credit';
-const usedLabel = limit =>
-  isCredit(limit)
-    ? t('AI_TOOLS_SETTINGS.LIMITS.CREDIT_BALANCE_VALUE', {
-        count: limit.remaining,
-      })
-    : `${limit.used} / ${limit.limit}`;
+const usedLabel = limit => {
+  if (isCredit(limit)) {
+    return t('AI_TOOLS_SETTINGS.LIMITS.CREDIT_BALANCE_VALUE', {
+      count: limit.remaining || 0,
+    });
+  }
+  if (limit.loading) return `${limit.used || 0} / —`;
+  return `${limit.used} / ${limit.limit}`;
+};
 
-const load = async ({ silent = false } = {}) => {
-  if (!silent) isLoading.value = true;
+const loadLimits = async silent => {
   try {
     const { data } = await aiToolsLimitsAPI.get();
     limits.value = data.limits || [];
@@ -74,23 +103,36 @@ const load = async ({ silent = false } = {}) => {
       aiUsage.value = null;
     }
   }
-  if (props.showDescribe) {
-    try {
-      const { data } = await aiToolsSpokeConfigsAPI.describeStatus();
-      describe.value = data;
-    } catch {
-      if (!silent) describe.value = null;
+};
+
+const loadDescribe = async silent => {
+  try {
+    const { data } = await aiToolsSpokeConfigsAPI.describeStatus();
+    describe.value = data;
+  } catch {
+    if (!silent) describe.value = null;
+  }
+};
+
+const loadRagUsage = async silent => {
+  try {
+    const { data } = await aiToolsRagRunsAPI.get();
+    ragUsage.value = data.reindex_quota || {};
+    reindexDaily.value = data.daily_limit || null;
+  } catch {
+    if (!silent) {
+      ragUsage.value = null;
+      reindexDaily.value = null;
     }
   }
-  if (props.showRagUsage) {
-    try {
-      const { data } = await aiToolsRagRunsAPI.get();
-      ragUsage.value = data.reindex_quota || {};
-      reindexDaily.value = data.daily_limit || null;
-    } catch {
-      if (!silent) ragUsage.value = null;
-    }
-  }
+};
+
+const load = async ({ silent = false } = {}) => {
+  if (!silent) isLoading.value = true;
+  const tasks = [loadLimits(silent)];
+  if (props.showDescribe) tasks.push(loadDescribe(silent));
+  if (props.showRagUsage) tasks.push(loadRagUsage(silent));
+  await Promise.all(tasks);
   if (!silent) isLoading.value = false;
 };
 
@@ -109,11 +151,11 @@ onMounted(() => {
 <template>
   <div
     v-if="
-      !isLoading &&
-      (visible.length ||
-        describeDaily ||
-        showSpokeCharge ||
-        (showRagUsage && ragUsage))
+      visible.length ||
+      describeDaily ||
+      showSpokeCharge ||
+      showRagUsage ||
+      (showDescribe && isLoading)
     "
     class="p-4 mb-4 border rounded-xl border-n-weak"
   >
@@ -126,9 +168,15 @@ onMounted(() => {
           <span>{{ limit.label }}</span>
           <span>{{ usedLabel(limit) }}</span>
         </div>
-        <div v-if="limit.limit" class="w-full h-2 mt-1 rounded bg-n-alpha-2">
+        <div
+          v-if="limit.limit || limit.loading"
+          class="w-full h-2 mt-1 rounded bg-n-alpha-2"
+          role="progressbar"
+          :aria-valuenow="limit.used || 0"
+          :aria-valuemax="limit.limit || 0"
+        >
           <div
-            class="h-2 rounded"
+            class="h-2 rounded transition-all duration-700 ease-out"
             :class="limit.remaining === 0 ? 'bg-n-ruby-9' : 'bg-n-brand'"
             :style="{ width: `${percent(limit)}%` }"
           />
@@ -150,7 +198,7 @@ onMounted(() => {
           class="w-full h-2 mt-1 rounded bg-n-alpha-2"
         >
           <div
-            class="h-2 rounded"
+            class="h-2 rounded transition-all duration-700 ease-out"
             :class="describeDaily.reached ? 'bg-n-ruby-9' : 'bg-n-brand'"
             :style="{
               width: `${Math.min(
@@ -164,16 +212,20 @@ onMounted(() => {
           {{ t('AI_TOOLS_SETTINGS.LIMITS.SPOKE_AI_GENERATE_HINT') }}
         </p>
       </div>
-      <div v-if="reindexDaily?.limit > 0">
+      <div v-if="showRagUsage && (reindexDaily?.limit > 0 || isLoading)">
         <div class="flex items-center justify-between text-xs text-n-slate-11">
           <span>{{ t('AI_TOOLS_SETTINGS.LIMITS.REINDEX_RUNS') }}</span>
-          <span>{{ `${reindexDaily.used} / ${reindexDaily.limit}` }}</span>
+          <span>{{
+            reindexDaily?.limit > 0
+              ? `${reindexDaily.used} / ${reindexDaily.limit}`
+              : '0 / —'
+          }}</span>
         </div>
         <div class="w-full h-2 mt-1 rounded bg-n-alpha-2">
           <div
-            class="h-2 rounded"
-            :class="reindexDaily.reached ? 'bg-n-ruby-9' : 'bg-n-brand'"
-            :style="{ width: `${percent(reindexDaily)}%` }"
+            class="h-2 rounded transition-all duration-700 ease-out"
+            :class="reindexDaily?.reached ? 'bg-n-ruby-9' : 'bg-n-brand'"
+            :style="{ width: `${percent(reindexDaily || {})}%` }"
           />
         </div>
         <p class="mt-1 mb-0 text-xs text-n-slate-11">
@@ -182,14 +234,14 @@ onMounted(() => {
       </div>
     </div>
     <div
-      v-if="showRagUsage && ragUsage"
+      v-if="showRagUsage && (ragUsage || isLoading)"
       class="pt-3 mt-3 text-xs border-t border-n-slate-3 text-n-slate-11"
     >
       <div class="flex items-center justify-between text-n-slate-12">
         <span>{{ t('AI_TOOLS_SETTINGS.LIMITS.RAG_CREDITS_CHARGED') }}</span>
-        <span class="font-medium">{{ ragUsage.credits_used || 0 }}</span>
+        <span class="font-medium">{{ ragUsage?.credits_used || 0 }}</span>
       </div>
-      <p class="mt-1 mb-0">
+      <p v-if="ragUsage" class="mt-1 mb-0">
         {{
           ragUsage.free
             ? t('AI_TOOLS_SETTINGS.LIMITS.RAG_FREE')
@@ -204,7 +256,7 @@ onMounted(() => {
               })
         }}
       </p>
-      <p v-if="ragUsage.paused" class="mt-1 mb-0 text-n-amber-11">
+      <p v-if="ragUsage?.paused" class="mt-1 mb-0 text-n-amber-11">
         {{
           t('AI_TOOLS_SETTINGS.RAG.PANEL.REINDEX_PAUSED', {
             pages: ragUsage.pending_pages || 0,

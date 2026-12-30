@@ -283,7 +283,7 @@ onBeforeUnmount(stopPolling);
       </div>
       <div class="w-full h-2 rounded bg-n-alpha-2">
         <div
-          class="h-2 transition-all rounded bg-n-brand"
+          class="h-2 transition-all duration-700 ease-out rounded bg-n-brand"
           :style="{ width: `${progressPercent}%` }"
         />
       </div>

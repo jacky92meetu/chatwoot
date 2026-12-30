@@ -204,6 +204,15 @@ RSpec.describe 'Super Admin Users API', type: :request do
   describe 'GET /super_admin/users/:id' do
     let!(:user) { create(:user, name: 'MFA Enabled User', otp_required_for_login: true) }
 
+    it 'redirects to the users list when the user no longer exists' do
+      sign_in(super_admin, scope: :super_admin)
+
+      get '/super_admin/users/0'
+
+      expect(response).to redirect_to('/super_admin/users')
+      expect(flash[:alert]).to eq('User not found.')
+    end
+
     it 'shows the MFA status on the user detail page' do
       sign_in(super_admin, scope: :super_admin)
 

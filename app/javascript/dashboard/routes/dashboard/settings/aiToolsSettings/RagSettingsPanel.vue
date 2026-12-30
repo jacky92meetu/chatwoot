@@ -15,6 +15,7 @@ import {
 import { AI_USAGE_CHANGED } from './usageEvents';
 import AiUsagePanel from './AiUsagePanel.vue';
 import Button from 'dashboard/components-next/button/Button.vue';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
 
 const { t } = useI18n();
 const KILOBYTE = 1024;
@@ -218,10 +219,10 @@ onMounted(() => {
         {{ t('AI_TOOLS_SETTINGS.RAG_SETTINGS.IMAGE_SECTION') }}
       </h4>
       <div class="flex flex-wrap items-end gap-3 mb-3">
-        <label class="flex items-center gap-2 text-xs text-n-slate-11">
-          <input v-model="image.enabled" type="checkbox" class="!mb-0" />
-          {{ t('AI_TOOLS_SETTINGS.RAG_IMAGE.ENABLED') }}
-        </label>
+        <div class="flex items-center gap-2 text-xs text-n-slate-11">
+          <Switch v-model="image.enabled" />
+          <span>{{ t('AI_TOOLS_SETTINGS.RAG_IMAGE.ENABLED') }}</span>
+        </div>
         <label class="text-xs text-n-slate-11">
           {{ t('AI_TOOLS_SETTINGS.RAG_IMAGE.MODE') }}
           <div class="relative">
@@ -238,14 +239,10 @@ onMounted(() => {
             />
           </div>
         </label>
-        <label class="flex items-center gap-2 text-xs text-n-slate-11">
-          <input
-            v-model="image.include_alt_text"
-            type="checkbox"
-            class="!mb-0"
-          />
-          {{ t('AI_TOOLS_SETTINGS.RAG_IMAGE.INCLUDE_ALT') }}
-        </label>
+        <div class="flex items-center gap-2 text-xs text-n-slate-11">
+          <Switch v-model="image.include_alt_text" />
+          <span>{{ t('AI_TOOLS_SETTINGS.RAG_IMAGE.INCLUDE_ALT') }}</span>
+        </div>
       </div>
       <div class="flex flex-wrap items-end gap-3 mb-3">
         <label class="text-xs text-n-slate-11">
@@ -305,14 +302,14 @@ onMounted(() => {
         {{ t('AI_TOOLS_SETTINGS.RAG_SETTINGS.MEDIA_DESCRIPTION') }}
       </p>
       <div class="flex flex-wrap items-end gap-4 mb-3">
-        <label class="flex items-center gap-2 text-xs text-n-slate-11">
-          <input v-model="media.video_enabled" type="checkbox" class="!mb-0" />
-          {{ t('AI_TOOLS_SETTINGS.RAG_MEDIA.VIDEO_ENABLED') }}
-        </label>
-        <label class="flex items-center gap-2 text-xs text-n-slate-11">
-          <input v-model="media.audio_enabled" type="checkbox" class="!mb-0" />
-          {{ t('AI_TOOLS_SETTINGS.RAG_MEDIA.AUDIO_ENABLED') }}
-        </label>
+        <div class="flex items-center gap-2 text-xs text-n-slate-11">
+          <Switch v-model="media.video_enabled" />
+          <span>{{ t('AI_TOOLS_SETTINGS.RAG_MEDIA.VIDEO_ENABLED') }}</span>
+        </div>
+        <div class="flex items-center gap-2 text-xs text-n-slate-11">
+          <Switch v-model="media.audio_enabled" />
+          <span>{{ t('AI_TOOLS_SETTINGS.RAG_MEDIA.AUDIO_ENABLED') }}</span>
+        </div>
         <label class="text-xs text-n-slate-11">
           {{ t('AI_TOOLS_SETTINGS.RAG_MEDIA.MAX_PER_PAGE') }}
           <input

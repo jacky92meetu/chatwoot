@@ -3,6 +3,7 @@ import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { aiToolsAiHandoffAPI } from 'dashboard/api/aiToolsSettings';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
 
 const { t } = useI18n();
 
@@ -25,8 +26,9 @@ const load = async () => {
   }
 };
 
-const toggle = async event => {
-  const next = event.target.checked;
+const toggle = async value => {
+  const next = !!value;
+  aiOnly.value = next;
   isSaving.value = true;
   try {
     const { data } = await aiToolsAiHandoffAPI.updateSettings(next);
@@ -48,15 +50,8 @@ onMounted(load);
     class="p-4 mb-4 border rounded-lg bg-n-alpha-1 border-n-slate-3"
     :class="{ 'opacity-60': isLoading }"
   >
-    <label class="flex items-start gap-3 cursor-pointer">
-      <input
-        type="checkbox"
-        class="mt-1 !mb-0"
-        :checked="aiOnly"
-        :disabled="isLoading || isSaving"
-        @change="toggle"
-      />
-      <span>
+    <div class="flex items-start justify-between gap-4">
+      <div>
         <span class="block mb-1 text-sm font-medium text-n-slate-12">
           {{ t('AI_TOOLS_SETTINGS.AI_ONLY.TITLE') }}
         </span>
@@ -67,7 +62,12 @@ onMounted(load);
               : t('AI_TOOLS_SETTINGS.AI_ONLY.OFF_HINT')
           }}
         </span>
-      </span>
-    </label>
+      </div>
+      <Switch
+        :model-value="aiOnly"
+        :disabled="isLoading || isSaving"
+        @update:model-value="toggle"
+      />
+    </div>
   </div>
 </template>

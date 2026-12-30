@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { aiToolsSpokeRoutingAPI } from 'dashboard/api/aiToolsSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
 
 const { t } = useI18n();
 
@@ -58,19 +59,18 @@ onMounted(load);
       {{ t('AI_TOOLS_SETTINGS.SPOKE_ROUTING.DESCRIPTION') }}
     </p>
     <div class="flex flex-col gap-2 mb-3">
-      <label class="flex items-center gap-2 text-sm text-n-slate-12">
-        <input v-model="values.enabled" type="checkbox" class="!mb-0" />
-        {{ t('AI_TOOLS_SETTINGS.SPOKE_ROUTING.ENABLED') }}
-      </label>
-      <label class="flex items-center gap-2 text-sm text-n-slate-12">
-        <input
-          v-model="values.rerank"
-          type="checkbox"
-          class="!mb-0"
-          :disabled="!values.enabled"
-        />
-        {{ t('AI_TOOLS_SETTINGS.SPOKE_ROUTING.RERANK') }}
-      </label>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-sm text-n-slate-12">
+          {{ t('AI_TOOLS_SETTINGS.SPOKE_ROUTING.ENABLED') }}
+        </span>
+        <Switch v-model="values.enabled" />
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-sm text-n-slate-12">
+          {{ t('AI_TOOLS_SETTINGS.SPOKE_ROUTING.RERANK') }}
+        </span>
+        <Switch v-model="values.rerank" :disabled="!values.enabled" />
+      </div>
     </div>
     <div class="flex flex-wrap items-end gap-4">
       <label

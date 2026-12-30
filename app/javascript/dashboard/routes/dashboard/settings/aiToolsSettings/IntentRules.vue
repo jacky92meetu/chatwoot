@@ -6,6 +6,9 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { useAccount } from 'dashboard/composables/useAccount';
 import Button from 'dashboard/components-next/button/Button.vue';
+import Input from 'dashboard/components-next/input/Input.vue';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
+import TextArea from 'dashboard/components-next/textarea/TextArea.vue';
 import {
   BaseTable,
   BaseTableCell,
@@ -397,49 +400,49 @@ onActivated(() => {
   </SettingsLayout>
 
   <woot-modal :show="showForm" contained :on-close="closeForm">
-    <div class="flex flex-col gap-3 p-6">
-      <h3 class="mb-0 text-lg font-medium text-n-slate-12">
-        {{
+    <div class="flex flex-col self-start w-full gap-4 p-6">
+      <woot-modal-header
+        class="!px-0 !pt-0"
+        :header-title="
           editing
             ? t('AI_TOOLS_SETTINGS.INTENTS.EDIT_TITLE')
             : t('AI_TOOLS_SETTINGS.INTENTS.ADD')
-        }}
-      </h3>
-      <p class="mb-0 text-xs text-n-slate-11">
-        {{ t('AI_TOOLS_SETTINGS.INTENTS.MATCH_HELP') }}
-      </p>
-      <label class="text-xs text-n-slate-11">
-        {{ t('AI_TOOLS_SETTINGS.INTENTS.COLUMNS.NAME') }}
-        <input
-          v-model="form.name"
-          type="text"
-          :placeholder="t('AI_TOOLS_SETTINGS.INTENTS.NAME_HINT')"
-        />
-      </label>
-      <label class="text-xs text-n-slate-11">
-        {{ t('AI_TOOLS_SETTINGS.INTENTS.COLUMNS.DESCRIPTION') }}
-        <input v-model="form.description" type="text" />
-        <span class="block mt-1">{{
-          t('AI_TOOLS_SETTINGS.INTENTS.DESCRIPTION_HINT')
-        }}</span>
-      </label>
-      <label class="text-xs text-n-slate-11">
-        {{ t('AI_TOOLS_SETTINGS.INTENTS.REPLY_LABEL') }}
-        <textarea
-          v-model="form.reply"
-          rows="3"
-          :placeholder="t('AI_TOOLS_SETTINGS.INTENTS.REPLY_HINT')"
-        />
-      </label>
-      <label class="text-xs text-n-slate-11">
-        {{ t('AI_TOOLS_SETTINGS.INTENTS.KEYWORDS_LABEL') }}
-        <textarea v-model="form.keywordsText" rows="8" />
-      </label>
-      <label class="flex items-center gap-2 text-xs text-n-slate-11">
-        <input v-model="form.is_active" type="checkbox" class="!mb-0" />
-        {{ t('AI_TOOLS_SETTINGS.INTENTS.ACTIVE_LABEL') }}
-      </label>
-      <div class="flex justify-end gap-2">
+        "
+        :header-content="t('AI_TOOLS_SETTINGS.INTENTS.MATCH_HELP')"
+      />
+      <Input
+        v-model="form.name"
+        :label="t('AI_TOOLS_SETTINGS.INTENTS.COLUMNS.NAME')"
+        :placeholder="t('AI_TOOLS_SETTINGS.INTENTS.NAME_HINT')"
+      />
+      <Input
+        v-model="form.description"
+        :label="t('AI_TOOLS_SETTINGS.INTENTS.COLUMNS.DESCRIPTION')"
+        :message="t('AI_TOOLS_SETTINGS.INTENTS.DESCRIPTION_HINT')"
+        message-type="info"
+      />
+      <TextArea
+        v-model="form.reply"
+        :label="t('AI_TOOLS_SETTINGS.INTENTS.REPLY_LABEL')"
+        :placeholder="t('AI_TOOLS_SETTINGS.INTENTS.REPLY_HINT')"
+        auto-height
+        min-height="5rem"
+        max-height="12rem"
+      />
+      <TextArea
+        v-model="form.keywordsText"
+        :label="t('AI_TOOLS_SETTINGS.INTENTS.KEYWORDS_LABEL')"
+        auto-height
+        min-height="8rem"
+        max-height="16rem"
+      />
+      <div class="flex items-start justify-between gap-4">
+        <p class="mb-0 text-sm font-medium text-n-slate-12">
+          {{ t('AI_TOOLS_SETTINGS.INTENTS.ACTIVE_LABEL') }}
+        </p>
+        <Switch v-model="form.is_active" />
+      </div>
+      <div class="flex justify-end gap-2 pt-1">
         <Button
           faded
           slate

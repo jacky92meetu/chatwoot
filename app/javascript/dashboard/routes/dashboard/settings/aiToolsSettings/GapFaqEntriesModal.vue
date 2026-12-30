@@ -128,13 +128,14 @@ watch(
 
 <template>
   <woot-modal :show="show" full-width contained :on-close="close">
-    <div class="flex flex-col gap-4 p-6 max-h-[90vh] overflow-y-auto">
+    <div
+      class="flex flex-col self-start w-full gap-4 p-6 max-h-[90vh] overflow-y-auto"
+    >
       <woot-modal-header
+        class="!px-0 !pt-0"
         :header-title="t('AI_TOOLS_SETTINGS.GAP_FAQ_ENTRIES.TITLE')"
+        :header-content="t('AI_TOOLS_SETTINGS.GAP_FAQ_ENTRIES.DESCRIPTION')"
       />
-      <p class="mb-0 text-sm text-n-slate-11">
-        {{ t('AI_TOOLS_SETTINGS.GAP_FAQ_ENTRIES.DESCRIPTION') }}
-      </p>
 
       <div class="flex justify-end">
         <Button
@@ -147,7 +148,7 @@ watch(
 
       <form
         v-if="showEditor"
-        class="flex flex-col gap-3 p-4 border rounded-xl border-n-weak bg-n-alpha-black2"
+        class="flex flex-col w-full gap-3 !p-4 border rounded-xl border-n-weak bg-n-alpha-black2 !self-stretch"
         @submit.prevent="save"
       >
         <Input

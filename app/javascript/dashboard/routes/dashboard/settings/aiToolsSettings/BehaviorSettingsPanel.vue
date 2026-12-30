@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { aiToolsBehaviorSettingsAPI } from 'dashboard/api/aiToolsSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
 
 const { t } = useI18n();
 const behavior = ref({
@@ -93,19 +94,25 @@ onMounted(load);
         />
       </label>
     </div>
-    <div class="flex flex-wrap gap-4">
-      <label class="flex items-center gap-2 text-xs text-n-slate-11">
-        <input v-model="behavior.showAiDisclaimer" type="checkbox" class="!mb-0" />
-        {{ t('AI_TOOLS_SETTINGS.BEHAVIOR_SETTINGS.SHOW_DISCLAIMER') }}
-      </label>
-      <label class="flex items-center gap-2 text-xs text-n-slate-11">
-        <input v-model="behavior.confirmBeforeHandoff" type="checkbox" class="!mb-0" />
-        {{ t('AI_TOOLS_SETTINGS.BEHAVIOR_SETTINGS.CONFIRM_HANDOFF') }}
-      </label>
-      <label class="flex items-center gap-2 text-xs text-n-slate-11">
-        <input v-model="behavior.handoffWhenAgentOnline" type="checkbox" class="!mb-0" />
-        {{ t('AI_TOOLS_SETTINGS.BEHAVIOR_SETTINGS.HANDOFF_ONLINE') }}
-      </label>
+    <div class="flex flex-col gap-3">
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-xs text-n-slate-11">
+          {{ t('AI_TOOLS_SETTINGS.BEHAVIOR_SETTINGS.SHOW_DISCLAIMER') }}
+        </span>
+        <Switch v-model="behavior.showAiDisclaimer" />
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-xs text-n-slate-11">
+          {{ t('AI_TOOLS_SETTINGS.BEHAVIOR_SETTINGS.CONFIRM_HANDOFF') }}
+        </span>
+        <Switch v-model="behavior.confirmBeforeHandoff" />
+      </div>
+      <div class="flex items-center justify-between gap-4">
+        <span class="text-xs text-n-slate-11">
+          {{ t('AI_TOOLS_SETTINGS.BEHAVIOR_SETTINGS.HANDOFF_ONLINE') }}
+        </span>
+        <Switch v-model="behavior.handoffWhenAgentOnline" />
+      </div>
     </div>
   </div>
 </template>

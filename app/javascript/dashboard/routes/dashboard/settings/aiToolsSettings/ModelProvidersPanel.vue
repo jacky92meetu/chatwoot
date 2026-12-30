@@ -4,6 +4,7 @@ import { useI18n } from 'vue-i18n';
 import { useAlert } from 'dashboard/composables';
 import { aiToolsModelProvidersAPI } from 'dashboard/api/aiToolsSettings';
 import Button from 'dashboard/components-next/button/Button.vue';
+import Switch from 'dashboard/components-next/switch/Switch.vue';
 
 const { t } = useI18n();
 
@@ -230,17 +231,13 @@ onMounted(load);
             "
           />
         </label>
-        <label
+        <div
           v-if="roles[role].has_key"
           class="flex items-center gap-1 pb-2 text-xs text-n-slate-11"
         >
-          <input
-            v-model="roles[role].clear_key"
-            type="checkbox"
-            class="!mb-0"
-          />
-          {{ t('AI_TOOLS_SETTINGS.MODEL_PROVIDERS.CLEAR_KEY') }}
-        </label>
+          <Switch v-model="roles[role].clear_key" />
+          <span>{{ t('AI_TOOLS_SETTINGS.MODEL_PROVIDERS.CLEAR_KEY') }}</span>
+        </div>
       </template>
     </div>
     <h4 class="mt-4 mb-2 text-xs font-medium text-n-slate-12">
@@ -276,10 +273,10 @@ onMounted(load);
           class="!mb-0 w-28"
         />
       </label>
-      <label class="flex items-center gap-2 pb-1 text-xs text-n-slate-11">
-        <input v-model="engine.rerankEnabled" type="checkbox" class="!mb-0" />
-        RAG rerank retrieval chunks
-      </label>
+      <div class="flex items-center gap-2 pb-1 text-xs text-n-slate-11">
+        <Switch v-model="engine.rerankEnabled" />
+        <span>RAG rerank retrieval chunks</span>
+      </div>
       <label class="text-xs text-n-slate-11">
         RAG rerank candidates
         <input
@@ -312,14 +309,10 @@ onMounted(load);
           class="!mb-0 w-20"
         />
       </label>
-      <label class="flex items-center gap-2 pb-1 text-xs text-n-slate-11">
-        <input
-          v-model="engine.queryExpansionEnabled"
-          type="checkbox"
-          class="!mb-0"
-        />
-        RAG query expansion after NO_ANSWER
-      </label>
+      <div class="flex items-center gap-2 pb-1 text-xs text-n-slate-11">
+        <Switch v-model="engine.queryExpansionEnabled" />
+        <span>RAG query expansion after NO_ANSWER</span>
+      </div>
       <Button
         sm
         :label="t('AI_TOOLS_SETTINGS.MODEL_PROVIDERS.SAVE')"
