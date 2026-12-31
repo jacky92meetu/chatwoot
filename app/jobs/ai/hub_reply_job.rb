@@ -25,11 +25,16 @@ class Ai::HubReplyJob < ApplicationJob
 
     log_job_time(account_id, conversation_id, source_message_id) do
       with_conversation_lock(account_id, conversation_id) do
-        Ai::TypingIndicator.with_typing(account_id: account_id, conversation_id: conversation_id) do
+        cfg = Ai::HubConfig.load(account_id)
+        chatwoot_client = Ai::ChatwootClient.new(base_url: cfg.dig(:tenant, :chatwoot_base_url),
+                                                 bot_token: cfg.dig(:tenant, :bot_api_token),
+                                                 agent_token: cfg.dig(:tenant, :agent_api_token))
+        Ai::TypingIndicator.with_typing(account_id: account_id, conversation_id: conversation_id,
+                                        chatwoot_client: chatwoot_client) do
           Ai::HubRouter.new(account_id: account_id, conversation_id: conversation_id,
                             inbox_id: inbox_id, question: question,
                             custom_attributes: custom_attributes, source_message_id: source_message_id,
-                            customer_phone: customer_phone).call
+                            customer_phone: customer_phone, cfg: cfg).call
         end
       end
     end

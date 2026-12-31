@@ -26,7 +26,7 @@ module Ai
 
     def initialize(account_id:, conversation_id:, inbox_id:, question:, custom_attributes: {}, history: nil, dry_run: false,
                    pending_spoke: nil, source_message_id: nil, gap_origin: nil, skip_intent: false, extra_context: nil,
-                   customer_phone: nil, session_id: nil)
+                   customer_phone: nil, session_id: nil, cfg: nil)
       @account_id = account_id
       @conversation_id = conversation_id
       @inbox_id = inbox_id
@@ -42,6 +42,7 @@ module Ai
       @source_message_id = source_message_id
       @customer_phone = Ai::CustomerPhone.normalize(customer_phone)
       @session_id = session_id
+      @cfg_override = cfg
       @trace = { customer_phone_present: @customer_phone.present? }
       @unanswered = nil
       @timer = Ai::StepTimer.new
@@ -80,7 +81,7 @@ module Ai
     end
 
     def evaluate_rag(question)
-      @cfg = HubConfig.load(@account_id)
+      @cfg = @cfg_override || HubConfig.load(@account_id)
       @dry_run = true
       @question_raw = question.to_s
       @question = scrub_pii(@question_raw)
@@ -95,7 +96,7 @@ module Ai
     private
 
     def prepare_call
-      @cfg = HubConfig.load(@account_id)
+      @cfg = @cfg_override || HubConfig.load(@account_id)
       @chatwoot = ChatwootClient.new(base_url: @cfg[:tenant][:chatwoot_base_url],
                                      bot_token: @cfg[:tenant][:bot_api_token],
                                      agent_token: @cfg[:tenant][:agent_api_token])
@@ -1300,7 +1301,10 @@ module Ai
             if expanded_query.present?
               vector = embedding_vector(embed_question(expanded_query)) if vector_search_compatible?
               search_query = expanded_query
+              # Combine expanded query with wider retrieval in one retry instead of
+              # making a separate answer-LLM attempt for each recovery step.
               expanded = true
+              widen = true
               attempt += 1
               @unanswered = nil
               @trace[:rag_query_expanded] = true
@@ -1692,9 +1696,8 @@ module Ai
       return false if settings['cacheEnabled'] == false || @route != 'rag'
       return false if %w[spoke-config cache].include?(result[:source])
       return false if result[:handoff_attempted] || result[:reply].blank? || @cache_key.blank?
-      return false unless @trace[:rag_context_count].to_i.positive?
 
-      @trace[:rag_lexical_count].to_i.positive?
+      @trace[:rag_context_count].to_i.positive?
     end
 
     # ---- Agent gate & finish -----------------------------------------------
@@ -1771,11 +1774,10 @@ module Ai
         end
       end
 
-      cache_rag_result(result)
-
       reply = HubConfig.reply_with_show_name(result[:reply], @cfg)
       @chatwoot.send_message(@account_id, @conversation_id, reply, private: false, in_reply_to: quote_reply? ? @source_message_id : nil,
                                                                    source_message_id: @source_message_id)
+      cache_rag_result(result)
       log_unanswered(result[:handoff] ? 'handoff' : 'fallback_reply', result)
 
       if result[:set_pending_flag] || result[:clear_pending_flag]

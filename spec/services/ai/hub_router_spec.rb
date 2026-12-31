@@ -87,13 +87,27 @@ RSpec.describe Ai::HubRouter do
       expect(router).not_to have_received(:upsert_cache)
     end
 
-    it 'does not cache a RAG answer without a lexical match' do
+    it 'caches a RAG answer with retrieved context even without a lexical match' do
       allow(router).to receive(:cache_rag_result).and_call_original
       allow(router).to receive(:intents).and_return([{ 'name' => 'general' }])
       router.instance_variable_set(:@intent, 'general')
       router.instance_variable_set(:@route, 'rag')
       router.instance_variable_set(:@cache_key, { hash: 'h' })
       router.instance_variable_set(:@trace, { rag_context_count: 4, rag_lexical_count: 0 })
+      allow(router).to receive(:upsert_cache)
+
+      router.send(:cache_rag_result, { reply: 'x', source: 'ai_tools-rag' })
+
+      expect(router).to have_received(:upsert_cache)
+    end
+
+    it 'does not cache a RAG answer with no retrieved context' do
+      allow(router).to receive(:cache_rag_result).and_call_original
+      allow(router).to receive(:intents).and_return([{ 'name' => 'general' }])
+      router.instance_variable_set(:@intent, 'general')
+      router.instance_variable_set(:@route, 'rag')
+      router.instance_variable_set(:@cache_key, { hash: 'h' })
+      router.instance_variable_set(:@trace, { rag_context_count: 0, rag_lexical_count: 2 })
       allow(router).to receive(:upsert_cache)
 
       router.send(:cache_rag_result, { reply: 'x', source: 'ai_tools-rag' })
