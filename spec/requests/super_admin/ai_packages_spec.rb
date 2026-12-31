@@ -64,7 +64,7 @@ RSpec.describe 'Super Admin AI packages', type: :request do
   end
 
   describe 'AI cost calculator' do
-    let(:starter) { AiTools::PackageCatalog.packages.find { |p| p.slug == 'starter' } }
+    let(:starter) { AiTools::PackageCatalog.packages.find { |p| p.slug == 'growth' } }
 
     before do
       sign_in(super_admin, scope: :super_admin)

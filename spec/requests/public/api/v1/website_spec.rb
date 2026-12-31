@@ -8,9 +8,11 @@ RSpec.describe 'Public website API' do
       get '/public/api/v1/ai_packages'
 
       expect(response).to have_http_status(:ok)
-      pkg = response.parsed_body['payload'].find { |p| p['slug'] == 'starter' }
+      pkg = response.parsed_body['payload'].find { |p| p['slug'] == 'growth' }
       expect(pkg.keys).to contain_exactly('name', 'slug', 'price', 'currency', 'limits')
-      expect(pkg['limits']).to include('spokes' => 3, 'ai_replies_month' => 1000)
+      expect(pkg['limits']).to include('spokes' => 50, 'ai_replies_month' => 2000)
+      expect(pkg['currency']).to eq('USD')
+      expect(pkg['price']).to eq(19.0)
     end
   end
 

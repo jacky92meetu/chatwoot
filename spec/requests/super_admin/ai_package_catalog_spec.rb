@@ -3,7 +3,7 @@ require 'rails_helper'
 RSpec.describe 'Super Admin AI package catalog', type: :request do
   let!(:super_admin) { create(:super_admin) }
   let!(:account) { create(:account) }
-  let(:starter) { AiTools::PackageCatalog.packages.find { |p| p.slug == 'starter' } }
+  let(:starter) { AiTools::PackageCatalog.packages.find { |p| p.slug == 'growth' } }
 
   before do
     allow(Whatsapp::EvolutionClient).to receive(:configured?).and_return(false)
@@ -12,12 +12,12 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
     sign_in(super_admin, scope: :super_admin)
   end
 
-  it 'seeds Starter and Pro and renders the dashboard' do
+  it 'seeds Growth, Pro and Accuracy Plus and renders the dashboard' do
     get '/super_admin/ai_package_catalog'
 
     expect(response).to have_http_status(:success)
-    expect(AiToolsAiPackage.pluck(:slug)).to contain_exactly('starter', 'pro', 'accuracy_plus')
-    expect(response.body).to include('Starter', 'Pro', 'Playground runs / day', 'Keyword rules / tool routing')
+    expect(AiToolsAiPackage.pluck(:slug)).to contain_exactly('growth', 'pro', 'accuracy_plus')
+    expect(response.body).to include('Growth', 'Pro', 'Playground runs / day', 'Keyword rules / tool routing')
     expect(response.body).to include('RAG settings', 'Upload: max local file size (KB)',
                                      'Re-index: automatic schedule', 'Image: reading enabled',
                                      'Deep research (knowledge gap)')
@@ -48,7 +48,7 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
       .to include('model.intent.routing' => 'floor', 'model.embedding.routing' => 'floor',
                   'model.vision.routing' => 'floor', 'model.deep.routing' => 'flex',
                   'model.contextual.routing' => 'flex', 'model.media.routing' => 'flex')
-    expect(AiToolsAiPackage.find_by!(slug: 'starter').values['model.chat.model']).to eq('')
+    expect(AiToolsAiPackage.find_by!(slug: 'growth').values['model.chat.model']).to eq('')
     expect(AiToolsAiPackage.find_by!(slug: 'pro').values['model.chat.model']).to eq('')
   end
 
@@ -95,14 +95,14 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
   it 'adds new packages last and reorders them for the website' do
     starter
     post '/super_admin/ai_package_catalog', params: { name: 'Basic', price: '5' }
-    expect(AiTools::PackageCatalog.packages.map(&:slug)).to eq(%w[starter pro accuracy_plus basic])
+    expect(AiTools::PackageCatalog.packages.map(&:slug)).to eq(%w[growth pro accuracy_plus basic])
 
     pro = AiToolsAiPackage.find_by!(slug: 'pro')
     post "/super_admin/ai_package_catalog/#{pro.id}/move", params: { direction: 'up' }
     post "/super_admin/ai_package_catalog/#{pro.id}/move", params: { direction: 'up' }
 
     get '/public/api/v1/ai_packages'
-    expect(response.parsed_body['payload'].pluck('name')).to eq(['Pro', 'Starter', 'Accuracy Plus', 'Basic'])
+    expect(response.parsed_body['payload'].pluck('name')).to eq(['Pro', 'Growth', 'Accuracy Plus', 'Basic'])
   end
 
   it 'creates a package from defaults or by copying an existing package' do
@@ -146,7 +146,7 @@ RSpec.describe 'Super Admin AI package catalog', type: :request do
 
     expect(AiTools::Limits.limit_for(account.id, 'spokes')).to eq(3)
     expect(Ai::PlaygroundLimit.max_per_day(account.id)).to eq(0)
-    expect(AiTools::PackageCatalog.label_for(account.id)).to eq('Starter')
+    expect(AiTools::PackageCatalog.label_for(account.id)).to eq('Growth')
 
     Ai::PlaygroundLimit.update!(account.id, 25)
     expect(AiTools::PackageCatalog.label_for(account.id)).to eq('Customize')

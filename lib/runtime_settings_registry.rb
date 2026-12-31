@@ -44,7 +44,7 @@ module RuntimeSettingsRegistry
                                              help: 'Marketing website, used for brand, terms and privacy links.'),
     setting('Branding', 'SUPPORT_EMAIL', default: BrandingEnv::DEFAULT_SUPPORT_EMAIL,
                                          help: 'Support address, also used to build the default mail sender.'),
-    setting('Billing', 'SYSTEM_CURRENCY', :currency, default: 'MYR',
+    setting('Billing', 'SYSTEM_CURRENCY', :currency, default: 'USD',
                                                      help: 'Stored prices and invoices are NOT converted when this changes.'),
     setting('Billing', 'USD_EXCHANGE_RATE', :number,
             default: -> { SystemCurrency.code == 'MYR' ? SystemCurrency::DEFAULT_MYR_RATE : 1.0 },

@@ -8,7 +8,7 @@ module SystemCurrency
 
   class << self
     def code
-      ENV['SYSTEM_CURRENCY'].to_s.strip.upcase.presence || 'MYR'
+      ENV['SYSTEM_CURRENCY'].to_s.strip.upcase.presence || 'USD'
     end
 
     def symbol(currency = code)

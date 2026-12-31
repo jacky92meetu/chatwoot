@@ -20,13 +20,15 @@ class AiToolsAiPackage < ApplicationRecord
   self.table_name = 'ai_tools_ai_packages'
 
   DEFAULT_LIMITS = {
-    'starter' => { 'spokes' => 3, 'rag_sources' => 5, 'rag_pages' => 200, 'keyword_rules' => 100,
-                   'ai_replies_month' => 1000 },
-    'pro' => { 'spokes' => 10, 'rag_sources' => 20, 'rag_pages' => 1000, 'keyword_rules' => 100,
-               'ai_replies_month' => 5000 },
-    'accuracy_plus' => { 'spokes' => 10, 'rag_sources' => 20, 'rag_pages' => 1000, 'keyword_rules' => 100,
-                         'ai_replies_month' => 5000 }
+    'growth' => { 'spokes' => 50, 'rag_sources' => 20, 'rag_pages' => 1000, 'keyword_rules' => 100,
+                  'ai_replies_month' => 2000, 'account_agents_limit' => 5, 'account_inboxes_limit' => 2 },
+    'pro' => { 'spokes' => 150, 'rag_sources' => 50, 'rag_pages' => 1500, 'keyword_rules' => 500,
+               'ai_replies_month' => 5000, 'account_agents_limit' => 15, 'account_inboxes_limit' => 5 },
+    'accuracy_plus' => { 'spokes' => 200, 'rag_sources' => 75, 'rag_pages' => 2000, 'keyword_rules' => 500,
+                         'ai_replies_month' => 8000, 'account_agents_limit' => 25, 'account_inboxes_limit' => 10 }
   }.freeze
+
+  DEFAULT_PRICES = { 'growth' => 29, 'pro' => 59, 'accuracy_plus' => 99 }.freeze
 
   ACCURACY_PLUS_MODELS = {
     'model.intent.model' => 'deepseek/deepseek-v4.1-flash-1017',
@@ -53,7 +55,8 @@ class AiToolsAiPackage < ApplicationRecord
 
       settings = Ai::PackageSettings.defaults.merge(limits)
       settings.merge!(accuracy_plus_settings) if slug == 'accuracy_plus'
-      create!(slug: slug, name: slug == 'accuracy_plus' ? 'Accuracy Plus' : slug.capitalize, position: index, settings: settings)
+      create!(slug: slug, name: slug == 'accuracy_plus' ? 'Accuracy Plus' : slug.capitalize, position: index,
+              price: DEFAULT_PRICES.fetch(slug, 0), settings: settings)
     end
   end
 
