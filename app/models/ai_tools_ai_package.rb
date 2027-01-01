@@ -20,15 +20,15 @@ class AiToolsAiPackage < ApplicationRecord
   self.table_name = 'ai_tools_ai_packages'
 
   DEFAULT_LIMITS = {
-    'growth' => { 'spokes' => 50, 'rag_sources' => 20, 'rag_pages' => 1000, 'keyword_rules' => 100,
-                  'ai_replies_month' => 2000, 'account_agents_limit' => 5, 'account_inboxes_limit' => 2 },
-    'pro' => { 'spokes' => 150, 'rag_sources' => 50, 'rag_pages' => 1500, 'keyword_rules' => 500,
-               'ai_replies_month' => 5000, 'account_agents_limit' => 15, 'account_inboxes_limit' => 5 },
-    'accuracy_plus' => { 'spokes' => 200, 'rag_sources' => 75, 'rag_pages' => 2000, 'keyword_rules' => 500,
-                         'ai_replies_month' => 8000, 'account_agents_limit' => 25, 'account_inboxes_limit' => 10 }
+    'starter' => { 'spokes' => 50, 'rag_sources' => 20, 'rag_pages' => 1000, 'keyword_rules' => 100,
+                   'ai_replies_month' => 2000, 'account_agents_limit' => 5, 'account_inboxes_limit' => 2 },
+    'growth' => { 'spokes' => 150, 'rag_sources' => 50, 'rag_pages' => 1500, 'keyword_rules' => 500,
+                  'ai_replies_month' => 5000, 'account_agents_limit' => 15, 'account_inboxes_limit' => 5 },
+    'pro' => { 'spokes' => 200, 'rag_sources' => 75, 'rag_pages' => 2000, 'keyword_rules' => 500,
+               'ai_replies_month' => 8000, 'account_agents_limit' => 25, 'account_inboxes_limit' => 10 }
   }.freeze
 
-  DEFAULT_PRICES = { 'growth' => 29, 'pro' => 59, 'accuracy_plus' => 99 }.freeze
+  DEFAULT_PRICES = { 'starter' => 29, 'growth' => 59, 'pro' => 99 }.freeze
 
   ACCURACY_PLUS_MODELS = {
     'model.intent.model' => 'deepseek/deepseek-v4.1-flash-1017',
@@ -54,13 +54,13 @@ class AiToolsAiPackage < ApplicationRecord
       next if exists?(slug: slug)
 
       settings = Ai::PackageSettings.defaults.merge(limits)
-      settings.merge!(accuracy_plus_settings) if slug == 'accuracy_plus'
-      create!(slug: slug, name: slug == 'accuracy_plus' ? 'Accuracy Plus' : slug.capitalize, position: index,
+      settings.merge!(pro_settings) if slug == 'pro'
+      create!(slug: slug, name: slug.capitalize, position: index,
               price: DEFAULT_PRICES.fetch(slug, 0), settings: settings)
     end
   end
 
-  def self.accuracy_plus_settings
+  def self.pro_settings
     model_routings = Ai::ModelProviders::ROLES.to_h do |role|
       model = ACCURACY_PLUS_MODELS["model.#{role}.model"].to_s
       routing = role == 'embedding' || model.match?(%r{\A(?:qwen|deepseek)/}) ? 'floor' : 'flex'
