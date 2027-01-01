@@ -165,6 +165,9 @@ module Ai
           field('reply_suggestion_max_per_day', group, 'AI reply suggestions / day', :int, 0,
                 reader: ->(id) { Ai::ReplySuggestionFeature.max_per_day(id) },
                 writer: ->(id, v) { Ai::ReplySuggestionFeature.update!(id, max_per_day: v) }),
+          field('reindex_max_runs_per_day', group, 'RAG re-index runs / day', :int, 0,
+                reader: ->(id) { Ai::ReindexCooldown.max_runs_per_day(id) },
+                writer: ->(id, v) { Ai::ReindexCooldown.update_max_runs!(id, v) }),
           field('gap_auto_approve_max_per_day', group, 'Knowledge gap auto approvals / day', :int, 0,
                 reader: ->(id) { Ai::GapSettings.for(id)['autoApproveMaxPerDay'].to_i },
                 writer: ->(id, v) { Ai::GapSettings.update!(id, 'autoApproveMaxPerDay' => v) }),
@@ -205,10 +208,7 @@ module Ai
                 writer: ->(id, v) { Ai::ReindexCooldown.update!(id, v) }),
           field('reindex_schedule', RAG_GROUP, 'Re-index: automatic schedule', :select, Ai::ReindexSchedule::OFF,
                 reader: ->(id) { Ai::ReindexSchedule.value(id) }, options: Ai::ReindexSchedule::OPTIONS,
-                writer: ->(id, v) { Ai::ReindexSchedule.update!(id, v) }),
-          field('reindex_max_runs_per_day', RAG_GROUP, 'Re-index: max runs per day (0 = unlimited)', :int, 0,
-                reader: ->(id) { Ai::ReindexCooldown.max_runs_per_day(id) },
-                writer: ->(id, v) { Ai::ReindexCooldown.update_max_runs!(id, v) })
+                writer: ->(id, v) { Ai::ReindexSchedule.update!(id, v) })
         ]
       end
 
