@@ -542,6 +542,11 @@ const displayValue = (record, column) => {
   }
   if (column.type === 'json') return formatJson(record[column.key]);
   if (column.type === 'text') return record[column.key] || '—';
+  if (column.type === 'datetime') {
+    return record[column.key]
+      ? new Date(record[column.key]).toLocaleString()
+      : '—';
+  }
   return record[column.key] ?? '—';
 };
 

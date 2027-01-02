@@ -266,6 +266,11 @@ RESOURCE_CONFIGS.ragSources = {
       type: 'number',
     },
     {
+      key: 'indexed_at',
+      label: 'AI_TOOLS_SETTINGS.FIELDS.LAST_INDEXED',
+      type: 'datetime',
+    },
+    {
       key: 'enabled',
       label: 'AI_TOOLS_SETTINGS.FIELDS.SEARCH_ENABLED',
       type: 'boolean',

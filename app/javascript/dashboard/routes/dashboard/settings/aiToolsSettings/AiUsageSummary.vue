@@ -134,6 +134,16 @@ const dailyMeter = computed(() => {
 // A feature page with no credits charged (free) has no credits column.
 const showCredits = computed(() => !props.feature || totalCredits.value > 0);
 
+// A single-feature page already names the feature, so its label and usage columns are redundant.
+const hideLabels = computed(
+  () => !!props.feature && visibleRows.value.length <= 1
+);
+
+const hasTableColumns = computed(
+  () =>
+    !hideLabels.value || showCredits.value || showCost.value || props.showLimits
+);
+
 const totalCost = computed(() =>
   visibleRows.value.reduce((total, row) => total + Number(row.cost || 0), 0)
 );
@@ -231,14 +241,14 @@ const title = computed(() =>
           </template>
         </template>
       </div>
-      <div class="mt-2 overflow-x-auto">
+      <div v-if="hasTableColumns" class="mt-2 overflow-x-auto">
         <table class="w-full text-left">
           <thead>
             <tr>
-              <th class="pb-1 font-medium">
+              <th v-if="!hideLabels" class="pb-1 font-medium">
                 {{ t('AI_TOOLS_SETTINGS.AI_USAGE.TABLE.FEATURE') }}
               </th>
-              <th class="pb-1 font-medium">
+              <th v-if="!hideLabels" class="pb-1 font-medium">
                 {{ t('AI_TOOLS_SETTINGS.AI_USAGE.TABLE.USAGE') }}
               </th>
               <th v-if="showLimits" class="pb-1 font-medium">
@@ -258,8 +268,8 @@ const title = computed(() =>
               :key="row.key"
               class="border-t border-n-slate-3"
             >
-              <td class="py-1">{{ row.label }}</td>
-              <td class="py-1">
+              <td v-if="!hideLabels" class="py-1">{{ row.label }}</td>
+              <td v-if="!hideLabels" class="py-1">
                 {{ row.usage }}
                 <span v-if="row.key === 'rag' && nextRagCredit">
                   ({{ nextRagCredit }})

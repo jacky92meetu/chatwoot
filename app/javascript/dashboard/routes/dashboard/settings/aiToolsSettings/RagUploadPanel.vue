@@ -15,6 +15,11 @@ const isLoading = ref(false);
 const seenCompleted = new Set();
 let timer = null;
 
+const formatUpdated = upload => {
+  const value = upload.finished_at || upload.updated_at;
+  return value ? new Date(value).toLocaleString() : '';
+};
+
 const activeUploads = computed(() =>
   uploads.value.filter(upload => upload.active)
 );
@@ -125,6 +130,11 @@ defineExpose({ refresh });
           }}</span>
           <span v-if="upload.chunks">{{
             t('AI_TOOLS_SETTINGS.RAG_UPLOAD.CHUNKS', { count: upload.chunks })
+          }}</span>
+          <span v-if="formatUpdated(upload)">{{
+            t('AI_TOOLS_SETTINGS.RAG_UPLOAD.UPDATED', {
+              date: formatUpdated(upload),
+            })
           }}</span>
         </div>
         <p v-if="upload.error" class="mb-0 text-xs text-n-ruby-11 break-words">

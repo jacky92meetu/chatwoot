@@ -594,6 +594,7 @@
       "PROGRESS": "{percent}% complete",
       "PAGES": "{count} page(s)",
       "CHUNKS": "{count} chunks",
+      "UPDATED": "Last updated {date}",
       "QUEUED": "Upload queued. Processing runs in the background.",
       "QUEUED_MANY": "{count} files queued. Processing runs in the background.",
       "STAGES": {
@@ -1483,6 +1484,7 @@
       "REINDEX_ENABLED": "Re-index",
       "PARAMETERS": "Parameters",
       "INDEXED_PAGES": "Indexed pages",
+      "LAST_INDEXED": "Last indexed",
       "API_TEMPLATE": "API template",
       "API_METHOD": "API method",
       "API_URL": "API URL",

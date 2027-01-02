@@ -9,7 +9,7 @@ class Api::V1::Accounts::AiToolsRagSourcesController < Api::V1::Accounts::AiTool
 
   def index
     @file_metadata = AiToolsRagFile.where(hub_config_id: record_scope.select(:id))
-                               .select(:hub_config_id, :filename, :content_type, :byte_size)
+                               .select(:hub_config_id, :filename, :content_type, :byte_size, :updated_at)
                                .index_by(&:hub_config_id)
     @editable_text = editable_text_files
     render json: record_scope.order(:name).map { |record| serialize(record) }
@@ -146,6 +146,7 @@ class Api::V1::Accounts::AiToolsRagSourcesController < Api::V1::Accounts::AiTool
       reindex_enabled: config['reindex_enabled'] != false,
       max_pages: config['maxPages'], selector: config['selector'].to_s,
       pages: page_counts.fetch(record.id, 0), updated_at: record.updated_at,
+      indexed_at: file&.updated_at,
       virtual_source: record.name == Ai::GapFaqWriter::ENTRY_SOURCE_NAME
     }.merge(editable ? { content: editable.content, editable_text: true } : {})
   end
@@ -294,7 +295,7 @@ class Api::V1::Accounts::AiToolsRagSourcesController < Api::V1::Accounts::AiTool
   # Validates one file's size/type and stores it as a queued upload or editable text file.
   def save_uploaded_file!(record, file_data:, plain_text:, filename:, content_type:)
     limits = Ai::RagUploadSettings.settings_for(record.account_id)
-    bytes = file_data.present? ? decode_file_data!(file_data, record) : nil
+    bytes = file_data.present? ? decode_file_data!(file_data, record) : plain_text_bytes(plain_text)
     if bytes && bytes.bytesize > limits['max_file_bytes']
       record.errors.add(:base, "File is too large (maximum #{ActiveSupport::NumberHelper.number_to_human_size(limits['max_file_bytes'])}).")
       raise ActiveRecord::RecordInvalid, record
@@ -305,21 +306,15 @@ class Api::V1::Accounts::AiToolsRagSourcesController < Api::V1::Accounts::AiTool
       raise ActiveRecord::RecordInvalid, record
     end
 
-    if bytes
-      return AiToolsRagUpload.create!(account_id: record.account_id, source_id: record.id,
-                                  filename: filename, content_type: content_type.presence,
-                                  byte_size: bytes.bytesize, raw_content: bytes,
-                                  status: 'queued', stage: 'queued', progress: 0, total: 1)
-    end
+    AiToolsRagUpload.create!(account_id: record.account_id, source_id: record.id,
+                             filename: filename, content_type: content_type.presence,
+                             byte_size: bytes.bytesize, raw_content: bytes,
+                             status: 'queued', stage: 'queued', progress: 0, total: 1)
+  end
 
-    text = plain_text
+  def plain_text_bytes(text)
     text = text.encode('UTF-8', invalid: :replace, undef: :replace, replace: '') unless text.valid_encoding?
-    file = record.rag_file || record.build_rag_file
-    file.assign_attributes(account_id: record.account_id, filename: filename,
-                           content_type: content_type.presence,
-                           byte_size: text.bytesize, content: text)
-    file.save!
-    true
+    text.b
   end
 
   def decode_file_data!(value, record)

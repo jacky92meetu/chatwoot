@@ -234,7 +234,7 @@ onMounted(() => {
       </div>
     </div>
     <div
-      v-if="showRagUsage && (ragUsage || isLoading)"
+      v-if="showRagUsage && (isLoading || (ragUsage && !ragUsage.free))"
       class="pt-3 mt-3 text-xs border-t border-n-slate-3 text-n-slate-11"
     >
       <div class="flex items-center justify-between text-n-slate-12">
