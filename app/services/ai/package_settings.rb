@@ -165,7 +165,7 @@ module Ai
           field('reply_suggestion_max_per_day', group, 'AI reply suggestions / day', :int, 0,
                 reader: ->(id) { Ai::ReplySuggestionFeature.max_per_day(id) },
                 writer: ->(id, v) { Ai::ReplySuggestionFeature.update!(id, max_per_day: v) }),
-          field('reindex_max_runs_per_day', group, 'RAG re-index runs / day', :int, 0,
+          field('reindex_max_runs_per_day', group, 'RAG re-index runs + file uploads / day', :int, 0,
                 reader: ->(id) { Ai::ReindexCooldown.max_runs_per_day(id) },
                 writer: ->(id, v) { Ai::ReindexCooldown.update_max_runs!(id, v) }),
           field('gap_auto_approve_max_per_day', group, 'Knowledge gap auto approvals / day', :int, 0,

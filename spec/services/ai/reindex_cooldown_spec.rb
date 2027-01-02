@@ -25,6 +25,19 @@ RSpec.describe Ai::ReindexCooldown do
       expect(status[:reached]).to be(true)
       expect(status[:seconds_until_available]).to be_within(5).of(2.hours.to_i)
     end
+
+    it 'counts file uploads from the last 24 hours together with runs' do
+      source = AiToolsRagSource.create!(account: account, name: 'doc', default_value: { 'source_type' => 'file' })
+      [23.hours.ago, 2.days.ago].each do |created_at|
+        AiToolsRagUpload.create!(account: account, source: source, filename: 'a.txt', created_at: created_at)
+      end
+      add_run(1.hour.ago)
+
+      status = described_class.daily_status(account.id)
+
+      expect(status).to include(used: 2, reached: true)
+      expect(status[:seconds_until_available]).to be_within(5).of(1.hour.to_i)
+    end
   end
 
   describe '.wait_seconds' do

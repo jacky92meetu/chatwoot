@@ -85,8 +85,7 @@ module Ai
       AiTools::RagReindexQuota.ensure_available!(
         @account_id, message: 'Not enough AI credits to read media. Please top up AI credits and try again.'
       )
-      client = Ai::LlmClients.for(@cfg, 'media', debug: @cfg.to_h[:settings].to_h['is_debug'] == true,
-                                                  account_id: @account_id)
+      client = Ai::LlmClients.for(@cfg, 'media', account_id: @account_id)
       data = client.responses(
         model: model,
         max_output_tokens: 2_500,

@@ -56,12 +56,14 @@ RSpec.describe Ai::OpenRouter do
                                  { error: { message: 'Invalid model' } }.to_json)
     allow_any_instance_of(Net::HTTP).to receive(:request) { calls += 1; bad_request }
     client = described_class.new(api_key: 'k', account_id: 9, role: 'chat')
+    allow(Rails.logger).to receive(:warn)
 
     expect { client.chat(model: 'bad/model', messages: []) }.to raise_error(Ai::OpenRouter::Error) do |error|
       expect(error).not_to be_a(Ai::OpenRouter::RateLimitError)
       expect(error.status).to eq(400)
     end
     expect(calls).to eq(1)
+    expect(Rails.logger).to have_received(:warn).with(/role=chat .*status=400 .*Invalid model/).once
   end
 
   it 'sends an explicit embedding dimension when requested' do

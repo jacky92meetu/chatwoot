@@ -132,6 +132,7 @@ module Ai
         vectors.each { |doc, vector| insert_row(doc, vector, 'ai_tools_docs') }
         update_ledger(records, [])
       end
+      cut_over_new_account!
       if tokens.positive? || records.sum { |record| record[:contextual_tokens].to_i }.positive?
         usage = AiTools::RagReindexQuota.file_usage_for(@account_id, hub_config, key)
         AiTools::RagReindexQuota.record_tokens!(
@@ -157,8 +158,22 @@ module Ai
         vectors.each { |doc, vector| insert_row(doc, vector, 'ai_tools_docs') }
         update_ledger([record], [])
       end
+      cut_over_new_account!
       clear_qa_cache
       docs.any?
+    end
+
+    # Only a full run's swap cuts an account over to the 1024 column, so an account that only ever indexed
+    # single sources would never get vector search. An existing state means the embedding config changed,
+    # which still needs a full re-index.
+    def cut_over_new_account!
+      return unless embedding_migration_pending?
+      return if AiToolsRagEmbeddingState.exists?(account_id: @account_id)
+
+      missing = sanitize('SELECT 1 FROM ai_tools_docs WHERE account_id = :a AND embedding_1024 IS NULL LIMIT 1', a: @account_id)
+      return if connection.select_value(missing)
+
+      Ai::RagEmbeddingIndex.mark_migrated!(@account_id, @rag['embeddingModel'], model_providers: @cfg[:model_providers])
     end
 
     def file_pages(raw)
@@ -195,6 +210,7 @@ module Ai
         vectors.each { |doc, vector| insert_row(doc, vector, 'ai_tools_docs') }
         update_ledger([rec], [])
       end
+      cut_over_new_account!
       if tokens.positive? || rec[:contextual_tokens].to_i.positive?
         usage = AiTools::RagReindexQuota.file_usage_for(@account_id, hub_config, key, source_type: 'url')
         AiTools::RagReindexQuota.record_tokens!(
@@ -631,7 +647,7 @@ module Ai
     end
 
     def embedder
-      @embedder ||= LlmClients.for(@cfg, 'embedding', debug: @cfg[:settings]['is_debug'] == true, account_id: @account_id)
+      @embedder ||= LlmClients.for(@cfg, 'embedding', account_id: @account_id)
     end
 
     def enabled_sites

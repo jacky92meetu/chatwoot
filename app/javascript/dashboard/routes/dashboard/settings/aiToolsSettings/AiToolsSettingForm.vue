@@ -37,6 +37,9 @@ const errors = reactive({});
 
 const isFieldVisible = field => {
   const condition = field.showWhen;
+  if (field.key === 'name' && !props.record && form.source_type === 'file') {
+    return false;
+  }
   if (field.requiresRecordKey && !props.record?.[field.requiresRecordKey]) {
     return false;
   }
@@ -84,11 +87,8 @@ const resetForm = () => {
   form.files = [];
 };
 
-const isMultiFileCreate = () =>
-  !props.record &&
-  form.source_type === 'file' &&
-  Array.isArray(form.files) &&
-  form.files.length > 1;
+// New file sources are named after each uploaded file.
+const isFileCreate = () => !props.record && form.source_type === 'file';
 
 watch(() => props.record, resetForm, { immediate: true });
 
@@ -205,9 +205,6 @@ const parseField = field => {
   }
 
   if (field.required && !String(value).trim()) {
-    if (field.key === 'name' && isMultiFileCreate()) {
-      return { valid: true, value: '' };
-    }
     errors[field.key] = t('AI_TOOLS_SETTINGS.VALIDATION.REQUIRED');
     return { valid: false };
   }
@@ -244,8 +241,10 @@ const submit = () => {
     if (result.valid) payload[field.key] = result.value;
   });
 
-  if (valid && form.files?.length && !props.record) {
+  // Send each file only once, or the base64 body exceeds the proxy limit.
+  if (valid && isFileCreate()) {
     payload.files = form.files;
+    delete payload.file_data;
   }
   if (valid) emit('submit', payload);
 };

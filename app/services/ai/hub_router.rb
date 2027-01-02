@@ -141,7 +141,7 @@ module Ai
 
     def llm(role)
       @llm ||= {}
-      @llm[role] ||= LlmClients.for(@cfg, role, debug: settings['is_debug'] == true, account_id: @account_id)
+      @llm[role] ||= LlmClients.for(@cfg, role, account_id: @account_id)
     end
 
     def connection

@@ -17,6 +17,17 @@ RSpec.describe Ai::OpenRouter do
     expect([row.account_id, row.role, row.input_tokens, row.output_tokens, row.cost_usd.to_f]).to eq([7, 'chat', 10, 4, 0.0007])
   end
 
+  it 'logs and records Responses API token counts' do
+    usage = { input_tokens: 30, output_tokens: 8, input_tokens_details: { cached_tokens: 5 } }
+    allow(response).to receive(:body).and_return({ model: 'm/x', usage: usage }.to_json)
+    allow(Rails.logger).to receive(:info)
+
+    described_class.new(api_key: 'k', account_id: 7, role: 'media', debug: true).responses(model: 'm/x', input: [])
+
+    expect(Rails.logger).to have_received(:info).with(/\[Ai::LLM\] account=7 role=media .* in=30 out=8 cached=5/)
+    expect(AiToolsAiLlmUsage.last).to have_attributes(input_tokens: 30, output_tokens: 8, cached_tokens: 5)
+  end
+
   it 'does not fail the call when recording fails' do
     allow(AiToolsAiLlmUsage).to receive(:create!).and_raise(StandardError, 'boom')
 

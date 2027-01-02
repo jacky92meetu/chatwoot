@@ -697,11 +697,11 @@
     "REINDEX_COOLDOWN": {
       "DESCRIPTION": "Wait time: minutes an account must wait after a re-index run starts before \"Start indexing\" can start another one. Use 0 for no wait.",
       "MINUTES": "Wait time between runs (minutes)",
-      "MAX_RUNS": "Max re-index runs per day (0 = no limit)",
-      "DAILY_USAGE": "Re-index runs used: {used} / {limit}. Each one becomes available again 24 hours after use.",
+      "MAX_RUNS": "Max re-index runs and file uploads per day (0 = no limit)",
+      "DAILY_USAGE": "Re-index runs and file uploads used: {used} / {limit}. Each one becomes available again 24 hours after use.",
       "NEXT_REINDEX_IN": "Next re-index available in {time}.",
       "WAIT_REINDEX": "You can re-index again in {time}.",
-      "DAILY_LIMIT_REACHED": "Daily re-index limit reached ({used} of {limit} runs in the last 24 hours). New runs, manual or scheduled, are paused until usage drops below the limit. Contact support to raise it."
+      "DAILY_LIMIT_REACHED": "Daily re-index limit reached ({used} of {limit} runs and uploads in the last 24 hours). New runs and file uploads are paused until usage drops below the limit. Contact support to raise it."
     },
     "GAP_FEATURE": {
       "TITLE": "Knowledge gap fix",
@@ -753,8 +753,8 @@
     },
     "DEBUG_SETTINGS": {
       "TITLE": "Debug logging",
-      "OFF_HINT": "Off. AI model calls are logged without verbose request and response details.",
-      "ON_HINT": "On. AI model calls include verbose debug details for troubleshooting. May log customer message content; turn off after debugging.",
+      "OFF_HINT": "Off. Individual AI model calls are not written to the logs. Usage and cost are still recorded.",
+      "ON_HINT": "On. Every AI model call is logged with its model, tokens and cost, and replies include extra debug details. May log customer message content; turn off after debugging.",
       "SAVED": "Debug logging setting saved."
     },
     "AI_USAGE": {
@@ -1314,8 +1314,8 @@
       "SPOKE_AI_GENERATE": "Generate with AI (last 24 hours)",
       "SPOKE_AI_GENERATE_HINT": "Used by the Generate with AI button on the API spoke form. Charged to AI credits only when an AI action charge is configured. Each generation becomes available again 24 hours after use.",
       "SPOKE_AI_GENERATE_USAGE": "AI Spoke/APIs Generate credits charged this cycle",
-      "REINDEX_RUNS": "Re-index runs (last 24 hours)",
-      "REINDEX_RUNS_HINT": "Manual and scheduled runs both count. Each one becomes available again 24 hours after use.",
+      "REINDEX_RUNS": "Re-index runs and uploads (last 24 hours)",
+      "REINDEX_RUNS_HINT": "Manual runs, scheduled runs, file uploads and text edits count. Each one becomes available again 24 hours after use.",
       "AI_USAGE": "AI credits this period: {credits} charged \u00b7 {remaining} remaining",
       "AI_USAGE_UNLIMITED": "AI credits this period: {credits} charged",
       "AI_USAGE_BREAKDOWN": "By action: {breakdown}",
@@ -1539,7 +1539,8 @@
       "CREATE_SUCCESS": "Configuration created successfully.",
       "UPDATE_SUCCESS": "Configuration updated successfully.",
       "DELETE_SUCCESS": "Configuration deleted successfully.",
-      "ERROR": "Unable to save the configuration."
+      "ERROR": "Unable to save the configuration.",
+      "PAYLOAD_TOO_LARGE": "The upload is too large. Upload fewer or smaller files at a time."
     },
     "DELETE_CONFIRM": {
       "TITLE": "Delete configuration",

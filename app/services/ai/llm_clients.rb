@@ -5,7 +5,8 @@ class Ai::LlmClients
   OPENAI_BASE_URL = 'https://api.openai.com/v1'.freeze
 
   class << self
-    def for(cfg, role, debug: false, account_id: nil)
+    def for(cfg, role, account_id: nil)
+      debug = cfg[:settings].to_h['is_debug'] == true
       entry = cfg[:model_providers].to_h[role.to_s].to_h
       # Deep research inherits the knowledge-gap provider until a provider/base URL/key/routing
       # is explicitly configured for it. Saving only a deep model leaves the inheritance intact.

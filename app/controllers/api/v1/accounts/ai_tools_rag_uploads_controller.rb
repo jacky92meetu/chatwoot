@@ -4,16 +4,19 @@ class Api::V1::Accounts::AiToolsRagUploadsController < Api::V1::Accounts::BaseCo
 
   def index
     AiToolsRagUpload.expire_stale!(Current.account.id)
-    render json: { uploads: AiToolsRagUpload.where(account_id: Current.account.id)
-                                          .latest_first.limit(LIMIT).map { |upload| serialize(upload) } }
+    render json: { uploads: visible_uploads.latest_first.limit(LIMIT).map { |upload| serialize(upload) } }
   end
 
   def show
-    upload = AiToolsRagUpload.find_by!(id: params[:id], account_id: Current.account.id)
-    render json: serialize(upload)
+    render json: serialize(visible_uploads.find(params[:id]))
   end
 
   private
+
+  # Uploads of deleted sources are only kept for the daily limit.
+  def visible_uploads
+    AiToolsRagUpload.where(account_id: Current.account.id).where.not(source_id: nil)
+  end
 
   def serialize(upload)
     upload.as_json(only: %i[id source_id filename content_type byte_size status stage progress total pages chunks error

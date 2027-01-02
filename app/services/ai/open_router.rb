@@ -99,12 +99,15 @@ module Ai
           error = RateLimitError.new(e.message, status: 429, retry_after: e.retry_after, path: path,
                                                       account_id: @account_id, role: @role)
           wait = retry_or_raise(error, path, body, attempts)
-        rescue RateLimitError, TransientError => e
+        rescue Error => e
           wait = retry_or_raise(e, path, body, attempts)
         rescue *RETRYABLE_NETWORK_ERRORS => e
           error = TransientError.new("OpenRouter network error: #{e.class}: #{e.message}", path: path,
                                                                                         account_id: @account_id, role: @role)
           wait = retry_or_raise(error, path, body, attempts)
+        rescue StandardError => e
+          log_failure(path, body, e)
+          raise
         end
         sleep(wait) if wait.to_f.positive?
       end
@@ -214,8 +217,8 @@ module Ai
     def log_failure(path, body, error, retrying_in: nil)
       Rails.logger.warn(
         "[Ai::OpenRouter] account=#{@account_id} role=#{@role} path=#{path} model=#{rate_limit_model(body)} " \
-        "status=#{error.status} retry_after=#{error.retry_after} retrying_in=#{retrying_in} " \
-        "error=#{error.message} body=#{error.body.to_s.first(300).inspect}"
+        "status=#{error.try(:status)} retry_after=#{error.try(:retry_after)} retrying_in=#{retrying_in} " \
+        "error=#{error.message} body=#{error.try(:body).to_s.first(300).inspect}"
       )
     end
 
@@ -248,14 +251,14 @@ module Ai
     # Persists usage for the superadmin cost report; must never break the AI call itself.
     def record_usage(path, body, data)
       usage = data['usage'] || {}
+      tokens = token_counts(usage)
       tracker = Ai::LlmCallTracker.current
       tracker&.add(usage['cost'])
       AiToolsAiLlmUsage.create!(
         account_id: @account_id, role: @role, source: tracker&.source, kind: usage_kind(path),
         model: (data['model'].presence || body[:model] || body['model']).to_s.presence,
-        input_tokens: (usage['prompt_tokens'] || usage['total_tokens']).to_i, output_tokens: usage['completion_tokens'].to_i,
-        cached_tokens: usage.dig('prompt_tokens_details', 'cached_tokens').to_i,
-        reasoning_tokens: usage.dig('completion_tokens_details', 'reasoning_tokens').to_i,
+        input_tokens: (tokens[:in] || usage['total_tokens']).to_i, output_tokens: tokens[:out].to_i,
+        cached_tokens: tokens[:cached].to_i, reasoning_tokens: tokens[:reasoning].to_i,
         cost_usd: usage['cost'], cycle_id: AiTools::BillingCycle.current_id(@account_id), created_at: Time.current
       )
     rescue StandardError => e
@@ -287,16 +290,21 @@ module Ai
       requested = body[:model] || body['model'] || Array(body[:models] || body['models']).join(',')
       used = data['model'].presence || requested
       kind = usage_kind(path)
-      parts = ['[Ai::LLM]', "account=#{@account_id}", "kind=#{kind}", "requested=#{requested}", "used=#{used}"]
-      parts << "in=#{usage['prompt_tokens']}" if usage.key?('prompt_tokens')
-      parts << "out=#{usage['completion_tokens']}" if usage.key?('completion_tokens')
-      cached = usage.dig('prompt_tokens_details', 'cached_tokens')
-      parts << "cached=#{cached}" unless cached.nil?
-      reasoning = usage.dig('completion_tokens_details', 'reasoning_tokens')
-      parts << "reasoning=#{reasoning}" unless reasoning.nil?
+      parts = ['[Ai::LLM]', "account=#{@account_id}", "role=#{@role}", "kind=#{kind}", "requested=#{requested}", "used=#{used}"]
+      parts.concat(token_counts(usage).compact.map { |name, count| "#{name}=#{count}" })
       cost = usage['cost']
       parts << "cost=$#{Kernel.format('%.8f', cost.to_f)}" unless cost.nil?
       Rails.logger.info(parts.join(' '))
+    end
+
+    # Chat completions and the Responses API name the same token counts differently.
+    def token_counts(usage)
+      {
+        in: usage['prompt_tokens'] || usage['input_tokens'],
+        out: usage['completion_tokens'] || usage['output_tokens'],
+        cached: usage.dig('prompt_tokens_details', 'cached_tokens') || usage.dig('input_tokens_details', 'cached_tokens'),
+        reasoning: usage.dig('completion_tokens_details', 'reasoning_tokens') || usage.dig('output_tokens_details', 'reasoning_tokens')
+      }
     end
 
     def headers

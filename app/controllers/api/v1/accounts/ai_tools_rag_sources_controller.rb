@@ -57,7 +57,7 @@ class Api::V1::Accounts::AiToolsRagSourcesController < Api::V1::Accounts::AiTool
         AiTools::Limits.check!(Current.account.id, 'rag_sources')
         filename = File.basename(file[:filename].to_s.tr('\\', '/').presence || 'uploaded.txt')
         name = files.length == 1 ? raw[:name].to_s.strip.presence : nil
-        name ||= File.basename(filename, File.extname(filename)).presence || filename
+        name ||= unused_source_name(File.basename(filename, File.extname(filename)).presence || filename)
         attrs = build_attributes(nil, raw_override: raw.except('files').merge('name' => name))
         record = record_scope.create!(attrs)
         result = save_uploaded_file!(record, file_data: file[:file_data].to_s, plain_text: '', filename: filename,
@@ -292,6 +292,14 @@ class Api::V1::Accounts::AiToolsRagSourcesController < Api::V1::Accounts::AiTool
     result
   end
 
+  # Numbers repeated file names, since new file sources have no name input to resolve a clash.
+  def unused_source_name(base)
+    name = base.first(100)
+    number = 1
+    name = "#{base.first(94)} (#{number += 1})" while record_scope.exists?(name: name)
+    name
+  end
+
   # Validates one file's size/type and stores it as a queued upload or editable text file.
   def save_uploaded_file!(record, file_data:, plain_text:, filename:, content_type:)
     limits = Ai::RagUploadSettings.settings_for(record.account_id)
@@ -306,10 +314,23 @@ class Api::V1::Accounts::AiToolsRagSourcesController < Api::V1::Accounts::AiTool
       raise ActiveRecord::RecordInvalid, record
     end
 
+    enforce_daily_limit!(record)
     AiToolsRagUpload.create!(account_id: record.account_id, source_id: record.id,
                              filename: filename, content_type: content_type.presence,
                              byte_size: bytes.bytesize, raw_content: bytes,
                              status: 'queued', stage: 'queued', progress: 0, total: 1)
+  end
+
+  def enforce_daily_limit!(record)
+    # Held until the transaction ends, so parallel uploads cannot both take the last slot.
+    AiToolsRagUpload.connection.execute(
+      AiToolsRagUpload.sanitize_sql_array(['SELECT pg_advisory_xact_lock(hashtext(?))', "rag_daily_limit:#{record.account_id}"])
+    )
+    daily = Ai::ReindexCooldown.daily_status(record.account_id)
+    return unless daily[:reached]
+
+    record.errors.add(:base, "Daily re-index limit reached (#{daily[:used]} of #{daily[:limit]} runs and uploads in the last 24 hours).")
+    raise ActiveRecord::RecordInvalid, record
   end
 
   def plain_text_bytes(text)

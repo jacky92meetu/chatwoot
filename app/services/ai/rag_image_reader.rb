@@ -89,7 +89,7 @@ module Ai
     end
 
     def call_vision(fetched, model)
-      client = Ai::LlmClients.for(@cfg, 'vision', debug: @cfg[:settings]['is_debug'] == true, account_id: @account_id)
+      client = Ai::LlmClients.for(@cfg, 'vision', account_id: @account_id)
       body = {
         model: model.to_s,
         messages: [{ role: 'user', content: [

@@ -238,6 +238,8 @@ const tableHeaders = computed(() => [
 ]);
 
 const apiErrorMessage = error => {
+  if (error?.response?.status === 413)
+    return t('AI_TOOLS_SETTINGS.API.PAYLOAD_TOO_LARGE');
   const data = error?.response?.data;
   if (Array.isArray(data?.errors)) return data.errors.join(', ');
   return data?.message || data?.error || t('AI_TOOLS_SETTINGS.API.ERROR');

@@ -25,7 +25,7 @@ class Ai::ReindexCooldown
         reindex_daily: daily_status(account_id), reindex_wait_seconds: wait_seconds(account_id) }
     end
 
-    # Re-index runs allowed in a rolling 24 hours. 0 means no limit.
+    # Re-index runs and file uploads (incl. text edits) allowed together in a rolling 24 hours. 0 means no limit.
     def max_runs_per_day(account_id)
       row = AiToolsHubConfig.find_by(account_id: account_id, config_type: 'setting', name: MAX_RUNS_NAME, is_active: true)
       value = row && (row.value.presence || row.default_value).to_h['value']
@@ -34,11 +34,11 @@ class Ai::ReindexCooldown
 
     def daily_status(account_id)
       limit = max_runs_per_day(account_id)
-      runs = limit.positive? ? AiToolsRagRun.where(account_id: account_id).where('started_at >= ?', 1.day.ago) : AiToolsRagRun.none
-      used = runs.count
+      times = limit.positive? ? used_at(account_id) : []
+      used = times.size
       reached = limit.positive? && used >= limit
-      # The run that frees a slot is the (used - limit + 1)th oldest one.
-      freeing = reached ? runs.order(:started_at).offset(used - limit).pick(:started_at) : nil
+      # The use that frees a slot is the (used - limit + 1)th oldest one.
+      freeing = reached ? times.sort[used - limit] : nil
       { limit: limit, used: used, reached: reached,
         seconds_until_available: freeing ? [(freeing + 1.day - Time.current).ceil, 0].max : 0 }
     end
@@ -70,6 +70,14 @@ class Ai::ReindexCooldown
       config = { 'name' => NAME, 'type' => 'setting', 'value' => value.to_i }
       row.update!(value: config, default_value: row.default_value.presence || config, is_active: true)
       payload(account_id)
+    end
+
+    private
+
+    def used_at(account_id)
+      since = 1.day.ago
+      AiToolsRagRun.where(account_id: account_id).where('started_at >= ?', since).pluck(:started_at) +
+        AiToolsRagUpload.where(account_id: account_id).where('created_at >= ?', since).pluck(:created_at)
     end
   end
 end

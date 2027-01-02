@@ -20,7 +20,7 @@
 #  created_at   :datetime         not null
 #  updated_at   :datetime         not null
 #  account_id   :bigint           not null
-#  source_id    :uuid             not null
+#  source_id    :uuid
 #
 # Indexes
 #
@@ -31,7 +31,7 @@
 # Foreign Keys
 #
 #  fk_rails_...  (account_id => accounts.id) ON DELETE => cascade
-#  fk_rails_...  (source_id => ai_tools_rag_sources.id) ON DELETE => cascade
+#  fk_rails_...  (source_id => ai_tools_rag_sources.id) ON DELETE => nullify
 #
 class AiToolsRagUpload < ApplicationRecord
   self.table_name = 'ai_tools_rag_uploads'
@@ -39,7 +39,7 @@ class AiToolsRagUpload < ApplicationRecord
   STATUSES = %w[queued extracting indexing success failed].freeze
 
   belongs_to :account
-  belongs_to :source, class_name: 'AiToolsRagSource', foreign_key: :source_id
+  belongs_to :source, class_name: 'AiToolsRagSource', foreign_key: :source_id, optional: true
 
   validates :filename, presence: true
   validates :status, inclusion: { in: STATUSES }

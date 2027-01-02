@@ -36,6 +36,14 @@ RSpec.describe 'RAG multiple local file upload', type: :request do
     expect(response.parsed_body['uploads'].length).to eq(2)
   end
 
+  it 'numbers sources whose file names repeat' do
+    post url, params: payload([['one.txt', '123456']]), headers: headers, as: :json
+    post url, params: payload([['one.txt', '123456'], ['one.md', 'abcdef']]), headers: headers, as: :json
+
+    expect(response).to have_http_status(:accepted)
+    expect(AiToolsRagSource.where(account_id: account.id).pluck(:name)).to contain_exactly('one', 'one (2)', 'one (3)')
+  end
+
   it 'rejects the whole batch when one file exceeds the per-file limit' do
     expect do
       post url, params: payload([['ok.txt', '123456'], ['big.txt', '12345678901']]), headers: headers, as: :json

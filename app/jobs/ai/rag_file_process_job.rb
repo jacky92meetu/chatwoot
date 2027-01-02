@@ -6,7 +6,8 @@ class Ai::RagFileProcessJob < ApplicationJob
 
   def perform(upload_id)
     upload = AiToolsRagUpload.find_by(id: upload_id)
-    return unless upload
+    # No source means it was deleted while the upload was still queued.
+    return unless upload&.source
     return if upload.account&.suspended?
     if skip_if_ai_disabled(upload.account_id)
       upload.update(status: 'failed', stage: 'failed', error: Ai::Availability::DISABLED_MESSAGE, finished_at: Time.current)

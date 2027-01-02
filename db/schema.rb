@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_31_002100) do
+ActiveRecord::Schema[7.2].define(version: 2027_01_02_000000) do
   # These extensions should be enabled to support this database
   enable_extension "pg_stat_statements"
   enable_extension "pg_trgm"
@@ -730,7 +730,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_002100) do
 
   create_table "ai_tools_rag_uploads", force: :cascade do |t|
     t.bigint "account_id", null: false
-    t.uuid "source_id", null: false
+    t.uuid "source_id"
     t.string "filename", null: false
     t.string "content_type"
     t.integer "byte_size", default: 0, null: false
@@ -2319,7 +2319,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_31_002100) do
   add_foreign_key "ai_tools_rag_reindex_usages", "ai_tools_rag_sources", column: "hub_config_id", on_delete: :cascade
   add_foreign_key "ai_tools_rag_sources", "accounts", on_delete: :cascade
   add_foreign_key "ai_tools_rag_uploads", "accounts", on_delete: :cascade
-  add_foreign_key "ai_tools_rag_uploads", "ai_tools_rag_sources", column: "source_id", on_delete: :cascade
+  add_foreign_key "ai_tools_rag_uploads", "ai_tools_rag_sources", column: "source_id", on_delete: :nullify
   add_foreign_key "ai_tools_spoke_configs", "accounts", name: "ai_tools_spoke_configs_account_fk", on_delete: :cascade
   add_foreign_key "ai_tools_spoke_configs", "ai_tools_spoke_imports", column: "import_id", on_delete: :cascade
   add_foreign_key "ai_tools_spoke_imports", "accounts", on_delete: :cascade

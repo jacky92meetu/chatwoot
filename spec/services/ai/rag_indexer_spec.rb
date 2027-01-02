@@ -335,6 +335,26 @@ RSpec.describe Ai::RagIndexer do
       AiToolsRagRun.connection.execute("DELETE FROM ai_tools_docs WHERE account_id = #{account.id}")
       AiToolsRagRun.connection.execute("DELETE FROM ai_tools_rag_pages WHERE account_id = #{account.id}")
     end
+    # Only embedding settings are read from cfg, so stubbing them here covers a 1024-dimension account.
+    it 'cuts a new 1024-dimension account over so vector search works after file uploads alone' do
+      rag = { 'embeddingModel' => 'qwen/qwen3-embedding-8b', 'embeddingDimensions' => 1024 }
+      indexer.instance_variable_set(:@rag, rag)
+      file_source.create_rag_file!(
+        account: account, filename: 'petopia.txt', content_type: 'text/plain', byte_size: 100,
+        content: 'Sugar gliders need a balanced diet with the right calcium ratio.'
+      )
+      allow(indexer).to receive(:build_page_records).and_call_original
+      allow(indexer).to receive(:embed_vectors) { |docs| [docs.map { |doc| [doc, Array.new(1024, 0.1)] }, 0] }
+
+      indexer.index_file(file_source, force: true)
+
+      expect(Ai::RagEmbeddingIndex.vector_search_compatible?(
+               account.id, rag_settings: rag, model_providers: indexer.instance_variable_get(:@cfg)[:model_providers]
+             )).to be(true)
+    ensure
+      AiToolsRagRun.connection.execute("DELETE FROM ai_tools_docs WHERE account_id = #{account.id}")
+      AiToolsRagRun.connection.execute("DELETE FROM ai_tools_rag_pages WHERE account_id = #{account.id}")
+    end
   end
 
   describe '#index_url_source' do

@@ -94,7 +94,7 @@ class AiTools::RagIndexer
 
     daily = Ai::ReindexCooldown.daily_status(@account.id)
     if daily[:reached]
-      raise Error.new("Daily re-index limit reached (#{daily[:used]} of #{daily[:limit]} runs in the last 24 hours).",
+      raise Error.new("Daily re-index limit reached (#{daily[:used]} of #{daily[:limit]} runs and uploads in the last 24 hours).",
                       status: :too_many_requests)
     end
 
